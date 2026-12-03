@@ -1,0 +1,63 @@
+// Small UI helpers shared by the pages.
+export const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const minus = s => s.replace(/^-/, '−').replace(/ -/, ' −');
+export const fs = v => (v === null || v === undefined || !Number.isFinite(v)) ? '—' : Math.round(v) === 0 ? '0' : minus(Math.round(v).toLocaleString('ru-RU'));
+export const fm = (v, d = 1) => (v === null || v === undefined || !Number.isFinite(v)) ? '—' : minus((v / 1e6).toLocaleString('ru-RU', { minimumFractionDigits: d, maximumFractionDigits: d }));
+export const fp = (v, d = 1) => (v === null || v === undefined || !Number.isFinite(v)) ? '—' : minus(v.toLocaleString('ru-RU', { minimumFractionDigits: d, maximumFractionDigits: d })) + '%';
+export const plural = (n, a, b, c) => { n = Math.abs(n) % 100; const m = n % 10; return n > 10 && n < 20 ? c : m === 1 ? a : m >= 2 && m <= 4 ? b : c; };
+export const timeHM = t => new Date(t).toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' });
+export const dateDM = t => new Date(t).toLocaleDateString('ru-RU', { day: 'numeric', month: 'short' });
+
+const P = {
+  home: 'M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z',
+  bag: 'M5 7h14l1 14H4zM9 10V6a3 3 0 0 1 6 0v4',
+  box: 'M21 8 12 3 3 8v8l9 5 9-5zM3 8l9 5 9-5M12 13v8',
+  chart: 'M4 20V11M10 20V5M16 20v-6M2 20h20',
+  undo: 'M9 14 4 9l5-5M4 9h11a5 5 0 0 1 0 10h-3',
+  plug: 'M9 2v5M15 2v5M6 7h12v4a6 6 0 0 1-12 0zM12 17v5',
+  logout: 'M15 3h4a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-4M10 17l5-5-5-5M15 12H3',
+  sun: 'M12 7a5 5 0 1 0 0 10 5 5 0 0 0 0-10zM12 1v2M12 21v2M4.2 4.2l1.4 1.4M18.4 18.4l1.4 1.4M1 12h2M21 12h2M4.2 19.8l1.4-1.4M18.4 5.6l1.4-1.4',
+  moon: 'M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z',
+  search: 'M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14zM21 21l-5-5',
+  check: 'M4 12.5l5 5L20 6.5', x: 'M6 6l12 12M18 6 6 18',
+  send: 'M4 12 20 4l-6 16-3-7z', mic: 'M12 3a3 3 0 0 0-3 3v6a3 3 0 0 0 6 0V6a3 3 0 0 0-3-3zM5 11a7 7 0 0 0 14 0M12 18v3',
+  refresh: 'M21 12a9 9 0 1 1-3-6.7L21 8M21 3v5h-5', upload: 'M12 16V4M7 9l5-5 5 5M4 20h16',
+  grid: 'M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z', clock: 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM12 7v5l3 2',
+  down: 'M12 5v14M6 13l6 6 6-6', bolt: 'M13 2 4 14h7l-1 8 9-12h-7z', info: 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM12 11v6M12 7.5v.5',
+  tag: 'M3 12V4h8l10 10-8 8zM7.5 7.5h.01', trash: 'M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13',
+};
+export const ico = (n, s = 20, c = 'currentColor', w = 2) => `<svg aria-hidden="true" width="${s}" height="${s}" viewBox="0 0 24 24" fill="none" stroke="${c}" stroke-width="${w}" stroke-linecap="round" stroke-linejoin="round">${(P[n] || '').split('M').filter(Boolean).map(d => `<path d="M${d}"></path>`).join('')}</svg>`;
+export const spark = (s = 18, c = '#C8F53C') => `<svg aria-hidden="true" width="${s}" height="${s}" viewBox="0 0 24 24"><path d="M12 2l2.3 7.7L22 12l-7.7 2.3L12 22l-2.3-7.7L2 12l7.7-2.3z" fill="${c}"></path></svg>`;
+export const orb = (s = 36) => `<span class="orb" style="width:${s}px;height:${s}px">${spark(Math.round(s * 0.56))}</span>`;
+export const mark = (s = 34) => `<span class="mark" style="width:${s}px;height:${s}px;border-radius:${Math.round(s * 0.3)}px"><svg aria-hidden="true" width="${Math.round(s * 0.64)}" height="${Math.round(s * 0.64)}" viewBox="0 0 24 24"><rect x="4" y="2.5" width="4.6" height="19" rx="2.3" fill="var(--mark-fg)"></rect><path d="M6.3 14.2C6.3 11.2 8.6 9.6 11.6 9.6s5.3 1.6 5.3 4.6v5" stroke="var(--mark-fg)" stroke-width="4.6" fill="none" stroke-linecap="round"></path><circle cx="16.9" cy="4.4" r="2.5" fill="var(--mark-fg)"></circle></svg></span>`;
+export const wordmark = () => `<span class="row" style="gap:10px">${mark(34)}<span class="wm" style="font-size:22px;font-weight:800;letter-spacing:-0.03em">hisob</span></span>`;
+export const thumb = (src, s = 40) => src ? `<img class="thumb" src="${esc(src)}" alt="" loading="lazy" style="width:${s}px;height:${s}px" onerror="this.replaceWith(Object.assign(document.createElement('span'),{className:'thumb'}))">` : `<span class="thumb" style="width:${s}px;height:${s}px">${ico('box', Math.round(s * 0.45), 'var(--t3)')}</span>`;
+export const delta = (v, goodUp = true, suffix = '%') => {
+  if (v === null || v === undefined || !Number.isFinite(v)) return '';
+  const up = v >= 0, good = up === goodUp;
+  return `<span class="delta ${good ? 'up' : 'down'}">${up ? '↑' : '↓'} ${fp(Math.abs(v), 1).replace('%', '')}${suffix}</span>`;
+};
+
+export function table(cols, rows, { total, cls = '', hl } = {}) {
+  const th = cols.map(c => `<th class="${c.r ? 'r' : ''}">${c.t}</th>`).join('');
+  const tr = rows.map((r, i) => `<tr class="${hl && hl(i) ? 'hl' : ''}">${r.map((v, j) => `<td class="${cols[j].r ? 'r num' : ''}">${v}</td>`).join('')}</tr>`).join('');
+  const tt = total ? `<tr class="tot">${total.map((v, j) => `<td class="${cols[j].r ? 'r num' : ''}">${v}</td>`).join('')}</tr>` : '';
+  return `<div class="tbl-wrap"><table class="tbl ${cls}"><thead><tr>${th}</tr></thead><tbody>${tr}${tt}</tbody></table></div>`;
+}
+
+export function toast(text, ms = 2600) {
+  const el = document.createElement('div'); el.className = 'toast'; el.textContent = text; document.body.appendChild(el);
+  setTimeout(() => el.remove(), ms);
+}
+
+export function ask(title, body, buttons) {
+  return new Promise(res => {
+    const d = document.createElement('dialog');
+    d.innerHTML = `<div class="col" style="gap:14px"><h2 class="h2">${title}</h2><div class="t2" style="font-size:15px;line-height:1.5">${body}</div><div class="row wrap" style="justify-content:flex-end;gap:10px;margin-top:6px">${buttons.map(b => `<button class="btn ${b.kind || 'ghost'}" data-v="${b.v}">${b.t}</button>`).join('')}</div></div>`;
+    document.body.appendChild(d);
+    d.addEventListener('click', e => { const b = e.target.closest('[data-v]'); if (b) { d.close(); d.remove(); res(b.dataset.v); } });
+    d.addEventListener('cancel', () => { d.remove(); res(null); });
+    d.showModal();
+    const inp = d.querySelector('input'); if (inp) inp.focus();
+  });
+}
