@@ -1,13 +1,14 @@
-import { api, auth, ApiError, LOCAL, cancelPending, setProgress, limits } from './api.js?v=4';
-import * as C from './calc.js?v=4';
-import { esc, fs, fp, plural, timeHM, dateDM, ico, orb, wordmark, thumb, delta, table, toast, ask } from './ui.js?v=4';
-import { renderChat, bindChat, clearChat } from './chat.js?v=4';
+import { api, auth, ApiError, LOCAL, cancelPending, setProgress, limits } from './api.js?v=5';
+import * as C from './calc.js?v=5';
+import { esc, fs, fp, plural, timeHM, dateDM, dateLong, ico, orb, wordmark, thumb, delta, table, toast, ask } from './ui.js?v=5';
+import { renderChat, bindChat, clearChat } from './chat.js?v=5';
+import { cache, keyFor } from './cache.js?v=5';
 
 const DAY = C.DAY;
 export const S = {
   shops: [], shopSel: localStorage.getItem('hisob.shop') || 'all', cards: [], skus: [], skuMap: new Map(), idx: null, fin: [], orders: [], payments: [],
   all: { cards: [], fin: [], orders: [], payments: [] }, allSkus: [],
-  err: {}, warn: {}, loading: false, loadedAt: null, page: 'home', ordersTab: 'new', ordersCache: {}, prodFilter: 'all', prodQuery: '', prodLimit: 100, finRange: 'mtd',
+  err: {}, warn: {}, loading: false, loadedAt: null, page: 'home', ordersTab: 'new', ordersCache: {}, prodFilter: 'all', prodQuery: '', prodLimit: 100, loadedFrom: null, refreshing: false, extending: false, meta: {}, statsR: new Map(), abcR: new Map(),
   sample: {}, diag: {}, checks: null, authFailed: false, loginErr: '', periods: null, stats30: new Map(), econ: new Map(), abc: new Map(),
 };
 const app = document.getElementById('app');
@@ -52,63 +53,143 @@ const sortOrders = list => list.sort((a, b) => (C.toMs(b.dateCreated) || 0) - (C
 
 // ---------------- data ----------------
 let gen = 0; // a newer load (another shop, «Обновить», logout) makes older results stale
-export async function loadAll() {
+const CLOSED_TTL = 24 * 3600000;
+const windowFrom = (now = Date.now()) => Math.min(C.startOfDay(now) - 89 * DAY, C.monthStart(now, -2));
+
+// Shops the key does not open, remembered for a day per key: checking each of them costs a request to Uzum
+// (2 per second), which was most of the load time for a seller with many shops.
+const closedStore = {
+  get() { try { const v = JSON.parse(localStorage.getItem('hisob.closed') || 'null'); return v && v.k === S.cacheKey && Date.now() - v.t < CLOSED_TTL ? v.ids.map(String) : []; } catch { return []; } },
+  set(ids) { try { localStorage.setItem('hisob.closed', JSON.stringify({ k: S.cacheKey, t: Date.now(), ids: ids.map(String) })); } catch { /* full storage: check again next time */ } },
+};
+
+// Everything below works the same for fresh data and for the copy saved in this browser.
+function ingest(all) {
+  S.all = all;
+  if (S.shopSel !== 'all' && !S.shops.some(s => String(s.id) === String(S.shopSel))) S.shopSel = 'all';
+  S.allSkus = C.normSkus(all.cards); S.idx = C.skuIndex(S.allSkus);
+  const matched = C.attachSkus(all.fin, S.idx);
+  S.finIdx = C.finIndex(all.fin);
+  const twice = all.payments.filter(p => C.logisticsTwice(p, S.finIdx));
+  all.orders.forEach(attachOrder); sortOrders(all.orders);
+  S.ordersCache = { new: all.orders };
+  S.diag = { ...S.diag, fin: all.fin.length, matched, finUnit: localStorage.getItem('hisob.finUnit'), expUnit: localStorage.getItem('hisob.expUnit'), payments: all.payments.length, skus: S.allSkus.length, twice: twice.length, twiceSum: twice.reduce((s, p) => s + Math.abs(C.num(p.paymentPrice) || 0), 0) };
+  const sku0 = all.cards[0] && all.cards[0].skuList && all.cards[0].skuList[0];
+  S.sample = { товар_sku: clean(sku0), строка_финансов: clean(all.fin[0]), заказ_fbs: clean(all.orders[0]), расход: clean(all.payments[0]) };
+  applyShop(); derive();
+}
+
+// What goes into the browser's cache: the raw records, without Hisob's links to SKU objects.
+const bare = list => (list || []).map(({ _sku, _key, ...r }) => r);
+const bareOrders = list => (list || []).map(o => ({ ...o, orderItems: bare(o.orderItems) }));
+function snapshot() {
+  return { v: 1, t: S.loadedAt, from: S.loadedFrom, shops: S.shops, closed: S.closedShops, meta: S.meta,
+    all: { cards: S.all.cards, fin: bare(S.all.fin), orders: bareOrders(S.all.orders), payments: S.all.payments } };
+}
+const save = () => { if (S.cacheKey && S.loadedAt) cache.set(S.cacheKey, snapshot()); };
+export function hydrate(c) {
+  S.shops = c.shops; S.closedShops = c.closed || []; S.loadedAt = c.t; S.loadedFrom = c.from; S.meta = c.meta || {};
+  S.diag = { requests: (c.meta && c.meta.requests) || 0 };
+  ingest(c.all);
+}
+// A cheap fingerprint: an unchanged refresh only moves the «данные на» time, without redrawing the page.
+const sig = all => { const j = JSON.stringify([all.cards, bare(all.fin), bareOrders(all.orders), all.payments]); let h = 0; for (let i = 0; i < j.length; i++) h = (h * 31 + j.charCodeAt(i)) | 0; return j.length + ':' + h; };
+
+// The refresh button spins while Uzum is asked again; the page keeps the data it has.
+function softUpdate() {
+  document.querySelectorAll('[data-act="reload"]').forEach(b => { b.classList.toggle('busy', S.refreshing || S.extending); b.title = S.refreshing ? 'Обновляем данные…' : 'Обновить данные'; });
+  document.querySelectorAll('.js-upd').forEach(el => { el.textContent = updatedText(); });
+}
+
+// Loads shops, products, sales, new orders and expenses. With background: true the current data stays on
+// screen and is swapped only when the new data is in; if Uzum fails, the old data stays with a note.
+export async function loadAll({ background = false, recheck = false } = {}) {
   const my = ++gen;
   cancelPending(); // requests still queued from an older load are dropped
-  S.loading = true; S.err = {}; S.warn = {}; S.checks = null; S.authFailed = false; S.progress = 0; render();
+  background = background && !!S.periods;
+  const err = {}, warn = {};
+  S.checks = null; S.authFailed = false; S.progress = 0;
+  if (background) { S.refreshing = true; softUpdate(); } else { S.loading = true; S.err = {}; S.warn = {}; render(); }
+  const failRefresh = text => { S.refreshing = false; S.warn = { ...S.warn, refresh: `Не удалось обновить данные: ${text}. Показаны данные на ${timeHM(S.loadedAt)}.` }; render(); };
+  let shops;
   try {
-    const shops = await api.shops();
+    shops = (await api.shops()).filter(s => s && s.id !== undefined && s.id !== null);
     if (my !== gen) return;
-    S.shops = shops.filter(s => s && s.id !== undefined && s.id !== null);
-    if (!S.shops.length) throw new Error('У этого ключа нет магазинов. Проверьте доступы ключа в кабинете Uzum.');
-    if (S.shopSel !== 'all' && !S.shops.some(s => String(s.id) === String(S.shopSel))) S.shopSel = 'all';
+    if (!shops.length) throw new Error('У этого ключа нет магазинов. Проверьте доступы ключа в кабинете Uzum.');
   } catch (e) {
     if (my !== gen) return;
-    S.loading = false; S.shops = [];
-    S.authFailed = e instanceof ApiError && (e.status === 401 || e.status === 403);
-    S.err.shops = S.authFailed ? LOGIN_ERR : errText(e);
-    if (S.authFailed) { S.loginErr = LOGIN_ERR; auth.token = ''; }
+    const authFailed = e instanceof ApiError && (e.status === 401 || e.status === 403);
+    if (background && !authFailed) { failRefresh(errText(e)); return; }
+    S.loading = false; S.refreshing = false; S.shops = []; S.periods = null; S.authFailed = authFailed;
+    S.err = { shops: authFailed ? LOGIN_ERR : errText(e) };
+    if (authFailed) { S.loginErr = LOGIN_ERR; auth.token = ''; cache.clear(); }
     render(); return;
   }
-  const now = Date.now(), from = Math.min(C.monthStart(now, -1), C.startOfDay(now) - 31 * DAY);
+  const now = Date.now(), [rf] = C.rangeOf(S.range, now), from = Math.min(windowFrom(now), rf);
   const base = limits.done;
   setProgress(done => { if (my !== gen) return; S.progress = done - base; const el = document.getElementById('loadProgress'); if (el) el.textContent = `Загружаем данные Uzum… ${S.progress} ${plural(S.progress, 'запрос', 'запроса', 'запросов')}`; });
   // /v1/shops lists every shop of the seller, but a key may open only some of them, and a request naming a
   // closed shop fails whole («Shop is not available»). Products are asked per shop, so they show which shops
-  // the key opens; sales, orders and expenses are then asked for those shops only.
-  const per = await Promise.all(S.shops.map(sh => api.products(sh.id).then(cards => ({ sh, cards }), e => ({ sh, e }))));
+  // the key opens; sales, orders and expenses are then asked for those shops only. Shops found closed are
+  // skipped for a day.
+  const known = recheck ? [] : closedStore.get();
+  const skipped = shops.filter(sh => known.includes(String(sh.id)));
+  const per = await Promise.all(shops.filter(sh => !skipped.includes(sh)).map(sh => api.products(sh.id).then(cards => ({ sh, cards }), e => ({ sh, e }))));
   if (my !== gen) return;
-  const closed = per.filter(x => x.e && x.e instanceof ApiError && x.e.status === 403).map(x => x.sh);
+  const closed = skipped.concat(per.filter(x => x.e && x.e instanceof ApiError && x.e.status === 403).map(x => x.sh));
   const failed = per.filter(x => x.e && !closed.includes(x.sh));
   const opened = per.filter(x => !x.e).map(x => x.sh);
-  S.closedShops = closed;
   if (!opened.length) {
-    S.loading = false; S.shops = [];
-    S.err.shops = closed.length === per.length ? `Ключ не открывает ни один из ${per.length} магазинов. В кабинете Uzum → Настройки → Ключи API выберите магазины для этого ключа.` : errText(failed[0].e);
+    if (background && failed.length) { failRefresh(errText(failed[0].e)); return; }
+    S.loading = false; S.refreshing = false; S.shops = []; S.periods = null;
+    S.err = { shops: closed.length && !failed.length ? `Ключ не открывает ни один из ${shops.length} магазинов. В кабинете Uzum → Настройки → Ключи API выберите магазины для этого ключа.` : errText(failed[0].e) };
+    if (closed.length && !failed.length) closedStore.set([]);
     render(); return;
   }
-  S.shops = opened.concat(failed.map(x => x.sh));
-  if (S.shopSel !== 'all' && !S.shops.some(s => String(s.id) === String(S.shopSel))) S.shopSel = 'all';
-  if (failed.length) S.warn.products = `Товары не загрузились: ${failed.map(x => x.sh.name || x.sh.id).join(', ')} — ${errText(failed[0].e)}`;
+  closedStore.set(closed.map(s => s.id));
+  if (failed.length) warn.products = `Товары не загрузились: ${failed.map(x => x.sh.name || x.sh.id).join(', ')} — ${errText(failed[0].e)}`;
   const ids = opened.map(s => s.id);
   const [fin, orders, pays] = await Promise.allSettled([api.finance(ids, from, now), api.fbsOrders(ids, 'CREATED'), api.expenses(ids, from, now)]);
   if (my !== gen) return;
-  const val = (r, key) => { if (r.status === 'fulfilled') return r.value; S.err[key] = errText(r.reason); return []; };
-  const cards = per.filter(x => !x.e).flatMap(x => x.cards); cards.truncated = per.some(x => x.cards && x.cards.truncated);
-  S.all = { cards, fin: val(fin, 'finance'), orders: val(orders, 'orders'), payments: val(pays, 'expenses') };
-  if (S.all.cards.truncated) S.warn.products = 'У одного из магазинов больше 5000 товаров — показаны первые 5000.';
-  if (S.all.fin.truncated) S.warn.finance = 'Продаж за два месяца больше 20 000 строк — посчитаны первые 20 000.';
-  S.allSkus = C.normSkus(S.all.cards); S.idx = C.skuIndex(S.allSkus);
-  const matched = C.attachSkus(S.all.fin, S.idx);
-  S.finIdx = C.finIndex(S.all.fin);
-  const twice = S.all.payments.filter(p => C.logisticsTwice(p, S.finIdx));
-  S.all.orders.forEach(attachOrder); sortOrders(S.all.orders);
-  S.ordersCache = { new: S.all.orders };
-  S.diag = { fin: S.all.fin.length, matched, finUnit: localStorage.getItem('hisob.finUnit'), expUnit: localStorage.getItem('hisob.expUnit'), payments: S.all.payments.length, skus: S.allSkus.length, requests: limits.done - base, twice: twice.length, twiceSum: twice.reduce((s, p) => s + Math.abs(C.num(p.paymentPrice) || 0), 0) };
-  const sku0 = S.all.cards[0] && S.all.cards[0].skuList && S.all.cards[0].skuList[0];
-  S.sample = { товар_sku: clean(sku0), строка_финансов: clean(S.all.fin[0]), заказ_fbs: clean(S.all.orders[0]), расход: clean(S.all.payments[0]) };
-  S.loading = false; S.loadedAt = Date.now();
-  applyShop(); derive(); render();
+  // A part Uzum did not give: on a refresh the old copy stays, on the first load it is empty with a banner.
+  const old = background ? S.all : { fin: [], orders: [], payments: [] };
+  const val = (r, key, prev) => { if (r.status === 'fulfilled') return r.value; err[key] = errText(r.reason) + (background ? ' Показаны прежние данные.' : ''); return prev || []; };
+  const cards = per.filter(x => !x.e).flatMap(x => x.cards);
+  const truncated = { cards: per.some(x => x.cards && x.cards.truncated), fin: fin.status === 'fulfilled' && !!fin.value.truncated };
+  const all = { cards, fin: val(fin, 'finance', old.fin), orders: val(orders, 'orders', old.orders), payments: val(pays, 'expenses', old.payments) };
+  if (truncated.cards) warn.products = 'У одного из магазинов больше 10 000 товаров — показаны первые 10 000.';
+  if (truncated.fin) warn.finance = 'Продаж за период больше 60 000 строк — посчитаны первые 60 000.';
+  const shown = opened.concat(failed.map(x => x.sh)), sameShops = JSON.stringify(shown.map(s => [s.id, s.name])) === JSON.stringify(S.shops.map(s => [s.id, s.name]));
+  const quiet = !Object.keys(err).length && !Object.keys(warn).length && !Object.keys(S.err).length && !Object.keys(S.warn).length;
+  const unchanged = background && quiet && sameShops && S.meta.sig === sig(all) && C.startOfDay(S.loadedAt) === C.startOfDay(Date.now());
+  S.shops = shown; S.closedShops = closed;
+  S.loading = false; S.refreshing = false; S.loadedAt = Date.now(); S.err = err; S.warn = warn;
+  S.loadedFrom = fin.status === 'fulfilled' ? from : (background ? S.loadedFrom : from);
+  S.meta = { sig: unchanged ? S.meta.sig : sig(all), requests: limits.done - base, ids };
+  S.diag = { ...S.diag, requests: S.meta.requests };
+  if (unchanged) { softUpdate(); save(); return; }
+  ingest(all); render(); save();
+  ensureRange();
+}
+
+// A chosen period older than the loaded data: the missing days are asked from Uzum and added.
+async function ensureRange() {
+  if (!S.periods || !S.loadedFrom || S.loading) return;
+  const [rf] = C.rangeOf(S.range), my = gen;
+  if (rf >= S.loadedFrom || S.extending) return;
+  const ids = (S.meta && S.meta.ids) || S.shops.map(s => s.id), to = S.loadedFrom;
+  S.extending = true; render();
+  const [fin, pays] = await Promise.allSettled([api.finance(ids, rf, to), api.expenses(ids, rf, to)]);
+  S.extending = false;
+  if (my !== gen) return;
+  if (fin.status !== 'fulfilled') { S.warn = { ...S.warn, range: `Продажи до ${dateDM(to)} не загрузились: ${errText(fin.reason)}` }; render(); return; }
+  const seen = new Set(S.all.fin.map(r => String(r.id))), seenP = new Set(S.all.payments.map(p => String(p.id ?? p.externalId)));
+  const add = fin.value.filter(r => !seen.has(String(r.id))), addP = pays.status === 'fulfilled' ? pays.value.filter(p => !seenP.has(String(p.id ?? p.externalId))) : [];
+  S.loadedFrom = rf; delete S.warn.range;
+  if (pays.status !== 'fulfilled') S.warn = { ...S.warn, range: `Расходы до ${dateDM(to)} не загрузились: ${errText(pays.reason)}` };
+  ingest({ ...S.all, fin: bare(S.all.fin).concat(add), payments: S.all.payments.concat(addP), orders: bareOrders(S.all.orders) });
+  S.meta = { ...S.meta, sig: sig(S.all) };
+  render(); save();
 }
 
 export function derive() {
@@ -116,7 +197,65 @@ export function derive() {
   S.periods = C.periods(S.fin, S.payments, now, S.finIdx);
   S.stats30 = C.perSku(S.fin, now - 30 * DAY, now + 1);
   S.abc = C.abc(S.stats30);
+  const [f, t] = C.rangeOf(S.range, now), [pf, pt] = C.prevRange(S.range, now);
+  S.statsR = C.perSku(S.fin, f, t); S.abcR = C.abc(S.statsR);
+  S.sumR = C.summary(S.fin, S.payments, f, t, S.finIdx);
+  S.sumPrev = S.loadedFrom && pf >= S.loadedFrom ? C.summary(S.fin, S.payments, pf, pt, S.finIdx) : null;
   S.econ = new Map(S.skus.map(s => [s.skuId, C.unitEconomics(s, statsOf(s))]));
+}
+
+// ---------------- period filter ----------------
+const RANGE_KEY = 'hisob.range';
+function readRange() {
+  try { const r = JSON.parse(localStorage.getItem(RANGE_KEY)); if (r && (C.RANGES[r.key] || (r.key === 'custom' && Number.isFinite(r.from) && Number.isFinite(r.to)))) return r; } catch { /* default below */ }
+  return { key: 'd30' };
+}
+S.range = readRange();
+const shortDate = t => new Date(t).toLocaleDateString('ru-RU', { day: 'numeric', month: 'short', timeZone: 'Asia/Tashkent' }).replace('.', '');
+export function rangeLabel(r = S.range) {
+  if (r.key !== 'custom') return C.RANGES[r.key] || C.RANGES.d30;
+  const [f, t] = C.rangeOf(r);
+  return f + DAY >= t ? shortDate(f) : `${shortDate(f)} — ${shortDate(t - 1)}`;
+}
+const rangeDates = () => { const [f, t] = C.rangeOf(S.range); return f + DAY >= t ? dateLong(f) : `${shortDate(f)} — ${shortDate(t - 1)}`; };
+function setRange(r) {
+  S.range = r; localStorage.setItem(RANGE_KEY, JSON.stringify(r));
+  if (S.periods) derive();
+  render(); ensureRange();
+}
+const ymdInput = t => { const d = new Date(t + 5 * 3600000); return d.toISOString().slice(0, 10); };
+const fromInput = v => { const t = Date.parse(v + 'T00:00:00+05:00'); return Number.isFinite(t) ? t : null; };
+function pickRange() {
+  const now = Date.now(), [f, t] = C.rangeOf(S.range, now), today = ymdInput(now), min = ymdInput(C.startOfDay(now) - 365 * DAY);
+  const d = document.createElement('dialog');
+  d.innerHTML = `<form method="dialog" class="col" style="gap:14px"><h2 class="h2">Период</h2>
+<div class="row wrap" style="gap:8px">${[['yesterday', 'Вчера'], ['d7', '7 дней'], ['d30', '30 дней'], ['d90', '90 дней'], ['mtd', 'Этот месяц'], ['last', 'Прошлый месяц']].map(([k, l]) => `<button type="button" class="btn ghost sm" data-quick="${k}">${l}</button>`).join('')}</div>
+<div class="row wrap" style="gap:12px"><label class="col grow" style="gap:6px"><span class="muted" style="font-size:13px">С</span><input class="input" type="date" name="from" value="${ymdInput(f)}" min="${min}" max="${today}" required></label>
+<label class="col grow" style="gap:6px"><span class="muted" style="font-size:13px">По</span><input class="input" type="date" name="to" value="${ymdInput(t - 1)}" min="${min}" max="${today}" required></label></div>
+<span class="muted" style="font-size:13px">Данные старше ${shortDate(S.loadedFrom || windowFrom(now))} Hisob догрузит из Uzum. Можно выбрать до года назад.</span>
+<div class="err apr" style="font-size:14px"></div>
+<div class="row" style="justify-content:flex-end;gap:10px"><button type="button" class="btn ghost" data-x="cancel">Отмена</button><button class="btn pri" value="ok">Показать</button></div></form>`;
+  document.body.appendChild(d); d.showModal();
+  const close = () => { d.close(); d.remove(); };
+  d.addEventListener('cancel', close);
+  d.addEventListener('click', e => {
+    const q = e.target.closest('[data-quick]'); if (q) { close(); setRange({ key: q.dataset.quick }); return; }
+    if (e.target.closest('[data-x="cancel"]')) close();
+  });
+  d.querySelector('form').addEventListener('submit', e => {
+    e.preventDefault();
+    const fd = new FormData(e.target), a = fromInput(fd.get('from')), b = fromInput(fd.get('to'));
+    const bad = a === null || b === null ? 'Укажите обе даты' : a > b ? 'Дата «С» позже даты «По»' : b > C.startOfDay(now) ? 'Дата «По» в будущем' : a < C.startOfDay(now) - 365 * DAY ? 'Не раньше чем год назад' : '';
+    if (bad) { d.querySelector('.err').textContent = bad; return; }
+    close(); setRange({ key: 'custom', from: a, to: b });
+  });
+}
+function toolbar() {
+  const keys = ['today', 'd7', 'd30', 'mtd', 'last'];
+  const custom = !keys.includes(S.range.key);
+  const seg = `<div class="seg" role="group" aria-label="Период">${keys.map(k => `<button data-act="range" data-v="${k}" aria-pressed="${S.range.key === k}">${C.RANGES[k]}</button>`).join('')}<button data-act="rangecustom" aria-pressed="${custom}">${ico('calendar', 16)}${custom ? esc(rangeLabel()) : 'Период'}</button></div>`;
+  const status = S.extending ? '<span class="pill idle"><span class="spin sm"></span>Догружаем продажи…</span>' : '';
+  return `<div class="toolbar">${seg}${custom && S.range.key === 'custom' ? '' : `<span class="muted range-dates">${esc(rangeDates())}</span>`}${status}</div>${S.warn.refresh || S.warn.range ? `<div class="banner" style="border-color:var(--line2);background:var(--s1)">${esc(S.warn.refresh || S.warn.range)}</div>` : ''}`;
 }
 
 // ---------------- shell ----------------
@@ -136,11 +275,13 @@ function rail() {
 }
 
 function head(title, sub, right = '') {
+  const busy = S.refreshing || S.extending;
   return `<header class="phead"><div class="col" style="gap:6px;min-width:0"><h1>${title}</h1><span class="sub">${sub}</span></div><div class="row wrap" style="gap:10px">${right}
 <a class="btn ghost askbtn" href="#ai" style="border:1px solid var(--ai-line)">${orb(28)}<span>Спросить помощника</span></a>
-<button class="btn ghost" data-act="reload" title="Обновить данные" aria-label="Обновить данные">${ico('refresh', 18)}</button></div></header>`;
+<button class="btn ghost ${busy ? 'busy' : ''}" data-act="reload" title="${S.refreshing ? 'Обновляем данные…' : 'Обновить данные'}" aria-label="Обновить данные">${ico('refresh', 18)}</button></div></header>`;
 }
-const updated = () => `${esc(shopLabel())}${S.loadedAt ? ' · данные Uzum на ' + timeHM(S.loadedAt) : ''}`;
+const updatedText = () => `${shopLabel()}${S.refreshing ? ' · обновляем…' : S.loadedAt ? ' · данные Uzum на ' + (C.startOfDay(S.loadedAt) === C.startOfDay(Date.now()) ? timeHM(S.loadedAt) : dateDM(S.loadedAt) + ', ' + timeHM(S.loadedAt)) : ''}`;
+const updated = () => `<span class="js-upd">${esc(updatedText())}</span>`;
 const ERR_NAME = { products: 'Товары', finance: 'Финансы', orders: 'Заказы', expenses: 'Расходы' };
 const errBanner = keys => keys.filter(k => S.err[k]).map(k => `<div class="banner"><b>${ERR_NAME[k]}:</b> ${esc(S.err[k])}</div>`).join('')
   + keys.filter(k => S.warn[k]).map(k => `<div class="banner" style="border-color:var(--line2);background:var(--s1)">${esc(S.warn[k])}</div>`).join('');
@@ -174,17 +315,47 @@ function periodsTable() {
 <span class="foot">Сегодня — по ${timeHM(Date.now())} (время Ташкента). Прогноз — по темпу с начала месяца. Чистая прибыль = выплата Uzum − закупка − расходы Uzum.${np ? ` <b class="apr">У ${fs(np)} проданных единиц нет закупки — прибыль по ним завышена.</b> <a href="#products" data-filter="nopurchase">Указать закупку</a>` : ''}</span></section>`;
 }
 
+// Bars of net profit for a period: by hour for a day or two, by day up to two months, by week beyond.
+// Losses go below the zero line. Only past time is drawn.
+const stepFor = (from, to) => { const days = (to - from) / DAY; return days <= 2 ? C.HOUR : days > 62 ? 7 * DAY : DAY; };
+function bars(from, to) {
+  const step = stepFor(from, to), d = C.series(S.fin, S.payments, from, to, step, S.finIdx);
+  if (!d.some(x => x.profit || x.revenue)) return { step, d, html: `<div class="chart-empty muted">Продаж за ${esc(rangeLabel().toLowerCase())} нет</div>` };
+  const maxP = Math.max(0, ...d.map(x => x.profit)), maxN = Math.max(0, ...d.map(x => -x.profit)), tot = (maxP + maxN) || 1, zero = maxN / tot * 100;
+  const best = d.reduce((b, x, i) => (x.profit > 0 && (b < 0 || x.profit > d[b].profit) ? i : b), -1);
+  const lab = x => step === C.HOUR ? `${dateDM(x.t)}, ${timeHM(x.t)}–${timeHM(x.end)}` : step === DAY ? dateLong(x.t) : `${shortDate(x.t)} — ${shortDate(x.end - 1)}`;
+  const cols = d.map((x, i) => {
+    const h = Math.abs(x.profit) / tot * 100;
+    const bar = x.profit ? `<i class="${x.profit < 0 ? 'neg' : i === best ? 'peak' : ''}" style="${x.profit < 0 ? `top:${(100 - zero).toFixed(2)}%` : `bottom:${zero.toFixed(2)}%`};height:max(2px, ${h.toFixed(2)}%)"></i>` : '';
+    return `<span class="c" data-tip="${esc(lab(x))}|${esc(fs(x.profit))} сум прибыли|${esc(fs(x.revenue))} сум выручки">${bar}</span>`;
+  }).join('');
+  const tick = x => step === C.HOUR ? (d.length > 24 ? `${shortDate(x.t)} ${timeHM(x.t)}` : timeHM(x.t)) : shortDate(x.t);
+  const mid = d[Math.floor((d.length - 1) / 2)];
+  // a few bars get a label each and stay narrow; many bars get the first, middle and last date
+  const axis = d.length <= 8 ? `<div class="axis cols muted">${d.map(x => `<span>${tick(x)}</span>`).join('')}</div>`
+    : `<div class="axis muted"><span>${tick(d[0])}</span><span>${tick(mid)}</span><span>${tick(d[d.length - 1])}</span></div>`;
+  return { step, d, html: `<div class="chartwrap"><div class="plot" style="max-width:${d.length * 72}px"><div class="chart" role="img" aria-label="Чистая прибыль: ${esc(rangeDates())}"><span class="zero" style="bottom:${zero.toFixed(2)}%"></span>${cols}</div>${axis}</div><div class="ctip" hidden></div></div>` };
+}
+const byWord = step => step === C.HOUR ? 'по часам' : step === DAY ? 'по дням' : 'по неделям';
+function barsCard(from, to) {
+  const b = bars(from, to);
+  return `<section class="card"><div class="chead"><h2>Прибыль ${byWord(b.step)}</h2><span class="muted">${esc(rangeDates())}</span></div>${b.html}</section>`;
+}
+const PREV = { today: 'ко вчера', yesterday: 'к позавчера', d7: 'к прошлым 7 дням', d30: 'к прошлым 30 дням', d90: 'к прошлым 90 дням', mtd: 'к тем же дням прошлого месяца', last: 'к позапрошлому месяцу', custom: 'к такому же периоду до' };
+const change = (v, pv) => (S.sumPrev && pv ? delta((v - pv) / Math.abs(pv) * 100) : '');
 function chartCard() {
-  const now = Date.now(), from = C.monthStart(now), days = C.daysInMonth(now);
-  const d = C.daily(S.fin, from, days), max = Math.max(1, ...d.map(x => Math.abs(x.profit)));
-  const today = C.dayOfMonth(now) - 1;
-  const best = d.slice(0, today + 1).reduce((b, x, i) => (x.profit > 0 && (b < 0 || x.profit > d[b].profit) ? i : b), -1);
-  const bars = d.map((x, i) => i > today ? '<span class="future"></span>'
-    : `<span class="${i === best ? 'peak' : ''}" title="${dateDM(x.t)}: ${fs(x.profit)} сум" style="height:${Math.max(3, Math.round(Math.abs(x.profit) / max * 120))}px;${x.profit < 0 ? 'background:var(--apr)' : ''}"></span>`).join('');
-  const mtd = S.periods[2].v, last = S.periods[4].v, fc = S.periods[3].v;
-  return `<section class="card"><div class="chead"><span class="col" style="gap:4px"><span class="muted" style="font-weight:600">Чистая прибыль · ${S.periods[2].name.toLowerCase()}</span><span class="row" style="gap:12px"><span style="font-size:40px;font-weight:800;letter-spacing:-0.03em" class="num ${mtd.net < 0 ? 'apr' : ''}">${fs(mtd.net)}</span><span class="muted">сум</span></span></span>
-<span class="col" style="align-items:flex-end;gap:4px"><span class="muted" style="font-size:13px">Прогноз на месяц</span><b class="num" style="font-size:20px">${fs(fc.net)}</b>${last.net ? delta((fc.net - last.net) / Math.abs(last.net) * 100) + '<span class="muted" style="font-size:12px">к прошлому месяцу</span>' : ''}</span></div>
-<div class="bars" role="img" aria-label="Прибыль по дням">${bars}</div><div class="row muted" style="justify-content:space-between;font-size:12px"><span>1</span><span>${Math.round(days / 2)}</span><span>${days}</span></div></section>`;
+  const [from, to] = C.rangeOf(S.range), b = bars(from, to), a = S.sumR, n = b.d.length;
+  const avg = b.step === C.HOUR ? null : a.net / n;
+  return `<section class="card"><div class="chead"><span class="col" style="gap:4px"><span class="muted" style="font-weight:600">Чистая прибыль · ${esc(rangeLabel().toLowerCase())}</span><span class="row" style="gap:12px;align-items:baseline"><span class="num bignum ${a.net < 0 ? 'apr' : ''}">${fs(a.net)}</span><span class="muted">сум</span>${change(a.net, S.sumPrev && S.sumPrev.net)}</span></span>
+${avg === null ? '' : `<span class="col" style="align-items:flex-end;gap:4px"><span class="muted" style="font-size:13px">В среднем ${b.step === DAY ? 'за день' : 'за неделю'}</span><b class="num" style="font-size:20px">${fs(avg)}</b></span>`}</div>
+${b.html}</section>`;
+}
+function sumCard() {
+  const a = S.sumR, p = S.sumPrev, prev = PREV[S.range.key] || PREV.custom;
+  const mDelta = p && a.netMargin !== null && p.netMargin !== null && a.revenue && p.revenue ? delta(a.netMargin - p.netMargin, true, ' п.п.') : '';
+  const items = [['Выручка', fs(a.revenue), change(a.revenue, p && p.revenue), 'сум'], ['Чистая прибыль', `<span class="${a.net < 0 ? 'apr' : 'gain'}">${fs(a.net)}</span>`, change(a.net, p && p.net), 'сум'],
+    ['Маржа', fp(a.netMargin), mDelta, ''], [`Заказы · ${fs(a.units)} шт`, fs(a.orderCount), change(a.orderCount, p && p.orderCount), '']];
+  return `<div class="kpis">${items.map(([l, v, d, u]) => `<div class="kpi"><span class="l">${l}</span><span class="v num">${v}${u ? ` <small class="muted">${u}</small>` : ''}</span><span class="kd">${d ? `${d}<span class="muted">${prev}</span>` : '<span class="muted">&nbsp;</span>'}</span></div>`).join('')}</div>`;
 }
 
 function todoCard() {
@@ -207,19 +378,20 @@ function todoCard() {
 }
 
 function topCard() {
-  const rows = [...S.stats30.values()].filter(r => r.units > 0).sort((a, b) => b.revenue - a.revenue).slice(0, 10);
-  if (!rows.length) return `<section class="card"><h2>Лучшие товары · 30 дней</h2><div class="empty">Продаж за 30 дней нет</div></section>`;
-  const t = rows.map(r => { const s = r.sku; return [`<span class="pname">${thumb(s && s.image)}<span class="col" style="min-width:0"><b class="ellipsis">${esc(s ? s.title : r.title)}</b><span class="muted" style="font-size:13px">${esc(s ? s.variant || s.code : r.variant)}</span></span></span>`, fs(r.units), fs(r.revenue), `<span class="${r.profit < 0 ? 'apr' : 'gain'}" style="font-weight:700">${fs(r.profit)}</span>`, `<span class="${r.profit < 0 ? 'apr' : ''}">${fp(r.revenue ? r.profit / r.revenue * 100 : null, 0)}</span>`, S.abc.get(r.key) || '']; });
-  return `<section class="card"><div class="chead"><h2>Лучшие товары · 30 дней</h2><a href="#products" class="btn ghost sm" data-filter="all">Все товары</a></div>${table([{ t: 'Товар' }, { t: 'Продано', r: 1 }, { t: 'Выручка, сум', r: 1 }, { t: 'Прибыль, сум', r: 1 }, { t: 'Маржа', r: 1 }, { t: 'ABC', r: 1 }], t, { hl: i => rows[i].profit < 0 })}</section>`;
+  const rows = [...S.statsR.values()].filter(r => r.units > 0).sort((a, b) => b.revenue - a.revenue).slice(0, 10), lbl = esc(rangeLabel().toLowerCase());
+  if (!rows.length) return `<section class="card"><h2>Лучшие товары · ${lbl}</h2><div class="empty">Продаж за период нет</div></section>`;
+  const t = rows.map(r => { const s = r.sku; return [`<span class="pname">${thumb((s && s.image) || r.img)}<span class="col" style="min-width:0"><b class="ellipsis">${esc(s ? s.title : r.title)}</b><span class="muted" style="font-size:13px">${esc(s ? s.variant || s.code : r.variant)}</span></span></span>`, fs(r.units), fs(r.revenue), `<span class="${r.profit < 0 ? 'apr' : 'gain'}" style="font-weight:700">${fs(r.profit)}</span>`, `<span class="${r.profit < 0 ? 'apr' : ''}">${fp(r.revenue ? r.profit / r.revenue * 100 : null, 0)}</span>`, S.abcR.get(r.key) || '']; });
+  return `<section class="card"><div class="chead"><h2>Лучшие товары · ${lbl}</h2><a href="#products" class="btn ghost sm" data-filter="all">Все товары</a></div>${table([{ t: 'Товар' }, { t: 'Продано', r: 1 }, { t: 'Выручка, сум', r: 1 }, { t: 'Прибыль, сум', r: 1 }, { t: 'Маржа', r: 1 }, { t: 'ABC', r: 1 }], t, { hl: i => rows[i].profit < 0 })}</section>`;
 }
 
-const WIDGETS = { tip: ['Совет помощника', insight], periods: ['Сравнение периодов', periodsTable], chart: ['Прибыль по дням', chartCard], todo: ['Нужно сделать', todoCard], top: ['Лучшие товары', topCard] };
+const WIDGETS = { tip: ['Совет помощника', insight], sum: ['Итоги за период', sumCard], chart: ['Прибыль по дням', chartCard], todo: ['Нужно сделать', todoCard], top: ['Лучшие товары', topCard], periods: ['Сравнение периодов', periodsTable] };
 function widgetPrefs() {
   let w = null;
   try { w = JSON.parse(localStorage.getItem('hisob.widgets')); } catch { /* reset below */ }
   if (!Array.isArray(w)) return Object.keys(WIDGETS).map(k => ({ k, on: true }));
   w = w.filter((x, i, a) => x && WIDGETS[x.k] && a.findIndex(y => y && y.k === x.k) === i).map(x => ({ k: x.k, on: x.on !== false }));
-  Object.keys(WIDGETS).forEach(k => { if (!w.some(x => x.k === k)) w.push({ k, on: true }); });
+  // a block added in a new version goes where it stands by default
+  Object.keys(WIDGETS).forEach((k, i) => { if (!w.some(x => x.k === k)) w.splice(Math.min(i, w.length), 0, { k, on: true }); });
   return w;
 }
 
@@ -233,7 +405,7 @@ function pageHome() {
   }
   if (!html.length) html.push('<div class="empty">Все блоки скрыты. Нажмите «Настроить», чтобы вернуть нужные.</div>');
   if (S.closedShops && S.closedShops.length) html.unshift(`<div class="banner" style="border-color:var(--line2);background:var(--s1)">Ключ открывает ${S.shops.length} ${plural(S.shops.length, 'магазин', 'магазина', 'магазинов')} из ${S.shops.length + S.closedShops.length} — здесь только ${S.shops.length === 1 ? 'он' : 'они'}. <a href="#settings">Подробнее</a></div>`);
-  return `${head('Сводка', updated(), `<button class="btn ghost" data-act="widgets">${ico('grid', 18)}Настроить</button>`)}${errBanner(['finance', 'products', 'orders', 'expenses'])}${html.join('')}`;
+  return `${head('Сводка', updated(), `<button class="btn ghost" data-act="widgets">${ico('grid', 18)}Настроить</button>`)}${toolbar()}${errBanner(['finance', 'products', 'orders', 'expenses'])}${html.join('')}`;
 }
 
 // Order tabs. A tab can join several Uzum statuses; history tabs look back 30 days.
@@ -290,57 +462,49 @@ function pageOrders() {
 const PFILTERS = { all: () => true, neg: x => x.e.unit !== null && x.e.unit < 0, low: x => x.e.days !== null && x.e.days <= 14, nopurchase: x => x.e.purchase === null };
 function pageProducts() {
   const q = S.prodQuery.trim().toLowerCase();
-  const base = S.skus.map(s => ({ s, e: S.econ.get(s.skuId), st: statsOf(s) }));
+  const base = S.skus.map(s => ({ s, e: S.econ.get(s.skuId), sr: S.statsR.get(C.skuKey(s.skuId)) }));
   let list = q ? base.filter(x => [x.s.title, x.s.variant, x.s.code, x.s.barcode, x.s.article, String(x.s.skuId)].join(' ').toLowerCase().includes(q)) : base;
-  list = list.filter(PFILTERS[S.prodFilter] || PFILTERS.all).sort((a, b) => ((b.st && b.st.revenue) || 0) - ((a.st && a.st.revenue) || 0) || a.s.title.localeCompare(b.s.title, 'ru'));
+  list = list.filter(PFILTERS[S.prodFilter] || PFILTERS.all).sort((a, b) => ((b.sr && b.sr.revenue) || 0) - ((a.sr && a.sr.revenue) || 0) || a.s.title.localeCompare(b.s.title, 'ru'));
   const counts = Object.fromEntries(Object.entries(PFILTERS).map(([k, f]) => [k, base.filter(f).length]));
   const seg = `<div class="seg" role="group" aria-label="Фильтр">${[['all', 'Все'], ['neg', 'В минусе'], ['low', 'Кончаются'], ['nopurchase', 'Без закупки']].map(([k, t]) => `<button data-act="pfilter" data-v="${k}" aria-pressed="${S.prodFilter === k}">${t} · ${counts[k]}</button>`).join('')}</div>`;
   const shown = list.slice(0, S.prodLimit);
-  const rows = shown.map(({ s, e, st }) => [
+  const rows = shown.map(({ s, e, sr }) => [
     `<span class="pname">${thumb(s.image)}<span class="col" style="min-width:0"><b class="ellipsis" style="max-width:210px" title="${esc(s.title)}">${esc(s.title)}</b><span class="muted" style="font-size:13px">${esc(s.variant ? s.variant + ' · ' : '')}${esc(s.code)}${s.blocked ? ' · <span class="apr">заблокирован</span>' : ''}</span></span></span>`,
     fs(s.price),
     `<button class="btn ghost sm" data-act="purchase" data-sku="${esc(s.skuId)}" style="min-width:96px;justify-content:flex-end">${e.purchase === null ? '<span class="apr">указать</span>' : fs(e.purchase)}</button>`,
     fs(e.comm), e.logi === null ? '<span class="muted">—</span>' : fs(e.logi),
     e.unit === null ? '<span class="muted">—</span>' : `<b class="${e.unit < 0 ? 'apr' : 'gain'}">${e.unit > 0 ? '+' : ''}${fs(e.unit)}</b>`,
     e.margin === null ? '—' : `<span class="${e.margin < 0 ? 'apr' : ''}">${fp(e.margin, 0)}</span>`,
-    fs(st ? st.units : 0), fs(e.stock),
+    fs(sr ? sr.units : 0), fs(e.stock),
     e.days === null ? '<span class="muted">—</span>' : `<span class="${e.days <= 7 ? 'apr' : ''}" style="font-weight:700">${Math.round(e.days)} дн.</span>`,
-    S.abc.get(C.skuKey(s.skuId)) || '<span class="muted">—</span>',
+    S.abcR.get(C.skuKey(s.skuId)) || '<span class="muted">—</span>',
     `<button class="btn ghost sm" data-act="price" data-sku="${esc(s.skuId)}">Цена</button>`]);
   const more = list.length > shown.length ? `<div class="row" style="justify-content:center"><button class="btn ghost" data-act="pmore">Показать ещё ${Math.min(200, list.length - shown.length)} из ${list.length - shown.length}</button></div>` : '';
-  const body = S.skus.length ? (rows.length ? table([{ t: 'Товар' }, { t: 'Цена', r: 1 }, { t: 'Закупка', r: 1 }, { t: 'Комиссия', r: 1 }, { t: 'Логистика', r: 1 }, { t: 'С продажи', r: 1 }, { t: 'Маржа', r: 1 }, { t: 'Продано 30 дн', r: 1 }, { t: 'Остаток', r: 1 }, { t: 'Хватит', r: 1 }, { t: 'ABC', r: 1 }, { t: '', r: 1 }], rows, { hl: i => shown[i].e.unit !== null && shown[i].e.unit < 0, cls: 'wide' }) + more : '<div class="empty">Ничего не нашли</div>') : '<div class="empty">Товаров нет</div>';
-  return `${head('Товары', `${S.skus.length} SKU · ${updated()}`)}${errBanner(['products'])}
+  const body = S.skus.length ? (rows.length ? table([{ t: 'Товар' }, { t: 'Цена', r: 1 }, { t: 'Закупка', r: 1 }, { t: 'Комиссия', r: 1 }, { t: 'Логистика', r: 1 }, { t: 'С продажи', r: 1 }, { t: 'Маржа', r: 1 }, { t: `Продано · ${esc(rangeLabel())}`, r: 1 }, { t: 'Остаток', r: 1 }, { t: 'Хватит', r: 1 }, { t: 'ABC', r: 1 }, { t: '', r: 1 }], rows, { hl: i => shown[i].e.unit !== null && shown[i].e.unit < 0, cls: 'wide' }) + more : '<div class="empty">Ничего не нашли</div>') : '<div class="empty">Товаров нет</div>';
+  return `${head('Товары', `${S.skus.length} SKU · ${updated()}`)}${toolbar()}${errBanner(['products'])}
 <section class="card"><div class="chead">${seg}<label class="search">${ico('search', 18, 'var(--t3)')}<input data-act="pquery" value="${esc(S.prodQuery)}" placeholder="Название, артикул или штрихкод" aria-label="Поиск товара"></label></div>${body}
-<span class="foot">«С продажи» = цена − закупка − комиссия − логистика (средние за 30 дней по данным Uzum). «Хватит» = остаток FBO + FBS ÷ продажи в день.</span></section>`;
+<span class="foot">«Продано» и ABC — за выбранный период. «С продажи» = цена − закупка − комиссия − логистика; комиссия и логистика — по последним 30 дням. «Хватит» = остаток FBO + FBS ÷ продажи в день.</span></section>`;
 }
 
-function finRange() {
-  const now = Date.now();
-  return { mtd: [C.monthStart(now), now + 1], last: [C.monthStart(now, -1), C.monthStart(now)], d30: [C.startOfDay(now) - 29 * DAY, now + 1], d7: [C.startOfDay(now) - 6 * DAY, now + 1] }[S.finRange] || [C.monthStart(now), now + 1];
-}
 function pageFinance() {
-  const [from, to] = finRange();
+  const [from, to] = C.rangeOf(S.range);
   const a = C.aggregate(S.fin, from, to), exps = C.expenseRows(S.payments, from, to, S.finIdx), exp = exps.reduce((s, r) => s + r.cost, 0), net = a.payout - a.purchase - exp;
   const bySource = Object.entries(exps.reduce((m, r) => { m[r.source || 'Прочее'] = (m[r.source || 'Прочее'] || 0) + r.cost; return m; }, {})).sort((x, y) => y[1] - x[1]);
-  const seg = `<div class="seg" role="group" aria-label="Период">${[['mtd', 'Этот месяц'], ['last', 'Прошлый месяц'], ['d30', '30 дней'], ['d7', '7 дней']].map(([k, t]) => `<button data-act="frange" data-v="${k}" aria-pressed="${S.finRange === k}">${t}</button>`).join('')}</div>`;
   const kept = a.revenue - a.payout;
   const lines = [['Выручка', a.revenue, 'var(--cost)', 1], ['Удержал Uzum', -kept, 'var(--apr)'], ['в т.ч. комиссия', -a.commission, null, 0, 1], ['в т.ч. логистика', -a.logistics, null, 0, 1], ['в т.ч. возвраты', -a.returnsValue, null, 0, 1], ['Выплата от Uzum', a.payout, 'var(--cost)', 1], ['Закупка', -a.purchase, 'var(--apr)'], ['Расходы Uzum (хранение и др.)', -exp, 'var(--apr)'], ['Чистая прибыль', net, 'var(--gain)', 1]];
   const rows = lines.map(([n, v, c, b, sub]) => [`<span style="font-weight:${b ? 800 : 500};${sub ? 'color:var(--t3);padding-left:14px' : ''};${n === 'Чистая прибыль' ? 'color:var(--gain)' : ''}">${n}</span>`, `<b class="${n === 'Чистая прибыль' ? (v < 0 ? 'apr' : 'gain') : ''}" style="font-weight:${b ? 800 : 600}">${fs(v)}</b>`, sub ? '' : `<span class="row" style="gap:10px;justify-content:flex-end"><span class="hbar" style="width:180px"><i style="width:${a.revenue ? Math.min(100, Math.abs(v) / a.revenue * 100) : 0}%;background:${v < 0 && n === 'Чистая прибыль' ? 'var(--apr)' : c}"></i></span><span class="muted" style="width:52px;text-align:right">${fp(a.revenue ? Math.abs(v) / a.revenue * 100 : null, 1)}</span></span>`]);
-  const start = C.startOfDay(from), days = Math.max(1, Math.min(62, Math.ceil((Math.min(to, Date.now() + 1) - start) / DAY)));
-  const d = C.daily(S.fin, start, days), max = Math.max(1, ...d.map(x => Math.abs(x.profit)));
-  const bars = d.map(x => `<span title="${dateDM(x.t)}: ${fs(x.profit)} сум" style="height:${Math.max(3, Math.round(Math.abs(x.profit) / max * 120))}px;background:${x.profit < 0 ? 'var(--apr)' : 'var(--bar)'}"></span>`).join('');
   const prow = exps.slice(0, 100).map(p => [dateDM(p.t), esc(p.name), `<span class="muted">${esc(p.source)}</span>`, p.cost < 0 ? `<span class="gain">+${fs(-p.cost)}</span>` : fs(-p.cost)]);
-  return `${head('Финансы', updated(), seg)}${errBanner(['finance', 'expenses'])}
-<div class="kpis">${[['Выручка', fs(a.revenue)], ['Чистая прибыль', `<span class="${net < 0 ? 'apr' : 'gain'}">${fs(net)}</span>`], ['Маржа', fp(a.revenue ? net / a.revenue * 100 : null)], ['Заказы', fs(a.orderCount)]].map(([l, v]) => `<div class="kpi"><span class="l">${l}</span><span class="v num">${v}</span></div>`).join('')}</div>
+  return `${head('Финансы', updated())}${toolbar()}${errBanner(['finance', 'expenses'])}
+${sumCard()}
 <section class="card"><div class="chead"><h2>Отчёт о прибыли</h2><span class="muted">сум · доля от выручки</span></div>${table([{ t: 'Статья' }, { t: 'Сумма', r: 1 }, { t: 'Доля выручки', r: 1 }], rows)}
 <span class="foot">«Удержал Uzum» = выручка − выплата продавцу по данным Uzum (комиссия, логистика, возвраты и прочее).${a.noPurchaseUnits ? ` <b class="apr">У ${fs(a.noPurchaseUnits)} единиц нет закупки.</b> <a href="#products" data-filter="nopurchase">Указать</a>` : ''}</span></section>
-<section class="card"><div class="chead"><h2>Прибыль по дням</h2><span class="muted">${dateDM(start)} — ${dateDM(start + (days - 1) * DAY)}</span></div><div class="bars" role="img" aria-label="Прибыль по дням">${bars}</div></section>
+${barsCard(from, to, 'Чистая прибыль')}
 <section class="card"><div class="chead"><h2>Расходы Uzum</h2><b class="num">${fs(-exp)} сум</b></div>${bySource.length > 1 ? `<div class="row wrap" style="gap:8px">${bySource.map(([k, v]) => `<span class="pill idle">${esc(k)} · ${fs(-v)}</span>`).join('')}</div>` : ''}${prow.length ? table([{ t: 'Дата' }, { t: 'Что' }, { t: 'Источник' }, { t: 'Сумма, сум', r: 1 }], prow) + (exps.length > 100 ? `<span class="foot">Показаны последние 100 из ${exps.length}.</span>` : '') : '<div class="empty">Расходов за период нет</div>'}
 <span class="foot">Логистика проданных заказов здесь не повторяется: Uzum уже вычел её из выплаты. Остаётся логистика возвратов и отмен.</span></section>`;
 }
 
 function pageReturns() {
-  const now = Date.now(), st = C.perSku(S.fin, now - 30 * DAY, now + 1), all = [...st.values()];
+  const [rf, rt] = C.rangeOf(S.range), st = C.perSku(S.fin, rf, rt), all = [...st.values()];
   const share = r => (r.units + r.returns) ? r.returns / (r.units + r.returns) : null;
   const rows = all.filter(r => r.returns > 0 || r.cancels > 0).sort((a, b) => b.returns - a.returns || b.cancels - a.cancels);
   const units = all.reduce((s, r) => s + r.units, 0), rets = all.reduce((s, r) => s + r.returns, 0), cancels = all.reduce((s, r) => s + r.cancels, 0);
@@ -348,10 +512,10 @@ function pageReturns() {
   const merge = key => { const m = {}; all.forEach(r => Object.entries(r[key]).forEach(([c, n]) => { m[c] = (m[c] || 0) + n; })); return Object.entries(m).sort((a, b) => b[1] - a[1]); };
   const ce = merge('causes'), cc = merge('cancelCauses'), cp = C.pctRound(ce.map(x => x[1])), ccp = C.pctRound(cc.map(x => x[1]));
   const def = S.skus.filter(s => s.defected + s.missing > 0);
-  const t1 = rows.length ? table([{ t: 'Товар' }, { t: 'Продано', r: 1 }, { t: 'Возвраты', r: 1 }, { t: 'Доля возвратов', r: 1 }, { t: 'Отмены', r: 1 }, { t: 'Главная причина' }], rows.map(r => { const s = r.sku; const top = Object.entries({ ...r.cancelCauses, ...r.causes }).sort((a, b) => b[1] - a[1])[0]; const p = share(r); return [`<span class="pname">${thumb(s && s.image)}<span class="col" style="min-width:0"><b class="ellipsis" style="max-width:300px">${esc(s ? s.title : r.title)}</b><span class="muted" style="font-size:13px">${esc(s ? s.variant || s.code : r.variant)}</span></span></span>`, fs(r.units), fs(r.returns), p === null || !r.returns ? '—' : `<b class="${p > 0.05 ? 'apr' : ''}">${fp(p * 100)}</b>`, fs(r.cancels), top ? esc(top[0]) : '<span class="muted">не указана</span>']; }), { hl: i => (share(rows[i]) ?? 0) > 0.05 }) : '<div class="empty">Возвратов и отмен за 30 дней нет</div>';
+  const t1 = rows.length ? table([{ t: 'Товар' }, { t: 'Продано', r: 1 }, { t: 'Возвраты', r: 1 }, { t: 'Доля возвратов', r: 1 }, { t: 'Отмены', r: 1 }, { t: 'Главная причина' }], rows.map(r => { const s = r.sku; const top = Object.entries({ ...r.cancelCauses, ...r.causes }).sort((a, b) => b[1] - a[1])[0]; const p = share(r); return [`<span class="pname">${thumb((s && s.image) || r.img)}<span class="col" style="min-width:0"><b class="ellipsis" style="max-width:300px">${esc(s ? s.title : r.title)}</b><span class="muted" style="font-size:13px">${esc(s ? s.variant || s.code : r.variant)}</span></span></span>`, fs(r.units), fs(r.returns), p === null || !r.returns ? '—' : `<b class="${p > 0.05 ? 'apr' : ''}">${fp(p * 100)}</b>`, fs(r.cancels), top ? esc(top[0]) : '<span class="muted">не указана</span>']; }), { hl: i => (share(rows[i]) ?? 0) > 0.05 }) : '<div class="empty">Возвратов и отмен за период нет</div>';
   const causeList = (list, pct) => `<div class="col" style="gap:12px">${list.map(([c, n], i) => `<div class="row" style="gap:12px"><span style="flex:0 1 240px;min-width:0" class="ellipsis" title="${esc(c)}">${esc(c)}</span><span class="hbar grow"><i style="width:${pct[i]}%"></i></span><b class="num" style="width:40px;text-align:right">${fs(n)}</b><span class="muted" style="width:44px;text-align:right">${pct[i]}%</span></div>`).join('')}</div>`;
   const t2 = def.length ? table([{ t: 'Товар' }, { t: 'Брак', r: 1 }, { t: 'Недостача', r: 1 }, { t: 'Закупка, сум', r: 1 }, { t: 'Потеряно, сум', r: 1 }], def.map(s => { const p = C.purchaseOf(s, null); return [`<span class="pname">${thumb(s.image)}<b class="ellipsis" style="max-width:300px">${esc(s.title)}</b></span>`, fs(s.defected), fs(s.missing), fs(p), p === null ? '—' : `<b class="apr">${fs(-(s.defected + s.missing) * p)}</b>`]; })) : '<div class="empty">Брака и недостачи нет</div>';
-  return `${head('Возвраты и потери', '30 дней · ' + updated())}${errBanner(['finance', 'products'])}
+  return `${head('Возвраты и потери', updated())}${toolbar()}${errBanner(['finance', 'products'])}
 <div class="kpis">${[['Возвраты после получения', `${fs(rets)} шт`, units + rets ? fp(rets / (units + rets) * 100) + ' выданных' : ''], ['Отмены до получения', `${fs(cancels)} шт`, 'покупатель не забрал или отменил'], ['Стоимость возвратов', fs(retVal), 'сум по цене продажи'], ['Брак и недостача', `${fs(def.reduce((s, x) => s + x.defected + x.missing, 0))} шт`, 'на складе Uzum']].map(([l, v, s]) => `<div class="kpi"><span class="l">${l}</span><span class="v" style="font-size:24px">${v}</span><span class="muted" style="font-size:14px">${s}</span></div>`).join('')}</div>
 <section class="card"><h2>Возвраты и отмены по товарам</h2>${t1}</section>
 ${ce.length ? `<section class="card"><h2>Почему возвращают</h2>${causeList(ce, cp)}</section>` : ''}
@@ -368,7 +532,7 @@ function pageSettings() {
 <section class="card"><div class="chead"><h2>Ключ Uzum Seller API</h2><span class="row wrap" style="gap:10px"><span class="pill ${S.shops.length ? 'ok' : 'bad'}">${S.shops.length ? 'Подключено' : 'Нет доступа'}</span><button class="btn ghost sm" data-act="check">Проверить</button><button class="btn ghost sm" data-act="logout">Сменить ключ</button></span></div>
 <span class="muted">Ключ хранится только в этом браузере: ${esc(auth.token.slice(0, 4))}…${esc(auth.token.slice(-4))}</span>
 ${checks.length ? table([{ t: 'Что проверили' }, { t: 'Ответ Uzum' }, { t: 'Для чего' }], checks.map(c => [`<b>${c.name}</b>`, `<span class="pill ${c.ok === null ? 'idle' : c.ok ? 'ok' : 'bad'}">${c.ok === null ? 'проверяем…' : c.ok ? 'Работает' : esc(c.err)}</span>`, `<span class="t2">${c.why}</span>`])) : ''}
-${S.closedShops && S.closedShops.length ? `<div class="banner" style="border-color:var(--line2);background:var(--s2)">Ключ открывает ${S.shops.length} ${plural(S.shops.length, 'магазин', 'магазина', 'магазинов')} из ${S.shops.length + S.closedShops.length}. Закрыты: ${esc(S.closedShops.map(s => s.name || s.id).join(', '))}. Чтобы видеть их в Hisob, в кабинете Uzum → Настройки → Ключи API откройте ключу эти магазины или создайте ключ для них.</div>` : ''}
+${S.closedShops && S.closedShops.length ? `<div class="banner" style="border-color:var(--line2);background:var(--s2)">Ключ открывает ${S.shops.length} ${plural(S.shops.length, 'магазин', 'магазина', 'магазинов')} из ${S.shops.length + S.closedShops.length}. Закрыты: ${esc(S.closedShops.map(s => s.name || s.id).join(', '))}. Чтобы видеть их в Hisob, в кабинете Uzum → Настройки → Ключи API откройте ключу эти магазины или создайте ключ для них. <button class="btn ghost sm" data-act="recheck">Проверить доступ снова</button></div>` : ''}
 <span class="foot">Право менять цены и подтверждать заказы проверится при первом действии — Hisob ничего не меняет без вашего «да».</span></section>
 <section class="card"><div class="chead"><h2>Магазин и вид</h2></div>
 <div class="row wrap" style="gap:12px"><label class="col grow" style="gap:6px;min-width:220px"><span class="muted" style="font-size:13px">Магазин</span>${shopSelect('height:44px;border-radius:14px;border:1px solid var(--line2);background:var(--s1);padding:0 12px;font-weight:600')}</label>
@@ -379,13 +543,26 @@ ${S.closedShops && S.closedShops.length ? `<div class="banner" style="border-col
 <span class="foot">Файл: колонка с артикулом (или штрихкодом, или SKU ID) и колонка с закупкой. Hisob сам найдёт колонки и сопоставит товары.</span>
 <div id="importResult">${S.importMsg || ''}</div></section>
 <section class="card"><div class="chead"><h2>Данные из Uzum</h2><span class="muted">для проверки расчётов</span></div>
-<div class="col">${[['Строк продаж за 2 месяца (все магазины)', fs(dg.fin || 0)], ['Сопоставлено с товарами', dg.fin ? `${fs(dg.matched)} (${matchPct}%)` : '—'], ['Даты продаж в запросе', unit(dg.finUnit)], ['Записей о расходах', fs(dg.payments || 0)],
+<div class="col">${[[`Строк продаж с ${S.loadedFrom ? dateDM(S.loadedFrom) : '—'} (все магазины)`, fs(dg.fin || 0)], ['Сопоставлено с товарами', dg.fin ? `${fs(dg.matched)} (${matchPct}%)` : '—'], ['Даты продаж в запросе', unit(dg.finUnit)], ['Записей о расходах', fs(dg.payments || 0)],
   ['Логистика продаж, не включённая в расходы (уже в выплате)', dg.twice ? `${fs(dg.twice)} платежей · ${fs(dg.twiceSum)} сум` : '—'], ['Запросов к Uzum при загрузке', fs(dg.requests || 0)], ['Лимит Uzum', limits.rate ? `${limits.rate} в секунду${limits.dayLimit ? `, ${fs(limits.dayLimit)} в день` : ''}${limits.dayLeft !== null ? `, осталось сегодня ${fs(limits.dayLeft)}` : ''}` : 'Uzum не сообщил']].map(([a, b], i) => `<div class="row" style="padding:10px 0;${i ? 'border-top:1px solid var(--line)' : ''}"><span class="grow t2">${a}</span><b class="${a.startsWith('Сопоставлено') && matchPct !== null && matchPct < 90 ? 'apr' : ''}">${b}</b></div>`).join('')}</div>
 <details><summary style="cursor:pointer;font-weight:700">Показать первые записи</summary><pre style="white-space:pre-wrap;font-size:12px;max-height:420px;overflow:auto;background:var(--s2);padding:14px;border-radius:14px">${esc(JSON.stringify(S.sample, null, 2))}</pre></details>
 <span class="foot">Без ключа и данных покупателей. Если цифры не сходятся с кабинетом Uzum — пришлите этот блок разработчику.</span></section>`;
 }
 
 // ---------------- render ----------------
+// Shown until the first data arrives: the page's own shape in grey, so nothing jumps when the numbers come.
+const TITLES = { home: 'Сводка', orders: 'Заказы', products: 'Товары', finance: 'Финансы', returns: 'Возвраты и потери', settings: 'Подключения' };
+function skeleton() {
+  const sk = (w, h = 14, r = 8) => `<span class="sk" style="width:${w};height:${h}px;border-radius:${r}px"></span>`;
+  const kpi = '<div class="kpi">' + sk('45%') + sk('70%', 30) + sk('55%', 12) + '</div>', kpis = `<div class="kpis">${kpi.repeat(4)}</div>`;
+  const card = (h = 180) => `<section class="card">${sk('35%', 20)}<span class="sk" style="width:100%;height:${h}px;border-radius:14px"></span></section>`;
+  const rows = n => `<section class="card">${sk('30%', 20)}${Array.from({ length: n }, () => `<div class="row" style="gap:14px">${sk('40px', 40, 12)}<span class="col grow" style="gap:6px">${sk('60%')}${sk('35%', 12)}</span>${sk('80px')}</div>`).join('')}</section>`;
+  const page = S.page in TITLES ? S.page : 'home';
+  const body = page === 'home' ? `${sk('100%', 64, 22)}${kpis}<div class="grid2">${card()}${rows(3)}</div>${rows(5)}` : page === 'finance' ? `${kpis}${card(260)}${card()}` : rows(8);
+  return `<header class="phead"><div class="col" style="gap:6px;min-width:0"><h1>${TITLES[page]}</h1><span class="sub" id="loadProgress">Загружаем данные Uzum…${S.progress ? ` ${S.progress} ${plural(S.progress, 'запрос', 'запроса', 'запросов')}` : ''}</span></div></header>
+${page === 'settings' || page === 'orders' ? '' : toolbar()}<div class="col skel" aria-busy="true" style="gap:28px">${body}</div>`;
+}
+
 function loginView(err = '') {
   return `<div class="login"><div class="box">${wordmark()}<h1 style="margin:8px 0 0;font-size:34px;line-height:1.15;font-weight:800;letter-spacing:-0.02em">Чистая прибыль<br>вашего магазина на Uzum</h1>
 <p class="t2" style="margin:0;font-size:16px">Вставьте API-ключ из кабинета продавца Uzum: <b>Настройки → Ключи API</b>. Пароль не нужен.</p>
@@ -408,11 +585,12 @@ export function render() {
     if (keep) { const t = document.getElementById('tgText'); t.value = keep[0]; if (keep[1]) t.focus(); }
     return;
   }
-  const main = S.loading || !S.periods ? `<div class="empty" style="padding:120px 0"><span class="spin" style="display:inline-block"></span><p id="loadProgress" style="font-weight:600;color:var(--t2)">Загружаем данные Uzum…${S.progress ? ` ${S.progress} ${plural(S.progress, 'запрос', 'запроса', 'запросов')}` : ''}</p><p style="font-size:13px;max-width:420px;margin:0 auto">Uzum разрешает несколько запросов в секунду, поэтому у магазинов с большим каталогом первая загрузка занимает до минуты.</p></div>`
+  const main = !S.periods ? skeleton()
     : ({ home: pageHome, orders: pageOrders, products: pageProducts, finance: pageFinance, returns: pageReturns, settings: pageSettings }[page] || pageHome)();
-  const y = window.scrollY;
+  const y = window.scrollY, fe = document.activeElement, fk = fe && fe.dataset && fe.dataset.act, sel = fk && 'selectionStart' in fe ? [fe.selectionStart, fe.selectionEnd] : null;
   app.innerHTML = `<div class="app">${rail()}<main class="main"><div class="page">${main}</div></main></div>`;
   window.scrollTo(0, y);
+  if (fk) { const n = app.querySelector(`[data-act="${fk}"]`); if (n) { n.focus({ preventScroll: true }); if (sel && n.setSelectionRange) try { n.setSelectionRange(sel[0], sel[1]); } catch { /* not a text field */ } } }
 }
 
 // ---------------- actions ----------------
@@ -543,9 +721,9 @@ async function importPurchase(file) {
 }
 
 function logout() {
-  gen++; cancelPending(); auth.token = '';
-  Object.assign(S, { all: { cards: [], fin: [], orders: [], payments: [] }, allSkus: [], shops: [], cards: [], skus: [], skuMap: new Map(), idx: null, fin: [], orders: [], payments: [], ordersCache: {}, periods: null, stats30: new Map(), econ: new Map(), abc: new Map(), checks: null, sample: {}, diag: {}, err: {}, warn: {}, loading: false, loginErr: '', importMsg: '', shopSel: 'all', loadedAt: null, closedShops: [], finIdx: null });
-  clearChat(); localStorage.removeItem('hisob.shop'); sessionStorage.removeItem('hisob.q');
+  gen++; cancelPending(); auth.token = ''; cache.clear();
+  Object.assign(S, { all: { cards: [], fin: [], orders: [], payments: [] }, allSkus: [], shops: [], cards: [], skus: [], skuMap: new Map(), idx: null, fin: [], orders: [], payments: [], ordersCache: {}, periods: null, stats30: new Map(), econ: new Map(), abc: new Map(), checks: null, sample: {}, diag: {}, err: {}, warn: {}, loading: false, loginErr: '', importMsg: '', shopSel: 'all', loadedAt: null, closedShops: [], finIdx: null, cacheKey: null, meta: {}, loadedFrom: null, refreshing: false, extending: false, statsR: new Map(), abcR: new Map() });
+  clearChat(); localStorage.removeItem('hisob.shop'); localStorage.removeItem('hisob.closed'); sessionStorage.removeItem('hisob.q');
   history.replaceState(null, '', location.pathname + location.search);
   render();
 }
@@ -555,7 +733,7 @@ document.addEventListener('submit', async e => {
   if (e.target.dataset.act !== 'login') return;
   e.preventDefault();
   const t = String(new FormData(e.target).get('token') || '').replace(/^Bearer\s+/i, '').trim(); if (!t) return;
-  auth.token = t; S.loginErr = ''; S.err = {};
+  auth.token = t; S.loginErr = ''; S.err = {}; S.meta = {}; S.cacheKey = await keyFor(t);
   await loadAll();
   if (S.err.shops) { S.loginErr = S.err.shops; auth.token = ''; render(); }
 });
@@ -568,7 +746,10 @@ document.addEventListener('click', async e => {
   else if (act === 'themeset') { theme.set(b.dataset.v); render(); }
   else if (act === 'logout') { if (await ask('Выйти?', 'Ключ и история чата будут удалены из этого браузера. Закупочные цены останутся.', [{ t: 'Отмена', v: '' }, { t: 'Выйти', v: 'ok', kind: 'pri' }]) === 'ok') logout(); }
   else if (act === 'logoutNow') logout();
-  else if (act === 'reload') loadAll();
+  else if (act === 'reload') loadAll({ background: true });
+  else if (act === 'recheck') loadAll({ background: true, recheck: true });
+  else if (act === 'range') setRange({ key: b.dataset.v });
+  else if (act === 'rangecustom') pickRange();
   else if (act === 'otab') { S.ordersTab = b.dataset.v; render(); }
   else if (act === 'oretry') { delete S.ordersCache[S.ordersTab]; render(); }
   else if (act === 'confirm' || act === 'confirmAll') {
@@ -580,7 +761,6 @@ document.addEventListener('click', async e => {
   }
   else if (act === 'pfilter') { S.prodFilter = b.dataset.v; S.prodLimit = 100; render(); }
   else if (act === 'pmore') { S.prodLimit += 200; render(); }
-  else if (act === 'frange') { S.finRange = b.dataset.v; render(); }
   else if (act === 'price') doPrice(b.dataset.sku);
   else if (act === 'purchase') doPurchase(b.dataset.sku);
   else if (act === 'check') runChecks();
@@ -598,6 +778,18 @@ let qTimer; document.addEventListener('input', e => {
 });
 window.addEventListener('hashchange', () => { window.scrollTo(0, 0); render(); });
 
+// Chart tooltip: the bar under the pointer (or finger) shows its period, profit and revenue.
+document.addEventListener('pointerover', e => {
+  const c = e.target.closest && e.target.closest('.chart .c'), wrap = c && c.closest('.chartwrap');
+  document.querySelectorAll('.chartwrap').forEach(w => { if (w !== wrap) { const t = w.querySelector('.ctip'); if (t) t.hidden = true; w.querySelectorAll('.c.on').forEach(x => x.classList.remove('on')); } });
+  if (!c || !c.dataset.tip) return;
+  const tip = wrap.querySelector('.ctip'), [a, b, r] = c.dataset.tip.split('|');
+  tip.innerHTML = `<b>${esc(a)}</b><span>${esc(b)}</span><span class="muted">${esc(r)}</span>`; tip.hidden = false;
+  const wr = wrap.getBoundingClientRect(), cr = c.getBoundingClientRect(), half = tip.offsetWidth / 2;
+  tip.style.left = Math.min(Math.max(cr.left + cr.width / 2 - wr.left, half), wr.width - half) + 'px';
+  wrap.querySelectorAll('.c.on').forEach(x => x.classList.remove('on')); c.classList.add('on');
+});
+
 function editWidgets() {
   const w = widgetPrefs();
   const d = document.createElement('dialog');
@@ -612,5 +804,11 @@ function editWidgets() {
   });
 }
 
-// boot
-if (auth.token) loadAll(); else render();
+// boot: show the last saved data at once, then refresh it from Uzum in the background
+(async () => {
+  if (!auth.token) { render(); return; }
+  S.cacheKey = await keyFor(auth.token);
+  const c = await cache.get(S.cacheKey);
+  if (c && c.v === 1 && c.all && c.shops && c.shops.length) { try { hydrate(c); render(); } catch { S.periods = null; } }
+  loadAll({ background: !!S.periods });
+})();

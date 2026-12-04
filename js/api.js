@@ -96,6 +96,12 @@ async function uz(path, { method = 'GET', query, body } = {}) {
 }
 
 const arr = x => Array.isArray(x) ? x : [];
+// A finance row carries a dozen photo sizes (most of its weight); one small photo is enough.
+const lean = it => {
+  if (!it || !it.productImage) return it;
+  const { productImage, ...rest } = it, ph = productImage.photo || {}, v = ph['80'] || ph['120'] || ph['240'] || Object.values(ph)[0];
+  return { ...rest, _img: rest._img || (v && (v.high || v.low)) || '' };
+};
 
 // Pages through a list. With a total, the rest of the pages load in parallel (through the limiter above).
 async function paged(get, list, total, { size, max }) {
@@ -103,10 +109,11 @@ async function paged(get, list, total, { size, max }) {
   const out = [...list(first)];
   const t = Number(total(first)) || 0;
   if (t && out.length && t > out.length) {
-    const per = out.length, pages = Math.ceil(t / per), n = Math.min(pages, max);
+    // the server may give fewer rows per page than asked; the limit is max pages of the asked size
+    const per = out.length, pages = Math.ceil(t / per), n = Math.min(pages, Math.ceil(max * size / per));
     const rest = await Promise.all(Array.from({ length: n - 1 }, (_, i) => get(i + 1)));
     rest.forEach(d => out.push(...list(d)));
-    out.truncated = pages > max;
+    out.truncated = pages > n;
   } else if (!t && out.length >= size) {
     for (let p = 1; ; p++) {
       if (p >= max) { out.truncated = true; break; }
@@ -138,8 +145,8 @@ export const api = {
   shops: async () => arr(await uz('/v1/shops')),
 
   products: shopId => paged(
-    page => uz(`/v1/product/shop/${shopId}`, { query: { size: 100, page, filter: 'ALL' } }),
-    d => arr(d && d.productList).map(p => ({ ...p, _shopId: shopId })), d => d && d.totalProductsAmount, { size: 100, max: 50 }),
+    page => uz(`/v1/product/shop/${shopId}`, { query: { size: 1000, page, filter: 'ALL' } }),
+    d => arr(d && d.productList).map(p => ({ ...p, _shopId: shopId })), d => d && d.totalProductsAmount, { size: 1000, max: 10 }),
 
   // One tab can need several statuses; history tabs only look back `days` days (dates in seconds, per the docs).
   async fbsOrders(shopIds, statuses, days) {
@@ -155,12 +162,12 @@ export const api = {
   confirmOrder: id => uz(`/v1/fbs/order/${encodeURIComponent(id)}/confirm`, { method: 'POST' }),
 
   finance: (shopIds, fromMs, toMs) => byUnit('hisob.finUnit', ['ms', 's'], u => paged(
-    page => uz('/v1/finance/orders', { query: { shopIds, dateFrom: conv(fromMs, u), dateTo: conv(toMs, u), page, size: 100, group: false } }),
-    d => arr(d && d.orderItems), d => d && d.totalElements, { size: 100, max: 200 })),
+    page => uz('/v1/finance/orders', { query: { shopIds, dateFrom: conv(fromMs, u), dateTo: conv(toMs, u), page, size: 1000, group: false } }),
+    d => arr(d && d.orderItems).map(lean), d => d && d.totalElements, { size: 1000, max: 60 })),
 
   expenses: (shopIds, fromMs, toMs) => byUnit('hisob.expUnit', [localStorage.getItem('hisob.finUnit') || 's', 's', 'ms'].filter((u, i, a) => a.indexOf(u) === i), u => paged(
-    page => uz('/v1/finance/expenses', { query: { shopIds, dateFrom: conv(fromMs, u), dateTo: conv(toMs, u), page, size: 100 } }),
-    d => arr(d && d.payments), () => 0, { size: 100, max: 30 })),
+    page => uz('/v1/finance/expenses', { query: { shopIds, dateFrom: conv(fromMs, u), dateTo: conv(toMs, u), page, size: 1000 } }),
+    d => arr(d && d.payments), () => 0, { size: 1000, max: 30 })),
 
   sendPrice: (shopId, productId, skuList) => uz(`/v1/product/${encodeURIComponent(shopId)}/sendPriceData`, { method: 'POST', body: { productId, skuList } }),
 

@@ -7,6 +7,22 @@
 // /ai      Claude for people with a working Uzum key; model, size and rate are fixed here.
 const UZUM = "https://api-seller.uzum.uz/api/seller-openapi";
 const MODEL = Deno.env.get("HISOB_AI_MODEL") ?? "claude-haiku-5-5";
+// Each finance row carries a dozen sizes of the product photo, most of the response's weight. Hisob shows one
+// small photo, so the rest is dropped here and the page downloads about a third as much.
+// deno-lint-ignore no-explicit-any
+function leanFinance(d: any) {
+  const list = d?.payload?.orderItems ?? d?.orderItems;
+  if (Array.isArray(list)) for (const it of list) {
+    if (!it || !it.productImage) continue;
+    const ph = it.productImage.photo ?? {};
+    // deno-lint-ignore no-explicit-any
+    const v: any = ph["80"] ?? ph["120"] ?? ph["240"] ?? Object.values(ph)[0];
+    it._img = (v && (v.high || v.low)) || "";
+    delete it.productImage;
+  }
+  return d;
+}
+
 const ROUTES: [string, RegExp][] = [
   ["GET", /^\/v1\/shops$/],
   ["GET", /^\/v1\/product\/shop\/\d+$/],
@@ -101,6 +117,10 @@ Deno.serve(async (req) => {
       });
       const headers: Record<string, string> = { ...cors, "Content-Type": r.headers.get("Content-Type") ?? "application/json" };
       for (const k of ["retry-after", ...RL_HEADERS]) { const v = r.headers.get(k); if (v !== null) headers[k] = v; }
+      if (r.ok && up === "/v1/finance/orders") {
+        const text = await r.text();
+        try { return new Response(JSON.stringify(leanFinance(JSON.parse(text))), { status: r.status, headers }); } catch { return new Response(text, { status: r.status, headers }); }
+      }
       return new Response(r.body, { status: r.status, headers });
     }
 

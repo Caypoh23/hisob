@@ -59,6 +59,22 @@ def fetch(url, method="GET", headers=None, body=None, timeout=60):
         return 502, "application/json", json.dumps({"error": {"message": f"upstream: {e}"}}).encode(), {}
 
 
+def lean_finance(raw):
+    """Finance rows carry a dozen sizes of the product photo; one small photo is enough for Hisob."""
+    try:
+        d = json.loads(raw)
+    except ValueError:
+        return raw
+    p = d.get("payload") if isinstance(d, dict) else None
+    items = (p or {}).get("orderItems") if isinstance(p, dict) else (d.get("orderItems") if isinstance(d, dict) else None)
+    for it in items if isinstance(items, list) else []:
+        if isinstance(it, dict) and it.get("productImage"):
+            ph = (it.pop("productImage") or {}).get("photo") or {}
+            v = ph.get("80") or ph.get("120") or ph.get("240") or next(iter(ph.values()), None) or {}
+            it["_img"] = v.get("high") or v.get("low") or "" if isinstance(v, dict) else ""
+    return json.dumps(d, ensure_ascii=False).encode()
+
+
 def token_ok(token, h):
     """The assistant is only for people with a working Uzum key."""
     if not token or len(token) > 512:
@@ -159,6 +175,8 @@ class H(BaseHTTPRequestHandler):
         if data is not None:
             headers["Content-Type"] = "application/json"
         status, ctype, out, h = fetch(url, self.command, headers, data)
+        if status == 200 and up.split("?")[0] == "/v1/finance/orders":
+            out = lean_finance(out)
         # Uzum's rate-limit headers go back to the page, so the cabinet can pace itself.
         extra = {k: h.get(k) for k in ("Retry-After", "X-RateLimit-Remaining", "X-RateLimit-Replenish-Rate", "X-RateLimit-Burst-Capacity",
                                        "X-RateLimit-Requested-Tokens", "X-RateLimit-Limit-Per-Day", "X-RateLimit-Remaining-Per-Day") if h and h.get(k) is not None}

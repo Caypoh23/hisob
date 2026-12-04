@@ -90,17 +90,42 @@ select option { background: var(--s1); color: var(--t1); }
 .input:focus { border-color: var(--ai-fill); }
 .pill { display: inline-flex; align-items: center; gap: 6px; min-height: 26px; padding: 0 10px; border-radius: 13px; font-size: 13px; font-weight: 700; white-space: nowrap; }
 .pill.ok { background: var(--gain-soft); color: var(--gain); } .pill.bad { background: var(--apr-soft); color: var(--apr); } .pill.idle { background: var(--gray); color: var(--t2); } .pill.ai { background: var(--ai-soft); color: var(--ai); }
-.delta { font-size: 13px; font-weight: 700; padding: 3px 8px; border-radius: 10px; }
+.delta { font-size: 13px; font-weight: 700; padding: 3px 8px; border-radius: 10px; white-space: nowrap; }
+.bignum { font-size: 40px; font-weight: 800; letter-spacing: -0.03em; }
 .delta.up { color: var(--gain); background: var(--gain-soft); } .delta.down { color: var(--apr); background: var(--apr-soft); }
 .note { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 16px; padding: 14px 16px 14px 18px; border-radius: 24px; background: var(--ai-soft); border: 1px solid var(--ai-line); }
 .note .txt { flex: 1 1 360px; min-width: 0; }
 .banner { padding: 14px 18px; border-radius: 20px; background: var(--apr-soft); color: var(--t1); border: 1px solid var(--apr); }
 .orb { width: 36px; height: 36px; flex: none; border-radius: 50%; background: var(--ai-fill); display: flex; align-items: center; justify-content: center; box-shadow: 0 0 0 3px rgba(96,150,255,0.18); }
 .mark { width: 34px; height: 34px; flex: none; border-radius: 10px; background: var(--mark-bg); display: flex; align-items: center; justify-content: center; }
-.bars { display: flex; align-items: flex-end; gap: 3px; height: 120px; }
-.bars span { flex: 1; min-width: 0; border-radius: 3px; background: var(--bar); }
-.bars span.peak { background: var(--gain); }
-.bars span.future { background: transparent; border: 1px dashed var(--line2); height: 20px; }
+/* profit chart: bars from a zero line, losses below it */
+.chartwrap { position: relative; flex: 1; display: flex; flex-direction: column; }
+.chartwrap .plot { flex: 1; width: 100%; margin: 0 auto; display: flex; flex-direction: column; gap: 8px; }
+.chart { position: relative; flex: 1; display: flex; gap: 3px; min-height: 150px; }
+.chart .zero { position: absolute; left: 0; right: 0; height: 1px; background: var(--line2); pointer-events: none; }
+.chart .c { position: relative; flex: 1; min-width: 0; cursor: default; } /* stretched to the chart's height, also when it grows */
+.chart .c i { position: absolute; left: 0; right: 0; border-radius: 4px; background: var(--bar); transition: opacity 0.1s; }
+.chart .c i.peak { background: var(--gain); } .chart .c i.neg { background: var(--apr); }
+.chart:hover .c i { opacity: 0.55; } .chart .c.on i { opacity: 1; }
+.chart .c.on::before { content: ""; position: absolute; inset: 0 -1px; border-radius: 4px; background: var(--gray); opacity: 0.5; }
+.ctip { position: absolute; top: -8px; transform: translate(-50%, -100%); z-index: 5; display: flex; flex-direction: column; gap: 2px; padding: 8px 12px; border-radius: 12px; background: var(--s3); border: 1px solid var(--line2); box-shadow: 0 8px 24px rgba(0,0,0,0.25); font-size: 13px; white-space: nowrap; pointer-events: none; }
+.axis { display: flex; justify-content: space-between; font-size: 12px; }
+.axis.cols { gap: 3px; } .axis.cols span { flex: 1; min-width: 0; text-align: center; overflow: hidden; white-space: nowrap; }
+.ctip[hidden] { display: none; }
+.chart-empty { height: 150px; display: flex; align-items: center; justify-content: center; border: 1px dashed var(--line2); border-radius: 16px; }
+/* period filter */
+.toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px; margin-top: -10px; }
+.toolbar .seg button { display: inline-flex; align-items: center; gap: 6px; }
+.range-dates { font-size: 14px; font-weight: 600; }
+.kpi .kd { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; font-size: 13px; min-height: 24px; }
+.kpi .v small { font-size: 14px; font-weight: 600; letter-spacing: 0; }
+/* loading: grey shapes of the page, then a spinning refresh button for background updates */
+.sk { display: block; background: linear-gradient(90deg, var(--gray) 0%, var(--s2) 50%, var(--gray) 100%); background-size: 200% 100%; animation: shimmer 1.4s ease-in-out infinite; }
+@keyframes shimmer { from { background-position: 100% 0; } to { background-position: -100% 0; } }
+.skel .card, .skel .kpi { gap: 14px; }
+.spin.sm { width: 14px; height: 14px; border-width: 2px; }
+.btn.busy svg { animation: spin 0.9s linear infinite; }
+@media (prefers-reduced-motion: reduce) { .sk, .btn.busy svg, .spin { animation-duration: 3s; } }
 .hbar { height: 10px; border-radius: 5px; background: var(--track); } .hbar > i { display: block; height: 10px; border-radius: 5px; background: var(--cost); }
 .empty { padding: 40px; text-align: center; color: var(--t3); }
 .spin { width: 22px; height: 22px; border-radius: 50%; border: 3px solid var(--line2); border-top-color: var(--ai-fill); animation: spin 0.8s linear infinite; }
@@ -170,4 +195,6 @@ dialog::backdrop { background: rgba(0,0,0,0.45); }
   .tg-msgs { padding: 14px 10px 10px; } .chips, .tg-comp { padding-left: 10px; padding-right: 10px; }
   .hbar[style*="width:180px"] { width: 80px !important; }
   dialog { padding: 22px; }
+  .toolbar { margin-top: -4px; } .toolbar .seg { width: 100%; } .range-dates { font-size: 13px; }
+  .bignum { font-size: 30px; } .chart { min-height: 120px; gap: 2px; } .chart-empty { height: 120px; }
 }

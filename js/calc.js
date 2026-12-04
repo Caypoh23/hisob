@@ -8,6 +8,31 @@ export const monthStart = (t, add = 0) => { const [y, m] = ymd(t); return Date.U
 export const daysInMonth = t => { const [y, m] = ymd(t); return new Date(Date.UTC(y, m + 1, 0)).getUTCDate(); };
 export const dayOfMonth = t => ymd(t)[2];
 
+// Periods for the filter. Days end at Tashkent midnight; «to» is exclusive.
+export const RANGES = { today: 'Сегодня', yesterday: 'Вчера', d7: '7 дней', d30: '30 дней', mtd: 'Этот месяц', last: 'Прошлый месяц', d90: '90 дней' };
+export function rangeOf(r, now = Date.now()) {
+  const sod = startOfDay(now), end = now + 1;
+  switch (r && r.key) {
+    case 'today': return [sod, end];
+    case 'yesterday': return [sod - DAY, sod];
+    case 'd7': return [sod - 6 * DAY, end];
+    case 'mtd': return [monthStart(now), end];
+    case 'last': return [monthStart(now, -1), monthStart(now)];
+    case 'd90': return [sod - 89 * DAY, end];
+    case 'custom': { const f = startOfDay(r.from), t = Math.min(startOfDay(r.to) + DAY, end); return [f, Math.max(t, f + 1)]; }
+    default: return [sod - 29 * DAY, end];
+  }
+}
+// The period to compare with: the same length right before; «today» against yesterday up to the same hour,
+// «this month» against the same days of last month, «last month» against the month before.
+export function prevRange(r, now = Date.now()) {
+  const [f, t] = rangeOf(r, now), key = r && r.key;
+  if (key === 'today') return [f - DAY, t - DAY];
+  if (key === 'last') return [monthStart(now, -2), monthStart(now, -1)];
+  if (key === 'mtd') { const lf = monthStart(now, -1); return [lf, Math.min(lf + (t - f), f)]; }
+  return [f - (t - f), f];
+}
+
 // Uzum mixes Unix seconds, milliseconds and ISO strings. ISO without an offset is Tashkent time.
 export const toMs = v => {
   if (v === null || v === undefined || v === '') return null;
@@ -21,6 +46,10 @@ export const toMs = v => {
   if (typeof v !== 'number' || !Number.isFinite(v)) return null;
   return v < 1e12 ? v * 1000 : v;
 };
+
+// Uzum gives SKU photos as a bare folder URL; the file name picks the size.
+export const imgUrl = (u, size = 80) => { if (!u) return ''; const s = String(u); return /\.(jpe?g|png|webp|gif)(\?|$)/i.test(s) ? s : s.replace(/\/+$/, '') + `/t_product_${size}_high.jpg`; };
+export const imgOf = p => { const ph = p && p.photo; if (!ph) return ''; const v = ph['80'] || ph['120'] || ph['240'] || Object.values(ph)[0]; return (v && (v.high || v.low)) || ''; };
 
 export const num = v => (typeof v === 'number' && Number.isFinite(v) ? v : (v !== null && v !== undefined && v !== '' && typeof v !== 'boolean' && Number.isFinite(Number(v)) ? Number(v) : null));
 
@@ -52,7 +81,7 @@ export function normSkus(cards) {
         skuTitle: s.skuTitle || '', skuFullTitle: s.skuFullTitle || '',
         code: s.sellerItemCode || s.article || (s.barcode ? String(s.barcode) : '') || String(s.skuId),
         article: s.article || '', sellerItemCode: s.sellerItemCode || '', barcode: s.barcode ? String(s.barcode) : '',
-        image: s.previewImage || c.previewImg || c.image || '',
+        image: imgUrl(s.previewImage) || imgUrl(c.previewImg) || imgUrl(c.image),
         price: num(s.price), purchaseUzum: num(s.purchasePrice) || null, commissionRaw,
         stockFbo: num(s.quantityActive) || 0, stockFbs: num(s.quantityFbs) || 0,
         sold: num(s.quantitySold) || 0, returned: num(s.quantityReturned) || 0, retPct: num(s.returnedPercentage),
@@ -186,6 +215,14 @@ export function expenseRows(payments, from, to, idx) {
 }
 export const expensesIn = (payments, from, to, idx) => expenseRows(payments, from, to, idx).reduce((s, r) => s + r.cost, 0);
 
+// Money for any period: sales from finance rows, minus Uzum's expenses dated in it.
+export function summary(items, payments, from, to, idx) {
+  const a = aggregate(items, from, to);
+  a.expenses = expensesIn(payments, from, to, idx); a.net = a.profit - a.expenses;
+  a.netMargin = a.revenue ? a.net / a.revenue * 100 : null;
+  return a;
+}
+
 export function periods(items, payments, now, idx) {
   const sod = startOfDay(now), ms = monthStart(now), lms = monthStart(now, -1);
   const withExp = (a, f, t) => { a.expenses = expensesIn(payments, f, t, idx); a.net = a.profit - a.expenses; return a; };
@@ -208,17 +245,23 @@ export function periods(items, payments, now, idx) {
 }
 const cap = s => s.charAt(0).toUpperCase() + s.slice(1);
 
-export function daily(items, from, days) {
-  const out = Array.from({ length: days }, (_, i) => ({ t: from + i * DAY, profit: 0, revenue: 0 }));
+// Net profit in equal steps (an hour, a day or a week) from «from» to «to»: sales of each step minus Uzum's
+// expenses dated in it, so the bars add up to the period's net profit. No steps after «to».
+export const HOUR = 3600000;
+export function series(items, payments, from, to, step, idx) {
+  const n = Math.max(1, Math.ceil((to - from) / step));
+  const out = Array.from({ length: n }, (_, i) => ({ t: from + i * step, end: Math.min(to, from + (i + 1) * step), profit: 0, revenue: 0, units: 0 }));
   for (const it of items || []) {
     if (!live(it)) continue;
     const m = itemMoney(it);
-    if (m.date === null) continue;
-    const i = Math.round((startOfDay(m.date) - from) / DAY);
-    if (i >= 0 && i < days) { out[i].profit += m.profit; out[i].revenue += m.revenue; }
+    if (m.date === null || m.date < from || m.date >= to) continue;
+    const o = out[Math.floor((m.date - from) / step)];
+    if (o) { o.profit += m.profit; o.revenue += m.revenue; o.units += m.qty; }
   }
+  if (payments) for (const r of expenseRows(payments, from, to, idx)) { const o = out[Math.floor((r.t - from) / step)]; if (o) o.profit -= r.cost; }
   return out;
 }
+export const daily = (items, from, days, payments, idx) => series(items, payments, from, from + days * DAY, DAY, idx);
 
 // Sales per SKU, keyed by it._key (a matched SKU is skuKey(skuId)). On real Uzum data a returned or cancelled
 // order is a CANCELED row with amountReturns: with dateIssued the buyer got it and gave it back (a return),
@@ -229,7 +272,7 @@ export function perSku(items, from, to) {
     const date = toMs(it.date ?? it.dateIssued);
     if (date === null || date < from || date >= to) continue;
     const k = it._key || 'p' + it.productId;
-    if (!map.has(k)) map.set(k, { key: k, sku: it._sku || null, title: (it._sku && it._sku.title) || it.productTitle || 'Товар', variant: it._sku ? it._sku.variant : (it.skuCharValue || it.skuTitle || ''), units: 0, revenue: 0, commission: 0, logistics: 0, payout: 0, purchase: 0, profit: 0, returns: 0, returnsValue: 0, cancels: 0, causes: {}, cancelCauses: {}, noPurchase: false });
+    if (!map.has(k)) map.set(k, { key: k, sku: it._sku || null, img: (it._sku && it._sku.image) || it._img || imgOf(it.productImage), title: (it._sku && it._sku.title) || it.productTitle || 'Товар', variant: it._sku ? it._sku.variant : (it.skuCharValue || it.skuTitle || ''), units: 0, revenue: 0, commission: 0, logistics: 0, payout: 0, purchase: 0, profit: 0, returns: 0, returnsValue: 0, cancels: 0, causes: {}, cancelCauses: {}, noPurchase: false });
     const s = map.get(k), cause = it.returnCause || 'Причина не указана';
     if (!live(it)) {
       const n = num(it.amountReturns) || 0; if (!n) continue;

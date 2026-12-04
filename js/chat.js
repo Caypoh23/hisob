@@ -1,9 +1,9 @@
 // «Помощник»: its own tab, laid out like Telegram. Answers come from Claude Haiku through the Hisob proxy;
 // the model only sees a summary of the shop's numbers, and changes happen only after the seller's «да».
-import { S, doPrice, confirmOrders, errText } from './app.js?v=4';
-import * as C from './calc.js?v=4';
-import { api } from './api.js?v=4';
-import { esc, fs, timeHM, dateLong, ico, orb, toast, ask, plural } from './ui.js?v=4';
+import { S, doPrice, confirmOrders, errText } from './app.js?v=5';
+import * as C from './calc.js?v=5';
+import { api } from './api.js?v=5';
+import { esc, fs, timeHM, dateLong, ico, orb, toast, ask, plural } from './ui.js?v=5';
 
 const KEY = 'hisob.chat';
 const load = () => { try { const m = JSON.parse(localStorage.getItem(KEY) || '[]'); return Array.isArray(m) ? m : []; } catch { return []; } };
@@ -17,11 +17,14 @@ function context() {
   const weeks = [];
   for (let i = 4; i >= 0; i--) { const to = C.startOfDay(now) + C.DAY - i * 7 * C.DAY, a = C.aggregate(S.fin, to - 7 * C.DAY, to); weeks.push({ неделя_по: new Date(to - 1).toLocaleDateString('ru-RU', { timeZone: 'Asia/Tashkent' }), выручка: Math.round(a.revenue), прибыль: Math.round(a.profit), маржа_проц: a.revenue ? +(a.profit / a.revenue * 100).toFixed(1) : null }); }
   const r1 = v => (v === null || v === undefined ? null : Math.round(v));
+  const R = S.sumR, [rf, rt] = C.rangeOf(S.range);
+  const sel = R ? { с: new Date(rf).toLocaleDateString('ru-RU', { timeZone: 'Asia/Tashkent' }), по: new Date(rt - 1).toLocaleDateString('ru-RU', { timeZone: 'Asia/Tashkent' }), выручка: r1(R.revenue), чистая_прибыль: r1(R.net), маржа_проц: R.netMargin === null ? null : +R.netMargin.toFixed(1), заказов: R.orderCount, расходы_uzum: r1(R.expenses),
+    прошлый_такой_же_период: S.sumPrev ? { выручка: r1(S.sumPrev.revenue), чистая_прибыль: r1(S.sumPrev.net), заказов: S.sumPrev.orderCount } : null } : null;
   const prods = S.skus.map(s => ({ s, e: S.econ.get(s.skuId), st: S.stats30.get(C.skuKey(s.skuId)) }))
     .sort((a, b) => ((b.st && b.st.revenue) || 0) - ((a.st && a.st.revenue) || 0)).slice(0, 30)
     .map(({ s, e, st }) => ({ skuId: s.skuId, товар: s.title + (s.variant ? ' · ' + s.variant : ''), артикул: s.code, цена: s.price, закупка: e.purchase, комиссия_за_шт: r1(e.comm), логистика_за_шт: r1(e.logi), прибыль_с_продажи: r1(e.unit), маржа_проц: e.margin === null ? null : +e.margin.toFixed(1), продано_30дн: st ? st.units : 0, выручка_30дн: st ? Math.round(st.revenue) : 0, прибыль_30дн: st ? Math.round(st.profit) : 0, возвратов_30дн: st ? st.returns : 0, отмен_до_получения_30дн: st ? st.cancels : 0, остаток: e.stock, хватит_дней: e.days === null ? null : Math.round(e.days), abc: S.abc.get(C.skuKey(s.skuId)) || null, брак: s.defected, недостача: s.missing }));
   const causes = {}; for (const st of S.stats30.values()) for (const [c, n] of Object.entries(st.causes)) causes[c] = (causes[c] || 0) + n;
-  return JSON.stringify({ сейчас: new Date(now).toLocaleString('ru-RU', { timeZone: 'Asia/Tashkent' }), магазин: S.shopSel === 'all' ? S.shops.map(s => s.name) : (S.shops.find(s => String(s.id) === String(S.shopSel)) || {}).name, периоды: P, по_неделям: weeks, товары_топ30: prods, всего_sku: S.skus.length, новых_заказов: S.orders.length, причины_возвратов_30дн: causes, sku_без_закупки: S.skus.filter(s => C.purchaseOf(s, null) === null).length });
+  return JSON.stringify({ сейчас: new Date(now).toLocaleString('ru-RU', { timeZone: 'Asia/Tashkent' }), магазин: S.shopSel === 'all' ? S.shops.map(s => s.name) : (S.shops.find(s => String(s.id) === String(S.shopSel)) || {}).name, периоды: P, выбранный_на_экране_период: sel, по_неделям: weeks, товары_топ30: prods, всего_sku: S.skus.length, новых_заказов: S.orders.length, причины_возвратов_30дн: causes, sku_без_закупки: S.skus.filter(s => C.purchaseOf(s, null) === null).length });
 }
 
 const SYSTEM = `Ты — Hisob AI, помощник продавца на маркетплейсе Uzum Market. Тебе пишут в чат, как в Telegram.
