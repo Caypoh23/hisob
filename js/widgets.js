@@ -3,11 +3,11 @@
 // «график / таблица» пересчитывают её на месте, без нового вопроса.
 // Цвета по правилам визуализации: величина — один синий, знак — синий/красный, состояние (остатки) — зелёный,
 // жёлтый, красный и всегда с подписью, изменение — стрелкой и знаком, не только цветом.
-import { S } from './app.js?v=30';
-import * as C from './calc.js?v=30';
-import { parsePeriod } from './tools.js?v=30';
-import { esc, fs, fp, thumb, ico, plural } from './ui.js?v=30';
-import * as RV from './reviews.js?v=30';
+import { S } from './app.js?v=31';
+import * as C from './calc.js?v=31';
+import { parsePeriod } from './tools.js?v=31';
+import { esc, fs, fp, thumb, ico, plural } from './ui.js?v=31';
+import * as RV from './reviews.js?v=31';
 
 const DAY = C.DAY;
 const pname = s => s.title + (s.variant ? ' · ' + s.variant : '');
@@ -39,7 +39,7 @@ const periodSeg = st => seg('period', PERIODS.concat(PERIODS.some(p => p[0] === 
 // нужные дни догружаются до перерисовки
 export async function prepare(st) {
   const P = parsePeriod(st.period || 'd30');
-  if (!P.error && S.loadedFrom && P.f < S.loadedFrom) { const { ensureFrom } = await import('./app.js?v=30'); await ensureFrom(P.f); }
+  if (!P.error && S.loadedFrom && P.f < S.loadedFrom) { const { ensureFrom } = await import('./app.js?v=31'); await ensureFrom(P.f); }
 }
 function per(st) { const P = parsePeriod(st.period || 'd30'); return P.error ? parsePeriod('d30') : P; }
 const prevOk = P => !!S.loadedFrom && P.pf >= S.loadedFrom;
