@@ -17,7 +17,10 @@ function loadStore() {
   if (!st || !Array.isArray(st.chats)) {
     st = { v: 2, cur: null, chats: [] };
     try { const old = JSON.parse(localStorage.getItem(OLD) || '[]'); if (Array.isArray(old) && old.length) st.chats.push({ id: uid(), title: 'Hisob AI', auto: false, pinned: false, created: old[0].t || Date.now(), t: old[old.length - 1].t || Date.now(), unread: 0, msgs: old }); } catch { /* nothing to move */ }
-    localStorage.removeItem(OLD);
+    if (!st.chats.length) st.chats.push(blank());
+    st.cur = st.chats[0].id;
+    // the old history moves into the first chat; the old key goes only after the new one is written
+    try { localStorage.setItem(KEY, JSON.stringify(st)); localStorage.removeItem(OLD); } catch { /* storage full: keep the old key */ }
   }
   if (!st.chats.length) st.chats.push(blank());
   if (!st.chats.some(c => c.id === st.cur)) st.cur = st.chats[0].id;
@@ -197,6 +200,7 @@ const SYSTEM = `Ты — Hisob AI, помощник продавца Uzum Market
 Как отвечать:
 - Любую цифру бери из блока ДАННЫЕ или из ответа инструмента. Чего там нет — запроси инструментом. Если данных нет и в инструментах — так и скажи. Не придумывай и не округляй «на глаз».
 - Товар по названию или артикулу ищи через find_products, потом бери цифры через product_stats. Если подходят несколько товаров — скажи какие и уточни, или покажи все.
+- Названия товаров бывают на узбекском, а вопрос — на русском (и наоборот): сопоставь по каталогу названий в ДАННЫХ («цепочка» — «zanjir», «кольцо» — «uzuk», «halqa», «браслет» — «bilaguzuk») и ищи find_products словом из каталога.
 - Когда нужен список, рейтинг, сравнение или разбивка — вызывай инструмент с show_table: true: таблицу нарисует кабинет. Сам таблиц с цифрами не пиши и не пересказывай таблицу целиком — дай вывод.
 - Период: если продавец его не назвал, бери screen (выбран на экране). Называй период в ответе.
 - Коротко: 2–6 предложений. Сначала главный вывод с цифрой, потом причина, потом что сделать.
@@ -219,6 +223,9 @@ async function dataBlock(question) {
     товаров_sku: S.skus.length, sku_без_закупки: S.skus.filter(s => C.purchaseOf(s, null) === null).length, новых_заказов: S.orders.length,
     в_минус_с_продажи: neg, кончаются_за_7_дней: low,
   };
+  // каталог названий: модель сама сопоставит «цепочку» с «Zanjiri», а цифры возьмёт инструментами
+  const titles = [...new Map(S.skus.map(s => [s.title, s])).keys()];
+  if (titles.length <= 150) data.каталог_названий = titles.map(t => t.length > 80 ? t.slice(0, 80) + '…' : t);
   // RAG: товары, которые названы в вопросе, — сразу с цифрами за 30 дней
   const found = searchProducts(question, { limit: 5, loose: true });
   if (found.length) { const ctx = { tables: [], actions: [], used: [] }; data.товары_из_вопроса_30_дней = (await runTool('product_stats', { sku_ids: found.map(s => String(s.skuId)), period: 'd30' }, ctx)).товары; }
