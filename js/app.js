@@ -1,8 +1,8 @@
-import { api, auth, ApiError, LOCAL, cancelPending, setProgress, limits } from './api.js?v=21';
-import * as C from './calc.js?v=21';
-import { esc, fs, fp, plural, timeHM, dateDM, dateLong, ico, orb, wordmark, thumb, delta, table, sortTable, toast, ask, fmtMoney, moneyFields } from './ui.js?v=21';
-import { renderChat, bindChat, clearChat, syncFloat, refreshChat } from './chat.js?v=21';
-import { cache, keyFor } from './cache.js?v=21';
+import { api, auth, ApiError, LOCAL, cancelPending, setProgress, limits } from './api.js?v=22';
+import * as C from './calc.js?v=22';
+import { esc, fs, fp, plural, timeHM, dateDM, dateLong, ico, orb, wordmark, thumb, delta, table, sortTable, toast, ask, fmtMoney, moneyFields } from './ui.js?v=22';
+import { renderChat, bindChat, clearChat, syncFloat, refreshChat } from './chat.js?v=22';
+import { cache, keyFor } from './cache.js?v=22';
 
 const DAY = C.DAY;
 export const S = {
@@ -564,7 +564,7 @@ ${even ? `<span class="foot">Без убытка — от <b>${fs(even)} сум<
   const days = e.days, lvl = days === null ? '' : days <= 7 ? 'crit' : days <= 14 ? 'warn' : 'ok', need = e.perDay > 0 ? Math.max(0, Math.ceil(e.perDay * 30 - e.stock)) : 0;
   const stock = `<section class="card"><div class="chead"><h2>Склад</h2><span class="muted" style="font-size:13px">${fs(e.stock)} шт</span></div><div class="elines">
 ${line('На складе Uzum (FBO)', fs(s.stockFbo) + ' шт')}${line('На своём складе (FBS)', fs(s.stockFbs) + ' шт')}
-${line('Хватит', e.stock <= 0 ? (e.perDay > 0 ? '<span class="apr">закончился</span>' : '0 шт') : days === null ? '<span class="muted">нет продаж — не посчитать</span>' : `<span class="${lvl === 'crit' ? 'apr' : ''}">~${fs(Math.round(days))} ${dayWord(Math.round(days))}</span>`)}
+${line('Хватит', e.stock <= 0 ? (e.perDay > 0 ? '<span class="apr">закончился</span>' : '0 шт') : days === null ? '<span class="muted">нет продаж — не посчитать</span>' : days > 365 ? `больше года <span class="muted">(~${fs(Math.round(days))} дн)</span>` : `<span class="${lvl === 'crit' ? 'apr' : ''}">~${fs(Math.round(days))} ${dayWord(Math.round(days))}</span>`)}
 ${e.perDay > 0 ? line('Продаётся', e.perDay >= 1 ? `~${String(Math.round(e.perDay * 10) / 10).replace('.', ',')} шт в день` : `~1 шт за ${Math.round(1 / e.perDay)} дн`) : ''}${need ? line('Чтобы хватило на 30 дней', `<b class="apr">заказать ${fs(need)} шт</b>`) : ''}
 ${s.defected || s.missing ? line('Брак / недостача', `<span class="apr">${fs(s.defected)} / ${fs(s.missing)} шт</span>`) : ''}</div>
 ${days !== null && e.stock > 0 ? `<span class="w-track meter ${lvl}" style="margin-top:4px"><i style="width:${Math.max(3, Math.min(100, days / 30 * 100)).toFixed(0)}%"></i></span>` : ''}</section>`;

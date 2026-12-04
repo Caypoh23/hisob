@@ -42,6 +42,7 @@ export const wordmark = () => `<span class="row" style="gap:10px">${mark(34)}<sp
 export const thumb = (src, s = 40) => src ? `<img class="thumb" src="${esc(src)}" alt="" loading="lazy" style="width:${s}px;height:${s}px" onerror="this.replaceWith(Object.assign(document.createElement('span'),{className:'thumb'}))">` : `<span class="thumb" style="width:${s}px;height:${s}px">${ico('box', Math.round(s * 0.45), 'var(--t3)')}</span>`;
 export const delta = (v, goodUp = true, suffix = '%') => {
   if (v === null || v === undefined || !Number.isFinite(v)) return '';
+  if (Math.abs(v) < 0.05) return `<span class="delta flat">→ 0${suffix}</span>`; // no change is neither good nor bad
   const up = v >= 0, good = up === goodUp;
   return `<span class="delta ${good ? 'up' : 'down'}">${up ? '↑' : '↓'} ${fp(Math.abs(v), 1).replace('%', '')}${suffix}</span>`;
 };

@@ -69,6 +69,9 @@ export const purchaseOverrides = {
   },
 };
 
+// Uzum names statuses in Uzbek («Sotuvdagi», «Tugadi»); the cabinet speaks Russian.
+const STATUS_RU = { IN_STOCK: 'в продаже', RUN_OUT: 'закончился', ARCHIVED: 'в архиве', SENT: 'едет на склад Uzum', BLOCKED: 'заблокирован', ON_MODERATION: 'на модерации', DRAFT: 'черновик', DEFECTED: 'брак' };
+const skuStatus = st => (st && (STATUS_RU[st.value] || st.title)) || '';
 export function normSkus(cards) {
   const out = [];
   for (const c of cards || []) {
@@ -85,7 +88,7 @@ export function normSkus(cards) {
         image: imgUrl(s.previewImage) || imgUrl(c.previewImg) || imgUrl(c.image),
         imageBig: imgUrl(s.previewImage, 540) || imgUrl(c.previewImg, 540) || imgUrl(c.image, 540),
         category: c.category || '', rating: num(c.rating), reviews: num(c.feedbackQuantity),
-        status: (s.status && s.status.title) || (c.status && c.status.title) || '',
+        status: skuStatus(s.status) || skuStatus(c.status),
         price: num(s.price), purchaseUzum: num(s.purchasePrice) || null, commissionRaw,
         stockFbo: num(s.quantityActive) || 0, stockFbs: num(s.quantityFbs) || 0,
         sold: num(s.quantitySold) || 0, returned: num(s.quantityReturned) || 0, retPct: num(s.returnedPercentage),
