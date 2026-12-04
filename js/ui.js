@@ -5,8 +5,11 @@ export const fs = v => (v === null || v === undefined || !Number.isFinite(v)) ? 
 export const fm = (v, d = 1) => (v === null || v === undefined || !Number.isFinite(v)) ? '—' : minus((v / 1e6).toLocaleString('ru-RU', { minimumFractionDigits: d, maximumFractionDigits: d }));
 export const fp = (v, d = 1) => (v === null || v === undefined || !Number.isFinite(v)) ? '—' : minus(v.toLocaleString('ru-RU', { minimumFractionDigits: d, maximumFractionDigits: d })) + '%';
 export const plural = (n, a, b, c) => { n = Math.abs(n) % 100; const m = n % 10; return n > 10 && n < 20 ? c : m === 1 ? a : m >= 2 && m <= 4 ? b : c; };
-export const timeHM = t => new Date(t).toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' });
-export const dateDM = t => new Date(t).toLocaleDateString('ru-RU', { day: 'numeric', month: 'short' });
+// Times are shown in Tashkent time, like the Uzum cabinet, whatever the device's time zone.
+const TZ = { timeZone: 'Asia/Tashkent' };
+export const timeHM = t => new Date(t).toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit', ...TZ });
+export const dateDM = t => new Date(t).toLocaleDateString('ru-RU', { day: 'numeric', month: 'short', ...TZ });
+export const dateLong = t => new Date(t).toLocaleDateString('ru-RU', { day: 'numeric', month: 'long', ...TZ });
 
 const P = {
   home: 'M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z',
@@ -24,7 +27,7 @@ const P = {
   refresh: 'M21 12a9 9 0 1 1-3-6.7L21 8M21 3v5h-5', upload: 'M12 16V4M7 9l5-5 5 5M4 20h16',
   grid: 'M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z', clock: 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM12 7v5l3 2',
   down: 'M12 5v14M6 13l6 6 6-6', bolt: 'M13 2 4 14h7l-1 8 9-12h-7z', info: 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM12 11v6M12 7.5v.5',
-  tag: 'M3 12V4h8l10 10-8 8zM7.5 7.5h.01', trash: 'M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13',
+  tag: 'M3 12V4h8l10 10-8 8zM7.5 7.5h.01', trash: 'M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13', chev: 'M9 6l6 6-6 6',
 };
 export const ico = (n, s = 20, c = 'currentColor', w = 2) => `<svg aria-hidden="true" width="${s}" height="${s}" viewBox="0 0 24 24" fill="none" stroke="${c}" stroke-width="${w}" stroke-linecap="round" stroke-linejoin="round">${(P[n] || '').split('M').filter(Boolean).map(d => `<path d="M${d}"></path>`).join('')}</svg>`;
 export const spark = (s = 18, c = '#C8F53C') => `<svg aria-hidden="true" width="${s}" height="${s}" viewBox="0 0 24 24"><path d="M12 2l2.3 7.7L22 12l-7.7 2.3L12 22l-2.3-7.7L2 12l7.7-2.3z" fill="${c}"></path></svg>`;
@@ -46,7 +49,8 @@ export function table(cols, rows, { total, cls = '', hl } = {}) {
 }
 
 export function toast(text, ms = 2600) {
-  const el = document.createElement('div'); el.className = 'toast'; el.textContent = text; document.body.appendChild(el);
+  document.querySelectorAll('.toast').forEach(t => t.remove()); // one at a time, the newest wins
+  const el = document.createElement('div'); el.className = 'toast'; el.setAttribute('role', 'status'); el.textContent = text; document.body.appendChild(el);
   setTimeout(() => el.remove(), ms);
 }
 

@@ -5,7 +5,7 @@ Run:  python3 server.py      then open http://localhost:8787
 Needs a .env file next to it with ANTHROPIC_API_KEY=... (only for the assistant).
 Uses only the Python standard library.
 """
-import json, os, ssl, sys, time, threading, webbrowser
+import hashlib, json, os, re, ssl, sys, time, threading, webbrowser
 from http.server import ThreadingHTTPServer, BaseHTTPRequestHandler
 from urllib import request as urlreq, error as urlerr
 
@@ -38,6 +38,11 @@ except Exception:
     SSL = ssl.create_default_context()
 
 STATIC = {"/": "index.html", "/index.html": "index.html", "/styles.css": "styles.css", "/config.js": "config.js"}
+# Only the Uzum Seller API calls the cabinet uses are passed on.
+ROUTES = [("GET", r"/v1/shops"), ("GET", r"/v1/product/shop/\d+"), ("POST", r"/v1/product/\d+/sendPriceData"), ("GET", r"/v2/fbs/orders"),
+          ("POST", r"/v1/fbs/order/\d+/confirm"), ("GET", r"/v1/finance/orders"), ("GET", r"/v1/finance/expenses")]
+AI_PER_10_MIN = 30
+HITS = {}
 TYPES = {".html": "text/html; charset=utf-8", ".css": "text/css; charset=utf-8", ".js": "text/javascript; charset=utf-8"}
 VALID_TOKENS = {}  # token -> time it was checked with Uzum
 LOCK = threading.Lock()
@@ -47,27 +52,57 @@ def fetch(url, method="GET", headers=None, body=None, timeout=60):
     req = urlreq.Request(url, data=body, method=method, headers=headers or {})
     try:
         with urlreq.urlopen(req, timeout=timeout, context=SSL) as r:
-            return r.status, r.headers.get("Content-Type", "application/json"), r.read()
+            return r.status, r.headers.get("Content-Type", "application/json"), r.read(), r.headers
     except urlerr.HTTPError as e:
-        return e.code, e.headers.get("Content-Type", "application/json"), e.read()
+        return e.code, e.headers.get("Content-Type", "application/json"), e.read(), e.headers
     except Exception as e:
-        return 502, "application/json", json.dumps({"error": f"upstream: {e}"}).encode()
+        return 502, "application/json", json.dumps({"error": {"message": f"upstream: {e}"}}).encode(), {}
 
 
-def token_ok(token):
+def token_ok(token, h):
     """The assistant is only for people with a working Uzum key."""
-    if not token:
+    if not token or len(token) > 512:
         return False
     with LOCK:
-        t = VALID_TOKENS.get(token)
+        t = VALID_TOKENS.get(h)
     if t and time.time() - t < 600:
         return True
-    status, _, _ = fetch(UZUM + "/v1/shops", headers={"Authorization": token, "Accept": "application/json"}, timeout=20)
+    status, _, _, _ = fetch(UZUM + "/v1/shops", headers={"Authorization": token, "Accept": "application/json"}, timeout=20)
     if status == 200:
         with LOCK:
-            VALID_TOKENS[token] = time.time()
+            VALID_TOKENS[h] = time.time()
         return True
     return False
+
+
+def rate_ok(h):
+    now = time.time()
+    with LOCK:
+        recent = [t for t in HITS.get(h, []) if now - t < 600]
+        if len(recent) >= AI_PER_10_MIN:
+            HITS[h] = recent
+            return False
+        HITS[h] = recent + [now]
+        return True
+
+
+def clean_messages(raw):
+    if not isinstance(raw, list):
+        return None
+    out, total = [], 0
+    for m in raw[-20:]:
+        if not isinstance(m, dict) or m.get("role") not in ("user", "assistant") or not isinstance(m.get("content"), str):
+            return None
+        c = m["content"][:40000]
+        if not c.strip():
+            continue
+        total += len(c)
+        out.append({"role": m["role"], "content": c})
+    while out and out[0]["role"] != "user":
+        out.pop(0)
+    if not out or out[-1]["role"] != "user" or total > 90000:
+        return None
+    return out
 
 
 class H(BaseHTTPRequestHandler):
@@ -76,9 +111,11 @@ class H(BaseHTTPRequestHandler):
     def log_message(self, fmt, *args):
         sys.stderr.write("  %s %s\n" % (self.command, self.path.split("?")[0]))  # never logs tokens
 
-    def send(self, status, ctype, body):
+    def send(self, status, ctype, body, extra=None):
         self.send_response(status)
         self.send_header("Content-Type", ctype)
+        for k, v in (extra or {}).items():
+            self.send_header(k, v)
         self.send_header("Cache-Control", "no-store")
         self.send_header("Content-Length", str(len(body)))
         self.end_headers()
@@ -86,7 +123,7 @@ class H(BaseHTTPRequestHandler):
 
     def body(self):
         n = int(self.headers.get("Content-Length") or 0)
-        return self.rfile.read(n) if n else None
+        return self.rfile.read(min(n, 200000)) if n else None
 
     def do_GET(self):
         self.route()
@@ -95,6 +132,10 @@ class H(BaseHTTPRequestHandler):
         self.route()
 
     def route(self):
+        # Only answer pages opened as localhost: a foreign site re-pointed at 127.0.0.1 gets nothing.
+        host = (self.headers.get("Host") or "").split(":")[0]
+        if host not in ("localhost", "127.0.0.1"):
+            return self.send(403, "text/plain; charset=utf-8", b"Forbidden")
         path = self.path.split("?")[0]
         if path.startswith("/uzum/"):
             return self.uzum()
@@ -109,27 +150,41 @@ class H(BaseHTTPRequestHandler):
         self.send(404, "text/plain; charset=utf-8", b"Not found")
 
     def uzum(self):
-        url = UZUM + self.path[len("/uzum"):]
+        up = self.path[len("/uzum"):]
+        if not any(m == self.command and re.fullmatch(r, up.split("?")[0]) for m, r in ROUTES):
+            return self.send(404, "application/json", json.dumps({"error": {"message": "Этот запрос к Uzum Hisob не пересылает"}}).encode())
+        url = UZUM + up
         headers = {"Authorization": self.headers.get("Authorization", ""), "Accept": "application/json"}
         data = self.body()
         if data is not None:
             headers["Content-Type"] = "application/json"
-        status, ctype, out = fetch(url, self.command, headers, data)
-        self.send(status, ctype, out)
+        status, ctype, out, h = fetch(url, self.command, headers, data)
+        # Uzum's rate-limit headers go back to the page, so the cabinet can pace itself.
+        extra = {k: h.get(k) for k in ("Retry-After", "X-RateLimit-Remaining", "X-RateLimit-Replenish-Rate", "X-RateLimit-Burst-Capacity",
+                                       "X-RateLimit-Requested-Tokens", "X-RateLimit-Limit-Per-Day", "X-RateLimit-Remaining-Per-Day") if h and h.get(k) is not None}
+        self.send(status, ctype, out, extra)
 
     def ai(self):
         if not KEY:
             return self.send(500, "application/json", json.dumps({"error": {"message": "Нет ANTHROPIC_API_KEY в файле .env"}}).encode())
-        if not token_ok(self.headers.get("Authorization", "")):
+        token = self.headers.get("Authorization", "")
+        h = hashlib.sha256(token.encode()).hexdigest()
+        if not token_ok(token, h):
             return self.send(401, "application/json", json.dumps({"error": {"message": "Нужен рабочий ключ Uzum"}}).encode())
+        if not rate_ok(h):
+            return self.send(429, "application/json", json.dumps({"error": {"message": "Слишком много вопросов подряд — подождите несколько минут"}}).encode())
         try:
             b = json.loads(self.body() or b"{}")
+            max_tokens = max(1, min(int(b.get("max_tokens") or 1024), 1500))
         except Exception:
-            return self.send(400, "application/json", b'{"error":"bad json"}')
-        payload = {"model": MODEL, "max_tokens": min(int(b.get("max_tokens") or 1024), 1500), "messages": b.get("messages") or []}
-        if b.get("system"):
-            payload["system"] = str(b["system"])[:20000]
-        status, ctype, out = fetch(ANTHROPIC, "POST", {"x-api-key": KEY, "anthropic-version": "2023-06-01", "content-type": "application/json"}, json.dumps(payload).encode(), timeout=120)
+            return self.send(400, "application/json", b'{"error":{"message":"bad json"}}')
+        messages = clean_messages(b.get("messages"))
+        if not messages:
+            return self.send(400, "application/json", json.dumps({"error": {"message": "Неверный формат сообщений"}}).encode())
+        payload = {"model": MODEL, "max_tokens": max_tokens, "messages": messages}
+        if isinstance(b.get("system"), str) and b["system"].strip():
+            payload["system"] = b["system"][:8000]
+        status, ctype, out, _ = fetch(ANTHROPIC, "POST", {"x-api-key": KEY, "anthropic-version": "2023-06-01", "content-type": "application/json"}, json.dumps(payload).encode(), timeout=120)
         self.send(status, ctype, out)
 
 
