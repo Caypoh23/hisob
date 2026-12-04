@@ -245,7 +245,10 @@ export function perSku(items, from, to) {
   return map;
 }
 
+// Commission is a share of the price: the share seen over 30 days, applied to today's price, so sales at a
+// promo price do not make the commission look smaller than it is.
 export function commissionUnit(sku, stats) {
+  if (stats && stats.revenue > 0 && sku.price !== null) return sku.price * stats.commission / stats.revenue;
   if (stats && stats.units) return stats.commission / stats.units;
   const c = sku.commissionRaw;
   if (c === null || sku.price === null) return null;
