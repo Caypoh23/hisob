@@ -1,7 +1,7 @@
 // Инструменты помощника. Модель просит данные — браузер считает их по загруженным данным Uzum теми же функциями,
 // что и страницы кабинета. Поэтому цифры в ответе совпадают с кабинетом, а таблицы в чате строит код, не модель.
-import { S, ensureFrom, rangeLabel } from './app.js?v=7';
-import * as C from './calc.js?v=7';
+import { S, ensureFrom, rangeLabel } from './app.js?v=8';
+import * as C from './calc.js?v=8';
 
 const DAY = C.DAY;
 const r0 = v => (v === null || v === undefined || !Number.isFinite(v) ? null : Math.round(v));
@@ -194,11 +194,13 @@ const RUN = {
   async expenses({ period: p, show_table }, ctx) {
     const P = await period(p); if (P.error) return P;
     const ex = C.expenseRows(S.payments, P.f, P.t, S.finIdx), total = ex.reduce((a, r) => a + r.cost, 0);
-    const by = {}; for (const r of ex) { const k = r.name || r.source || 'Прочее'; by[k] = by[k] || { source: r.source, sum: 0, n: 0 }; by[k].sum += r.cost; by[k].n++; }
+    // у Uzum в названии платежа номер заказа, ID товара и дата — статья без них
+    const kind = r => (String(r.name || '').split(/[.,(:;]/)[0].replace(/№|#/g, '').replace(/\d+/g, '').replace(/\s+/g, ' ').trim().slice(0, 60)) || r.source || 'Прочее';
+    const by = {}; for (const r of ex) { const k = `${r.source || ''}\u0001${kind(r)}`; by[k] = by[k] || { name: kind(r), source: r.source, sum: 0, n: 0 }; by[k].sum += r.cost; by[k].n++; }
     const list = Object.entries(by).sort((a, b) => b[1].sum - a[1].sum);
     if (show_table && list.length) ctx.tables.push(T(`Расходы Uzum · ${P.label}`, [{ t: 'Статья', f: 'text' }, { t: 'Источник', f: 'text' }, { t: 'Платежей', f: 'int' }, { t: 'Сумма, сум', f: 'money' }, { t: 'Доля', f: 'pct' }],
-      list.map(([k, v]) => [k, v.source || '', v.n, v.sum, total ? v.sum / total * 100 : null]), ['Итого', '', ex.length, total, 100], 'Логистика проданных заказов уже вычтена из выплаты, здесь её нет.'));
-    return { ...pinfo(P), всего_расходов: r0(total), статьи: list.slice(0, 20).map(([k, v]) => ({ статья: k, источник: v.source, платежей: v.n, сумма: r0(v.sum) })), ...(show_table && list.length ? { таблица: 'показана продавцу' } : {}) };
+      list.map(([, v]) => [v.name, v.source || '', v.n, v.sum, total ? v.sum / total * 100 : null]), ['Итого', '', ex.length, total, 100], 'Логистика проданных заказов уже вычтена из выплаты, здесь её нет.'));
+    return { ...pinfo(P), всего_расходов: r0(total), статьи: list.slice(0, 20).map(([, v]) => ({ статья: v.name, источник: v.source, платежей: v.n, сумма: r0(v.sum) })), ...(show_table && list.length ? { таблица: 'показана продавцу' } : {}) };
   },
 
   async returns_report({ period: p, show_table }, ctx) {

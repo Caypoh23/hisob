@@ -1,8 +1,8 @@
-import { api, auth, ApiError, LOCAL, cancelPending, setProgress, limits } from './api.js?v=7';
-import * as C from './calc.js?v=7';
-import { esc, fs, fp, plural, timeHM, dateDM, dateLong, ico, orb, wordmark, thumb, delta, table, sortTable, toast, ask } from './ui.js?v=7';
-import { renderChat, bindChat, clearChat, syncFloat, refreshChat } from './chat.js?v=7';
-import { cache, keyFor } from './cache.js?v=7';
+import { api, auth, ApiError, LOCAL, cancelPending, setProgress, limits } from './api.js?v=8';
+import * as C from './calc.js?v=8';
+import { esc, fs, fp, plural, timeHM, dateDM, dateLong, ico, orb, wordmark, thumb, delta, table, sortTable, toast, ask } from './ui.js?v=8';
+import { renderChat, bindChat, clearChat, syncFloat, refreshChat } from './chat.js?v=8';
+import { cache, keyFor } from './cache.js?v=8';
 
 const DAY = C.DAY;
 export const S = {

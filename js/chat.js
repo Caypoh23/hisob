@@ -1,12 +1,12 @@
 // «Помощник» в виде Telegram: список чатов (темы), переписка, меню бота, плавающее окно поверх кабинета.
 // Ответы даёт Claude Haiku через посредника Hisob. Цифры модель берёт инструментами из данных Uzum (tools.js),
 // таблицы рисует кабинет, грубые слова отсекаются до модели, а цену и заказы меняет только продавец кнопкой.
-import { S, doPrice, confirmOrders, errText } from './app.js?v=7';
-import * as C from './calc.js?v=7';
-import { api, auth } from './api.js?v=7';
-import { esc, fs, fp, timeHM, dateLong, ico, orb, toast, ask, plural, thumb } from './ui.js?v=7';
-import { TOOLS, STATUS, runTool, searchProducts } from './tools.js?v=7';
-import { hasMat, maskMat, MAT_REPLY } from './moderation.js?v=7';
+import { S, doPrice, confirmOrders, errText } from './app.js?v=8';
+import * as C from './calc.js?v=8';
+import { api, auth } from './api.js?v=8';
+import { esc, fs, fp, timeHM, dateLong, ico, orb, toast, ask, plural, thumb } from './ui.js?v=8';
+import { TOOLS, STATUS, runTool, searchProducts } from './tools.js?v=8';
+import { hasMat, maskMat, MAT_REPLY } from './moderation.js?v=8';
 
 // ---------------- хранение ----------------
 const KEY = 'hisob.chats', OLD = 'hisob.chat', FLOAT = 'hisob.float', LISTW = 'hisob.listw';
@@ -198,7 +198,8 @@ const SYSTEM = `Ты — Hisob AI, помощник продавца Uzum Market
 - Любую цифру бери из блока ДАННЫЕ или из ответа инструмента. Чего там нет — запроси инструментом. Если данных нет и в инструментах — так и скажи. Не придумывай и не округляй «на глаз».
 - Товар по названию или артикулу ищи через find_products, потом бери цифры через product_stats. Если подходят несколько товаров — скажи какие и уточни, или покажи все.
 - Названия товаров бывают на узбекском, а вопрос — на русском (и наоборот): сопоставь по каталогу названий в ДАННЫХ («цепочка» — «zanjir», «кольцо» — «uzuk», «halqa», «браслет» — «bilaguzuk») и ищи find_products словом из каталога.
-- Когда нужен список, рейтинг, сравнение или разбивка — вызывай инструмент с show_table: true: таблицу нарисует кабинет. Сам таблиц с цифрами не пиши и не пересказывай таблицу целиком — дай вывод.
+- Когда нужен список, рейтинг, сравнение или разбивка — вызывай инструмент с show_table: true: таблицу нарисует кабинет под твоим ответом. Сам таблиц с цифрами не пиши, не пересказывай таблицу целиком и не ссылайся на неё («см. выше/ниже») — дай вывод.
+- Твои прошлые ответы в этом чате уже посчитаны по данным инструментов: не пересчитывай их и не поправляй без новой причины.
 - Период: если продавец его не назвал, бери screen (выбран на экране). Называй период в ответе.
 - Коротко: 2–6 предложений. Сначала главный вывод с цифрой, потом причина, потом что сделать.
 - Деньги в сумах с пробелами между тысячами: 1 250 000 сум. Проценты с одним знаком.
@@ -236,7 +237,8 @@ function history(c) {
     if (m.err || m.mod) continue;
     const role = m.role === 'user' ? 'user' : 'assistant';
     let text = (m.text || '').trim();
-    if (m.tables && m.tables.length) text += (text ? '\n' : '') + m.tables.map(t => `[показана таблица «${t.title}», ${t.rows.length} строк]`).join('\n');
+    if (m.tables && m.tables.length) text += (text ? '\n' : '') + m.tables.map(t => `[под ответом показана таблица «${t.title}», ${t.rows.length} строк]`).join('\n');
+    if (m.used && m.used.length) text += `\n[цифры этого ответа — из данных Uzum через инструменты: ${m.used.join(', ')}]`;
     if (!text) continue;
     if (out.length && out[out.length - 1].role === role) out[out.length - 1].content += '\n\n' + text; else out.push({ role, content: text });
   }
