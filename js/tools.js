@@ -1,7 +1,7 @@
 // Инструменты помощника. Модель просит данные — браузер считает их по загруженным данным Uzum теми же функциями,
 // что и страницы кабинета. Поэтому цифры в ответе совпадают с кабинетом, а таблицы в чате строит код, не модель.
-import { S, ensureFrom, rangeLabel } from './app.js?v=16';
-import * as C from './calc.js?v=16';
+import { S, ensureFrom, rangeLabel } from './app.js?v=17';
+import * as C from './calc.js?v=17';
 
 const DAY = C.DAY;
 const r0 = v => (v === null || v === undefined || !Number.isFinite(v) ? null : Math.round(v));
@@ -210,8 +210,8 @@ const RUN = {
   async stock({ max_days = 14, show, show_table }, ctx) {
     show = show || show_table;
     const lim = Math.max(1, Math.min(Number(max_days) || 14, 120));
-    const list = S.skus.map(s => ({ s, e: S.econ.get(s.skuId) })).filter(x => x.e && x.e.perDay > 0 && x.e.days !== null && x.e.days <= lim).sort((a, b) => a.e.days - b.e.days).slice(0, 25);
-    const zero = S.skus.filter(s => { const e = S.econ.get(s.skuId); return e && e.stock === 0 && e.perDay > 0; }).length;
+    const list = S.skus.map(s => ({ s, e: S.econ.get(s.skuId) })).filter(x => x.e && x.e.perDay >= 1 / 30 && x.e.days !== null && x.e.days <= lim).sort((a, b) => a.e.days - b.e.days).slice(0, 25);
+    const zero = S.skus.filter(s => { const e = S.econ.get(s.skuId); return e && e.stock === 0 && e.perDay >= 1 / 30; }).length;
     const order = x => Math.max(0, Math.ceil(x.e.perDay * 30 - x.e.stock));
     if (show && list.length) ctx.widgets.push({ kind: 'stock', state: { max_days: lim <= 7 ? 7 : lim <= 14 ? 14 : 30 } });
     return { товары: list.map(x => ({ sku_id: String(x.s.skuId), товар: pname(x.s), остаток_шт: x.e.stock, fbo_шт: x.s.stockFbo, fbs_шт: x.s.stockFbs, продаж_в_день_шт: r1(x.e.perDay), хватит_дней: r1(x.e.days), заказать_на_30_дней_шт: order(x) })), закончились_но_продаются: zero, ...(show && list.length ? { карточка: 'показана продавцу под ответом' } : {}) };

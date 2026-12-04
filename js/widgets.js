@@ -3,10 +3,10 @@
 // «график / таблица» пересчитывают её на месте, без нового вопроса.
 // Цвета по правилам визуализации: величина — один синий, знак — синий/красный, состояние (остатки) — зелёный,
 // жёлтый, красный и всегда с подписью, изменение — стрелкой и знаком, не только цветом.
-import { S } from './app.js?v=16';
-import * as C from './calc.js?v=16';
-import { parsePeriod } from './tools.js?v=16';
-import { esc, fs, fp, thumb, ico, plural } from './ui.js?v=16';
+import { S } from './app.js?v=17';
+import * as C from './calc.js?v=17';
+import { parsePeriod } from './tools.js?v=17';
+import { esc, fs, fp, thumb, ico, plural } from './ui.js?v=17';
 
 const DAY = C.DAY;
 const pname = s => s.title + (s.variant ? ' · ' + s.variant : '');
@@ -38,7 +38,7 @@ const periodSeg = st => seg('period', PERIODS.concat(PERIODS.some(p => p[0] === 
 // нужные дни догружаются до перерисовки
 export async function prepare(st) {
   const P = parsePeriod(st.period || 'd30');
-  if (!P.error && S.loadedFrom && P.f < S.loadedFrom) { const { ensureFrom } = await import('./app.js?v=16'); await ensureFrom(P.f); }
+  if (!P.error && S.loadedFrom && P.f < S.loadedFrom) { const { ensureFrom } = await import('./app.js?v=17'); await ensureFrom(P.f); }
 }
 function per(st) { const P = parsePeriod(st.period || 'd30'); return P.error ? parsePeriod('d30') : P; }
 const prevOk = P => !!S.loadedFrom && P.pf >= S.loadedFrom;
@@ -59,6 +59,8 @@ function ranks(rows, { fmt = compact, exact = fs } = {}) {
 <span class="w-n">${i + 1}</span>${r.img !== undefined ? thumb(r.img, 36) : ''}<span class="w-rn"><span class="w-name">${esc(r.name)}</span>${r.sub ? `<span class="w-sub">${r.subHtml || esc(r.sub)}</span>` : ''}</span>
 <b class="w-rv ${r.v < 0 ? 'bad' : ''}">${esc(fmt(r.v))}</b><span class="w-track"><i class="${r.v < 0 ? 'neg' : ''}" style="width:${Math.max(2, Math.abs(r.v) / max * 100).toFixed(1)}%"></i></span></div>`).join('')}</div>`;
 }
+// «~2,5 в день» или «~1 шт за 6 дн» — без «~0 в день» у редких товаров
+const rate = d => (d >= 1 ? `продаётся ~${d.toLocaleString('ru-RU', { maximumFractionDigits: 1 })} в день` : `продаётся ~1 шт за ${Math.round(1 / d)} дн`);
 const tile = (label, value, d, title) => `<div class="w-tile" title="${esc(title || '')}"><span class="w-tl">${label}</span><b class="w-tv">${value}</b>${d}</div>`;
 const steps = P => { const days = (P.t - P.f) / DAY; return days <= 2 ? C.HOUR : days > 62 ? 7 * DAY : DAY; };
 const lab = (t, step) => step === C.HOUR ? new Date(t).toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Tashkent' }) : new Date(t).toLocaleDateString('ru-RU', { day: 'numeric', month: 'short', timeZone: 'Asia/Tashkent' }).replace('.', '');
@@ -163,11 +165,13 @@ ${top.length ? `<div class="w-sub-h">Товары с возвратами и о�
   // Остатки: шкала «на сколько дней хватит» — красная до 7, жёлтая до 14, зелёная дальше
   stock(st) {
     const lim = Number(st.max_days) || 14;
-    const list = S.skus.map(s => ({ s, e: S.econ.get(s.skuId) })).filter(x => x.e && x.e.perDay > 0 && x.e.days !== null && x.e.days <= lim).sort((a, b) => a.e.days - b.e.days).slice(0, 15);
+    // товары, которые продаются хотя бы раз в месяц; закончившиеся — первыми, самые ходовые из них выше
+    const list = S.skus.map(s => ({ s, e: S.econ.get(s.skuId) })).filter(x => x.e && x.e.perDay >= 1 / 30 && x.e.days !== null && x.e.days <= lim)
+      .sort((a, b) => (Math.round(a.e.days) <= 0 && Math.round(b.e.days) <= 0 ? b.e.perDay - a.e.perDay : a.e.days - b.e.days)).slice(0, 15);
     const order = x => Math.max(0, Math.ceil(x.e.perDay * 30 - x.e.stock));
     return { title: `Скоро закончатся · до ${lim} дн`, controls: seg('max_days', [[7, 'до 7 дн'], [14, 'до 14 дн'], [30, 'до 30 дн']], lim, 'Срок'),
-      chart: list.length ? `<div class="w-ranks">${list.map((x, i) => { const d = x.e.days, rd = Math.round(d), lvl = rd <= 7 ? 'crit' : rd <= 14 ? 'warn' : 'ok'; return `<div class="w-rank img"><span class="w-n">${i + 1}</span>${thumb(x.s.image, 36)}<span class="w-rn"><span class="w-name">${esc(x.s.title)}</span><span class="w-sub">${esc(x.s.variant ? x.s.variant + ' · ' : '')}остаток ${fs(x.e.stock)} шт · продаётся ~${x.e.perDay.toLocaleString('ru-RU', { maximumFractionDigits: 1 })} в день · заказать ${fs(order(x))} шт</span></span><b class="w-rv ${lvl}">${rd <= 0 ? 'закончился' : '~' + rd + ' дн'}</b><span class="w-track meter ${lvl}${rd <= 0 ? ' out' : ''}"><i style="width:${rd <= 0 ? 0 : Math.max(3, Math.min(100, d / lim * 100)).toFixed(1)}%"></i></span></div>`; }).join('')}</div><span class="w-note">Полоска — на сколько дней хватит остатка при нынешних продажах: красная — меньше недели, жёлтая — до двух. «Заказать» — чтобы хватило на 30 дней.</span>` : `<div class="chart-empty muted">Товаров, которых хватит меньше чем на ${lim} дн, нет</div>`,
-      table: { cols: [{ t: 'Товар', f: 'prod' }, { t: 'Остаток, шт', f: 'int' }, { t: 'Продаж в день, шт', f: 'dec' }, { t: 'Хватит, дн', f: 'days' }, { t: 'Заказать на 30 дн, шт', f: 'int' }], rows: list.map(x => [{ text: pname(x.s), img: x.s.image, sub: x.s.code }, x.e.stock, x.e.perDay, x.e.days, order(x)]) } };
+      chart: list.length ? `<div class="w-ranks">${list.map((x, i) => { const d = x.e.days, rd = Math.round(d), lvl = rd <= 7 ? 'crit' : rd <= 14 ? 'warn' : 'ok'; return `<div class="w-rank img"><span class="w-n">${i + 1}</span>${thumb(x.s.image, 36)}<span class="w-rn"><span class="w-name">${esc(x.s.title)}</span><span class="w-sub">${esc(x.s.variant ? x.s.variant + ' · ' : '')}остаток ${fs(x.e.stock)} шт · ${rate(x.e.perDay)} · заказать ${fs(order(x))} шт</span></span><b class="w-rv ${lvl}">${rd <= 0 ? 'закончился' : '~' + rd + ' дн'}</b><span class="w-track meter ${lvl}${rd <= 0 ? ' out' : ''}"><i style="width:${rd <= 0 ? 0 : Math.max(3, Math.min(100, d / lim * 100)).toFixed(1)}%"></i></span></div>`; }).join('')}</div><span class="w-note">Полоска — на сколько дней хватит остатка при нынешних продажах: красная — меньше недели, жёлтая — до двух. «Заказать» — чтобы хватило на 30 дней.</span>` : `<div class="chart-empty muted">Товаров, которых хватит меньше чем на ${lim} дн, нет</div>`,
+      table: { cols: [{ t: 'Товар', f: 'prod' }, { t: 'Остаток, шт', f: 'int' }, { t: 'Продаж в день, шт (30 дн)', f: 'dec' }, { t: 'Хватит, дн', f: 'days' }, { t: 'Заказать на 30 дн, шт', f: 'int' }], rows: list.map(x => [{ text: pname(x.s), img: x.s.image, sub: x.s.code }, x.e.stock, x.e.perDay, x.e.days, order(x)]) } };
   },
 };
 export const KIND_NAMES = Object.keys(KINDS);

@@ -310,7 +310,8 @@ export function unitEconomics(sku, stats) {
   const purchase = purchaseOf(sku, null), price = priceNow(sku, stats);
   const comm = commissionUnit(sku, stats, price);
   const logi = stats && stats.units ? stats.logistics / stats.units : null;
-  const perDay = sku.avgd || (stats ? stats.units / 30 : 0);
+  // sales per day: the seller's own last 30 days, as on the pages; Uzum's avgdsales only when nothing sold
+  const perDay = stats && stats.units > 0 ? stats.units / 30 : (sku.avgd || 0);
   const stock = sku.stockFbo + sku.stockFbs;
   const unit = price !== null && price !== undefined && purchase !== null && comm !== null ? price - purchase - comm - (logi || 0) : null;
   return { price, listPrice: sku.price, purchase, comm, logi, unit, margin: unit !== null && price ? unit / price * 100 : null, perDay, stock, days: perDay > 0 ? stock / perDay : null };

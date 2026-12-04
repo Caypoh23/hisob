@@ -1,8 +1,8 @@
-import { api, auth, ApiError, LOCAL, cancelPending, setProgress, limits } from './api.js?v=16';
-import * as C from './calc.js?v=16';
-import { esc, fs, fp, plural, timeHM, dateDM, dateLong, ico, orb, wordmark, thumb, delta, table, sortTable, toast, ask } from './ui.js?v=16';
-import { renderChat, bindChat, clearChat, syncFloat, refreshChat } from './chat.js?v=16';
-import { cache, keyFor } from './cache.js?v=16';
+import { api, auth, ApiError, LOCAL, cancelPending, setProgress, limits } from './api.js?v=17';
+import * as C from './calc.js?v=17';
+import { esc, fs, fp, plural, timeHM, dateDM, dateLong, ico, orb, wordmark, thumb, delta, table, sortTable, toast, ask } from './ui.js?v=17';
+import { renderChat, bindChat, clearChat, syncFloat, refreshChat } from './chat.js?v=17';
+import { cache, keyFor } from './cache.js?v=17';
 
 const DAY = C.DAY;
 export const S = {
@@ -493,10 +493,10 @@ function pageProducts() {
     S.abcR.get(C.skuKey(s.skuId)) || '<span class="muted">—</span>',
     `<button class="btn ghost sm" data-act="price" data-sku="${esc(s.skuId)}">Цена</button>`]);
   const more = list.length > shown.length ? `<div class="row" style="justify-content:center"><button class="btn ghost" data-act="pmore">Показать ещё ${Math.min(200, list.length - shown.length)} из ${list.length - shown.length}</button></div>` : '';
-  const body = S.skus.length ? (rows.length ? table([{ t: 'Товар', title: 'По названию' }, { t: 'Цена, сум', r: 1, title: 'Средняя цена, по которой товар продавался последние 30 дней (с учётом скидок и акций). Если продаж не было — цена последней продажи или из карточки' }, { t: 'Закупка, сум', r: 1, title: 'Сколько вы платите за 1 шт. Нажмите на цифру, чтобы изменить' }, { t: 'Комиссия, сум', r: 1, title: 'Комиссия Uzum с одной продажи по этой цене' }, { t: 'Логистика, сум', r: 1, title: 'Доставка Uzum на одну продажу, в среднем за 30 дней' }, { t: 'С продажи, сум', r: 1, title: 'Цена − закупка − комиссия − логистика' }, { t: 'Маржа', r: 1, title: '«С продажи» в процентах от цены' }, { t: `Продано, шт · ${esc(rangeLabel())}`, r: 1, title: 'Продано за выбранный период' }, { t: 'Остаток, шт', r: 1, title: 'FBO + FBS на складах' }, { t: 'Хватит, дн', r: 1, title: 'Остаток ÷ продажи в день' }, { t: 'ABC', r: 1, title: 'A — 80% выручки периода, B — следующие 15%, C — остальное' }, { t: '', r: 1 }], rows, { hl: i => shown[i].e.unit !== null && shown[i].e.unit < 0, cls: 'wide', state: 'products', sort: S.prodSort }) + more : '<div class="empty">Ничего не нашли</div>') : '<div class="empty">Товаров нет</div>';
+  const body = S.skus.length ? (rows.length ? table([{ t: 'Товар', title: 'По названию' }, { t: 'Цена, сум', r: 1, title: 'Средняя цена, по которой товар продавался последние 30 дней (с учётом скидок и акций). Если продаж не было — цена последней продажи или из карточки' }, { t: 'Закупка, сум', r: 1, title: 'Сколько вы платите за 1 шт. Нажмите на цифру, чтобы изменить' }, { t: 'Комиссия, сум', r: 1, title: 'Комиссия Uzum с одной продажи по этой цене' }, { t: 'Логистика, сум', r: 1, title: 'Доставка Uzum на одну продажу, в среднем за 30 дней' }, { t: 'С продажи, сум', r: 1, title: 'Цена − закупка − комиссия − логистика' }, { t: 'Маржа', r: 1, title: '«С продажи» в процентах от цены' }, { t: `Продано, шт · ${esc(rangeLabel())}`, r: 1, title: 'Продано за выбранный период' }, { t: 'Остаток, шт', r: 1, title: 'FBO + FBS на складах' }, { t: 'Хватит, дн', r: 1, title: 'Остаток ÷ продажи в день за последние 30 дней' }, { t: 'ABC', r: 1, title: 'A — 80% выручки периода, B — следующие 15%, C — остальное' }, { t: '', r: 1 }], rows, { hl: i => shown[i].e.unit !== null && shown[i].e.unit < 0, cls: 'wide', state: 'products', sort: S.prodSort }) + more : '<div class="empty">Ничего не нашли</div>') : '<div class="empty">Товаров нет</div>';
   return `${head('Товары', `${S.skus.length} SKU · ${updated()}`)}${toolbar()}${errBanner(['products'])}
 <section class="card"><div class="chead">${seg}<label class="search">${ico('search', 18, 'var(--t3)')}<input data-act="pquery" value="${esc(S.prodQuery)}" placeholder="Название, артикул или штрихкод" aria-label="Поиск товара"></label></div>${body}
-<span class="foot">«Цена» — средняя цена реальных продаж за 30 дней: в карточке Uzum часто стоит цена до скидки. «Продано» и ABC — за выбранный период. «С продажи» = цена − закупка − комиссия − логистика; комиссия и логистика — по последним 30 дням. «Хватит» = остаток FBO + FBS ÷ продажи в день.</span></section>`;
+<span class="foot">«Цена» — средняя цена реальных продаж за 30 дней: в карточке Uzum часто стоит цена до скидки. «Продано» и ABC — за выбранный период. «С продажи» = цена − закупка − комиссия − логистика; комиссия и логистика — по последним 30 дням. «Хватит» = остаток FBO + FBS ÷ продажи в день за 30 дней.</span></section>`;
 }
 
 function pageFinance() {
