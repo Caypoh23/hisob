@@ -6,10 +6,10 @@
 // чистую прибыль — здесь они ничего не вычитают второй раз, только показывают, из чего состоят.
 // Второе: подбор ключевых фраз и минус-слов для рекламы в поиске (ответ модели через api.ai) — чистые списки,
 // готовые для вставки в кабинет Uzum.
-import { S } from './app.js?v=29';
-import * as C from './calc.js?v=29';
-import { api } from './api.js?v=29';
-import { esc, fs, fp, plural, thumb, ico, toast } from './ui.js?v=29';
+import { S } from './app.js?v=30';
+import * as C from './calc.js?v=30';
+import { api } from './api.js?v=30';
+import { esc, fs, fp, plural, thumb, ico, toast } from './ui.js?v=30';
 
 const pname = s => s.title + (s.variant ? ' · ' + s.variant : '');
 const r0 = v => (v === null || v === undefined || !Number.isFinite(v) ? null : Math.round(v));
@@ -37,15 +37,17 @@ export function parseAd(p) {
   return { boost: boostCode(p || {}) || BOOST.test(name) || !!m, orderId, productId, pct: pct > 0 && pct < 100 ? pct : null, shown: sh ? sh[1] : null };
 }
 
-// finance rows by «order|product»: one order can hold several products, the payment names one of them
+// finance rows by «number|product». On a live key (Dec 2026) the number in externalId «AD#<n>-<productId>-<date>» is the
+// finance ROW id (449 of 462 charges matched it, and each charge = sellPrice × qty × bid), like logistics payments;
+// the buyer's orderId is indexed too in case Uzum switches. One order can hold several products.
 let rowsMemo = { src: null, n: -1, map: null };
 function rowIndex() {
   if (rowsMemo.src === S.fin && rowsMemo.n === S.fin.length) return rowsMemo.map;
-  const map = new Map();
+  const map = new Map(), add = (k, it) => { if (!map.has(k)) map.set(k, []); const a = map.get(k); if (!a.includes(it)) a.push(it); };
   for (const it of S.fin) {
-    if (it.orderId === undefined || it.orderId === null) continue;
     const pid = it.productId ?? (it._sku && it._sku.productId);
-    const k = `${it.orderId}|${pid}`; if (!map.has(k)) map.set(k, []); map.get(k).push(it);
+    if (it.id !== undefined && it.id !== null) add(`${it.id}|${pid}`, it);
+    if (it.orderId !== undefined && it.orderId !== null) add(`${it.orderId}|${pid}`, it);
   }
   rowsMemo = { src: S.fin, n: S.fin.length, map };
   return map;
