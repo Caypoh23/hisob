@@ -1,13 +1,13 @@
 // «Помощник» в виде Telegram: список чатов (темы), переписка, меню бота, плавающее окно поверх кабинета.
 // Ответы даёт Claude Haiku через посредника Hisob. Цифры модель берёт инструментами из данных Uzum (tools.js),
 // таблицы рисует кабинет, грубые слова отсекаются до модели, а цену и заказы меняет только продавец кнопкой.
-import { S, doPrice, confirmOrders, errText } from './app.js?v=14';
-import * as C from './calc.js?v=14';
-import { api, auth } from './api.js?v=14';
-import { esc, fs, fp, timeHM, dateLong, ico, orb, toast, ask, plural, thumb } from './ui.js?v=14';
-import { TOOLS, STATUS, runTool, searchProducts, parsePeriod } from './tools.js?v=14';
-import { widgetHtml, widgetTable, widgetTitle, prepare } from './widgets.js?v=14';
-import { hasMat, maskMat, MAT_REPLY } from './moderation.js?v=14';
+import { S, doPrice, confirmOrders, errText } from './app.js?v=15';
+import * as C from './calc.js?v=15';
+import { api, auth } from './api.js?v=15';
+import { esc, fs, fp, timeHM, dateLong, ico, orb, toast, ask, plural, thumb } from './ui.js?v=15';
+import { TOOLS, STATUS, runTool, searchProducts, parsePeriod } from './tools.js?v=15';
+import { widgetHtml, widgetTable, widgetTitle, prepare } from './widgets.js?v=15';
+import { hasMat, maskMat, MAT_REPLY } from './moderation.js?v=15';
 
 // ---------------- хранение ----------------
 const KEY = 'hisob.chats', OLD = 'hisob.chat', FLOAT = 'hisob.float', LISTW = 'hisob.listw';
@@ -66,9 +66,9 @@ let search = '';
 function listItems() {
   const q = search.trim().toLowerCase();
   const list = ordered().filter(c => c.msgs.length && (!q || c.title.toLowerCase().includes(q) || c.msgs.some(m => (m.text || '').toLowerCase().includes(q))));
-  const items = list.map(c => `<a class="tg-item" href="#ai/${esc(c.id)}" data-chat="${esc(c.id)}" ${c.id === store.cur ? 'aria-current="true"' : ''}>${avatar(c)}<span class="tg-it"><span class="tg-l1"><b class="ellipsis">${esc(c.title)}</b><span class="tg-when">${c.msgs.length ? ago(c.t) : ''}</span></span><span class="tg-l2"><span class="ellipsis">${preview(c)}</span>${c.unread ? `<span class="tg-badge">${c.unread}</span>` : c.pinned ? `<span class="tg-pin">${ico('pin', 14)}</span>` : ''}</span></span></a>`).join('');
+  const items = list.map(c => `<a class="tg-item" href="#ai/${esc(c.id)}" data-chat="${esc(c.id)}" title="${esc(c.title)}" ${c.id === store.cur ? 'aria-current="true"' : ''}>${avatar(c)}<span class="tg-it"><span class="tg-l1"><b class="ellipsis">${esc(c.title)}</b><span class="tg-when">${c.msgs.length ? ago(c.t) : ''}</span></span><span class="tg-l2"><span class="ellipsis">${preview(c)}</span>${c.unread ? `<span class="tg-badge">${c.unread}</span>` : c.pinned ? `<span class="tg-pin">${ico('pin', 14)}</span>` : ''}</span></span></a>`).join('');
   const fresh = !cur().msgs.length;
-  const add = `<a class="tg-item tg-new" href="#ai" data-tg="new" ${fresh ? 'aria-current="true"' : ''}><span class="tg-av tg-av-new">${ico('pencil', 22, '#fff')}</span><span class="tg-it"><span class="tg-l1"><b class="ellipsis">Новый чат</b></span><span class="tg-l2"><span class="ellipsis">Отдельная тема для нового вопроса</span></span></span></a>`;
+  const add = `<a class="tg-item tg-new" href="#ai" data-tg="new" title="Новый чат" ${fresh ? 'aria-current="true"' : ''}><span class="tg-av tg-av-new">${ico('pencil', 22, '#fff')}</span><span class="tg-it"><span class="tg-l1"><b class="ellipsis">Новый чат</b></span><span class="tg-l2"><span class="ellipsis">Отдельная тема для нового вопроса</span></span></span></a>`;
   return add + (items || (q ? '<div class="tg-empty">Ничего не нашли</div>' : ''));
 }
 
@@ -181,7 +181,11 @@ const LOCAL = {
   },
   '/остатки'() {
     const low = S.skus.map(s => ({ s, e: S.econ.get(s.skuId) })).filter(x => x.e && x.e.perDay > 0 && x.e.days !== null && x.e.days <= 14).sort((a, b) => a.e.days - b.e.days);
-    return { text: low.length ? `Меньше чем на 2 недели хватит ${low.length} ${plural(low.length, 'товара', 'товаров', 'товаров')}. ${(() => { const out = low.filter(x => Math.round(x.e.days) <= 0).length, f = low[0], n = `«${f.s.title}${f.s.variant ? ', ' + f.s.variant : ''}»`; return out ? ` Уже закончились, хотя продаются: ${out} ${plural(out, 'товар', 'товара', 'товаров')}.` : ` Первым закончится ${n} — примерно через ${Math.round(f.e.days)} дн.`; })()}` : 'Товаров, которые закончатся в ближайшие 2 недели, нет.', widgets: [{ kind: 'stock', state: { max_days: 14 } }] };
+    const out = low.filter(x => Math.round(x.e.days) <= 0), soon = low.filter(x => Math.round(x.e.days) > 0), nm2 = x => `«${x.s.title}${x.s.variant ? ', ' + x.s.variant : ''}»`;
+    const parts = [];
+    if (out.length) parts.push(`Закончились ${out.length} ${plural(out.length, 'товар', 'товара', 'товаров')}, которые продаются, — их стоит пополнить первыми.`);
+    if (soon.length) parts.push(`${out.length ? 'Ещё ' : ''}${soon.length} ${plural(soon.length, 'товар закончится', 'товара закончатся', 'товаров закончатся')} в ближайшие 2 недели, раньше всех — ${nm2(soon[0])}, примерно через ${Math.round(soon[0].e.days)} дн.`);
+    return { text: parts.length ? parts.join(' ') : 'Товаров, которые закончатся в ближайшие 2 недели, нет.', widgets: [{ kind: 'stock', state: { max_days: 14 } }] };
   },
   '/возвраты'() {
     const P = p30(), all = [...C.perSku(S.fin, P.f, P.t).values()], u = all.reduce((a, r) => a + r.units, 0), r = all.reduce((a, x) => a + x.returns, 0), c = all.reduce((a, x) => a + x.cancels, 0);
@@ -219,8 +223,9 @@ ${float ? `<button class="tg-pick" data-tg="pick" title="Другой чат">${
 
 export function renderChat(sub) {
   if (sub && chat(sub)) { store.cur = sub; chat(sub).unread = 0; save(); }
-  const c = cur(), w = Math.max(240, Math.min(520, Number(localStorage.getItem(LISTW)) || 340));
-  return `<div class="tg" style="--tg-list:${w}px" data-view="${sub ? 'chat' : 'list'}"><aside class="tg-list" aria-label="Чаты">
+  const saved = Number(localStorage.getItem(LISTW)), c = cur();
+  const w = saved ? (saved < 120 ? 76 : Math.max(220, Math.min(520, saved))) : (innerWidth <= 1100 ? 260 : 340);
+  return `<div class="tg${w < 120 ? ' narrow' : ''}" style="--tg-list:${w}px" data-view="${sub ? 'chat' : 'list'}"><aside class="tg-list" aria-label="Чаты">
 <div class="tg-lhead"><label class="tg-search">${ico('search', 18)}<input data-tg-search value="${esc(search)}" placeholder="Поиск по чатам" aria-label="Поиск по чатам"></label></div>
 <nav class="tg-items">${listItems()}</nav></aside>
 <div class="tg-split" data-tg="split" role="separator" aria-orientation="vertical" aria-label="Ширина списка чатов" tabindex="0"></div>
@@ -585,7 +590,7 @@ document.addEventListener('touchstart', e => {
 ['touchend', 'touchmove', 'touchcancel'].forEach(ev => document.addEventListener(ev, () => { if (longPress) { clearTimeout(longPress); longPress = null; } }, { passive: true }));
 
 // перетаскивание: ширина списка, перенос и размер окна
-function setListW(tg, w) { w = Math.max(240, Math.min(520, Math.round(w))); tg.style.setProperty('--tg-list', w + 'px'); localStorage.setItem(LISTW, w); }
+function setListW(tg, w) { w = Math.round(w); w = w < 170 ? 76 : Math.max(220, Math.min(520, w)); tg.style.setProperty('--tg-list', w + 'px'); tg.classList.toggle('narrow', w < 120); localStorage.setItem(LISTW, w); }
 document.addEventListener('pointerdown', e => {
   const sp = e.target.closest('.tg-split'), drag = e.target.closest('[data-tg="drag"]'), rs = e.target.closest('[data-tg="resize"]');
   // the window moves by its header, the chat title included (a click on it without moving still opens the list)

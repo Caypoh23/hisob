@@ -182,6 +182,7 @@ dialog::backdrop { background: rgba(0,0,0,0.45); }
 .tg-av { width: 50px; height: 50px; flex: none; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center; font-weight: 700; color: #fff; background-image: linear-gradient(180deg, rgba(255,255,255,0.18), rgba(0,0,0,0.08)); }
 .tg-split { flex: none; width: 6px; margin: 0 -3px; z-index: 2; cursor: col-resize; position: relative; }
 .tg-split::after { content: ""; position: absolute; top: 0; bottom: 0; left: 2px; width: 1px; background: var(--tg-line); }
+.tg.narrow .tg-it, .tg.narrow .tg-lhead { display: none; } .tg.narrow .tg-items { padding-top: 10px; } .tg.narrow .tg-item { justify-content: center; padding: 8px 0; }
 .tg-split:hover::after, .tg-split:focus-visible::after { width: 3px; left: 1px; background: var(--tg-accent); }
 body.tg-dragging { cursor: col-resize; user-select: none; } body.tg-dragging * { user-select: none; }
 .tg-conv { flex: 1; min-width: 0; display: flex; flex-direction: column; background: var(--tg-wall); background-attachment: fixed; }
@@ -278,12 +279,17 @@ body.tg-dragging { cursor: col-resize; user-select: none; } body.tg-dragging * {
 .w-track i.neg { background: var(--w-bad); } .w-track i.good { background: var(--w-ok); } .w-track i.cost { background: var(--w-cost); }
 .w-track.meter.crit i { background: var(--w-crit); } .w-track.meter.warn i { background: var(--w-warn); } .w-track.meter.ok i { background: var(--w-ok); }
 .w-ranks { display: flex; flex-direction: column; gap: 7px; }
-.w-rank { display: flex; align-items: center; gap: 8px; font-size: 13.5px; min-width: 0; }
-.w-rank .thumb { border-radius: 8px; flex: none; }
-.w-n { flex: none; width: 16px; text-align: right; font-size: 12px; color: var(--tg-in-meta); font-variant-numeric: tabular-nums; }
-.w-rn { flex: 1; min-width: 0; display: flex; flex-direction: column; }
-.w-rank .w-track { flex: 0 0 28%; }
-.w-rv { flex: none; min-width: 58px; text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.w-ranks { gap: 10px; }
+/* a ranking row: the name on top (two lines at most), the bar under it — readable in a narrow window too */
+.w-rank { display: grid; grid-template-columns: 16px minmax(0, 1fr) auto; grid-template-areas: "n name val" "n bar bar"; column-gap: 10px; row-gap: 5px; align-items: center; font-size: 13.5px; min-width: 0; }
+.w-rank.img { grid-template-columns: 16px 36px minmax(0, 1fr) auto; grid-template-areas: "n img name val" "n img bar bar"; }
+.w-rank .w-n { grid-area: n; } .w-rank > .thumb { grid-area: img; border-radius: 8px; align-self: start; } .w-rank .w-rn { grid-area: name; } .w-rank .w-rv { grid-area: val; align-self: start; } .w-rank .w-track { grid-area: bar; }
+.w-n { text-align: right; font-size: 12px; color: var(--tg-in-meta); font-variant-numeric: tabular-nums; align-self: start; padding-top: 2px; }
+.w-rn { min-width: 0; display: flex; flex-direction: column; gap: 1px; }
+.w-name { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; line-height: 1.3; word-break: break-word; }
+.w-rn .w-sub { line-height: 1.3; }
+.w-rv { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.w-track.meter.empty { background: rgba(220, 60, 61, 0.22); }
 .w-prod { display: flex; flex-direction: column; gap: 6px; padding: 8px; border-radius: 12px; background: var(--w-tile); }
 .w-ph { display: flex; align-items: center; gap: 10px; min-width: 0; } .w-ph .thumb { border-radius: 10px; flex: none; }
 .w-tiles.sm { grid-template-columns: repeat(auto-fit, minmax(96px, 1fr)); } .w-tiles.sm .w-tile { background: transparent; padding: 2px 4px; } .w-tiles.sm .w-tv { font-size: 15px; }
@@ -300,7 +306,7 @@ table.sortable th[aria-sort]::after { content: " ↓"; } table.sortable th[aria-
   .rail { flex-basis: 76px; padding: 20px 10px; } .rail .lbl, .rail .shopbtn .lbl, .rail .wm { display: none; }
   .ritem { justify-content: center; padding: 0; position: relative; }
   .ritem .badge { position: absolute; top: 2px; right: 6px; min-width: 18px; height: 18px; font-size: 11px; padding: 0 4px; }
-  .main { padding: 24px 16px 60px; } .tg { --tg-list: 280px !important; }
+  .main { padding: 24px 16px 60px; }
 }
 /* phones: the rail becomes a bottom tab bar; shop, theme and logout live in «Подключения» */
 @media (max-width: 640px) {

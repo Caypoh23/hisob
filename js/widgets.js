@@ -3,10 +3,10 @@
 // «график / таблица» пересчитывают её на месте, без нового вопроса.
 // Цвета по правилам визуализации: величина — один синий, знак — синий/красный, состояние (остатки) — зелёный,
 // жёлтый, красный и всегда с подписью, изменение — стрелкой и знаком, не только цветом.
-import { S } from './app.js?v=14';
-import * as C from './calc.js?v=14';
-import { parsePeriod } from './tools.js?v=14';
-import { esc, fs, fp, thumb, ico, plural } from './ui.js?v=14';
+import { S } from './app.js?v=15';
+import * as C from './calc.js?v=15';
+import { parsePeriod } from './tools.js?v=15';
+import { esc, fs, fp, thumb, ico, plural } from './ui.js?v=15';
 
 const DAY = C.DAY;
 const pname = s => s.title + (s.variant ? ' · ' + s.variant : '');
@@ -38,7 +38,7 @@ const periodSeg = st => seg('period', PERIODS.concat(PERIODS.some(p => p[0] === 
 // нужные дни догружаются до перерисовки
 export async function prepare(st) {
   const P = parsePeriod(st.period || 'd30');
-  if (!P.error && S.loadedFrom && P.f < S.loadedFrom) { const { ensureFrom } = await import('./app.js?v=14'); await ensureFrom(P.f); }
+  if (!P.error && S.loadedFrom && P.f < S.loadedFrom) { const { ensureFrom } = await import('./app.js?v=15'); await ensureFrom(P.f); }
 }
 function per(st) { const P = parsePeriod(st.period || 'd30'); return P.error ? parsePeriod('d30') : P; }
 const prevOk = P => !!S.loadedFrom && P.pf >= S.loadedFrom;
@@ -55,9 +55,9 @@ function bars(d, val, { tip, signed = false } = {}) {
 // рейтинг: название, полоска от нуля, значение; отрицательное — красным
 function ranks(rows, { fmt = compact, exact = fs } = {}) {
   const max = Math.max(1, ...rows.map(r => Math.abs(r.v)));
-  return `<div class="w-ranks">${rows.map((r, i) => `<div class="w-rank" title="${esc(r.name)}: ${esc(exact(r.v))}">
-<span class="w-n">${i + 1}</span>${r.img !== undefined ? thumb(r.img, 28) : ''}<span class="w-rn"><span class="ellipsis">${esc(r.name)}</span>${r.sub ? `<span class="w-sub ellipsis">${esc(r.sub)}</span>` : ''}</span>
-<span class="w-track"><i class="${r.v < 0 ? 'neg' : ''}" style="width:${Math.max(2, Math.abs(r.v) / max * 100).toFixed(1)}%"></i></span><b class="w-rv ${r.v < 0 ? 'bad' : ''}">${esc(fmt(r.v))}</b></div>`).join('')}</div>`;
+  return `<div class="w-ranks">${rows.map((r, i) => `<div class="w-rank${r.img !== undefined ? ' img' : ''}" title="${esc(r.name)}: ${esc(exact(r.v))}">
+<span class="w-n">${i + 1}</span>${r.img !== undefined ? thumb(r.img, 36) : ''}<span class="w-rn"><span class="w-name">${esc(r.name)}</span>${r.sub ? `<span class="w-sub">${r.subHtml || esc(r.sub)}</span>` : ''}</span>
+<b class="w-rv ${r.v < 0 ? 'bad' : ''}">${esc(fmt(r.v))}</b><span class="w-track"><i class="${r.v < 0 ? 'neg' : ''}" style="width:${Math.max(2, Math.abs(r.v) / max * 100).toFixed(1)}%"></i></span></div>`).join('')}</div>`;
 }
 const tile = (label, value, d, title) => `<div class="w-tile" title="${esc(title || '')}"><span class="w-tl">${label}</span><b class="w-tv">${value}</b>${d}</div>`;
 const steps = P => { const days = (P.t - P.f) / DAY; return days <= 2 ? C.HOUR : days > 62 ? 7 * DAY : DAY; };
@@ -108,8 +108,9 @@ ${bars(d, val, { signed: metric === 'profit', tip: x => `${x.lab}|${metric === '
     const fmt = metric === 'margin' ? v => fp(v, 0) : metric === 'units' || metric === 'returns' ? v => fs(v) + ' шт' : compact;
     const exact = metric === 'margin' ? v => fp(v, 1) : metric === 'units' || metric === 'returns' ? v => fs(v) + ' шт' : v => fs(v) + ' сум';
     const title = `${order === 'asc' ? 'Худшие' : 'Лучшие'} товары · ${P.label}`;
-    return { title, sub: st.only === 'loss' ? 'только в минус' : '', controls: periodSeg(st) + seg('metric', [['profit', 'Прибыль'], ['revenue', 'Выручка'], ['units', 'Продажи'], ['margin', 'Маржа'], ['returns', 'Возвраты']], metric, 'Показатель') + seg('order', [['desc', 'Лучшие'], ['asc', 'Худшие']], order, 'Порядок'),
-      chart: list.length ? ranks(list.map(r => ({ name: r.sku ? r.sku.title : r.title, sub: r.sku ? r.sku.variant || r.sku.code : r.variant, img: (r.sku && r.sku.image) || r.img || null, v: val(r) })), { fmt, exact }) : `<div class="chart-empty muted">${st.only === 'loss' ? 'Товаров в минус за этот период нет' : 'Продаж за этот период нет'}</div>`,
+    const subTxt = [st.only === 'loss' ? 'только товары в минус' : '', metric === 'profit' || metric === 'margin' ? 'прибыль товара — без общих расходов Uzum' : ''].filter(Boolean).join(' · ');
+    return { title, sub: subTxt, controls: periodSeg(st) + seg('metric', [['profit', 'Прибыль'], ['revenue', 'Выручка'], ['units', 'Продажи'], ['margin', 'Маржа'], ['returns', 'Возвраты']], metric, 'Показатель') + seg('order', [['desc', 'Лучшие'], ['asc', 'Худшие']], order, 'Порядок'),
+      chart: list.length ? ranks(list.map(r => { const sub = r.sku ? r.sku.variant || r.sku.code : r.variant; const np = r.noPurchase && (metric === 'profit' || metric === 'margin'); return { name: r.sku ? r.sku.title : r.title, sub: [sub, np ? 'нет закупки — прибыль завышена' : ''].filter(Boolean).join(' · '), subHtml: np ? `${esc(sub || '')}${sub ? ' · ' : ''}<span class="bad">нет закупки — прибыль завышена</span>` : null, img: (r.sku && r.sku.image) || r.img || null, v: val(r) }; }), { fmt, exact }) : `<div class="chart-empty muted">${st.only === 'loss' ? 'Товаров в минус за этот период нет' : 'Продаж за этот период нет'}</div>`,
       table: { cols: [{ t: 'Товар', f: 'prod' }, { t: 'Продано, шт', f: 'int' }, { t: 'Выручка, сум', f: 'money' }, { t: 'Прибыль, сум', f: 'money' }, { t: 'Маржа', f: 'pct' }, { t: 'Возвраты, шт', f: 'int' }],
         rows: list.map(r => [r.sku ? { text: pname(r.sku), img: r.sku.image, sub: r.sku.code } : { text: r.title, img: r.img }, r.units, r.revenue, r.profit, r.revenue ? r.profit / r.revenue * 100 : null, r.returns]) } };
   },
@@ -148,12 +149,14 @@ ${bars(d, val, { signed: metric === 'profit', tip: x => `${x.lab}|${metric === '
     const P = per(st), all = [...C.perSku(S.fin, P.f, P.t).values()];
     const units = all.reduce((a, r) => a + r.units, 0), rets = all.reduce((a, r) => a + r.returns, 0), canc = all.reduce((a, r) => a + r.cancels, 0), rate = units + rets ? rets / (units + rets) * 100 : null;
     let prate = null; if (prevOk(P)) { const pa = [...C.perSku(S.fin, P.pf, P.pt).values()], pu = pa.reduce((a, r) => a + r.units, 0), pr = pa.reduce((a, r) => a + r.returns, 0); prate = pu + pr ? pr / (pu + pr) * 100 : null; }
-    const causes = {}; all.forEach(r => [r.causes, r.cancelCauses].forEach(o => Object.entries(o).forEach(([c, n]) => { causes[c] = (causes[c] || 0) + n; })));
+    const merge = key => { const m = {}; all.forEach(r => Object.entries(r[key]).forEach(([c, n]) => { m[c] = (m[c] || 0) + n; })); return Object.entries(m).sort((a, b) => b[1] - a[1]).slice(0, 6); };
+    const rc = merge('causes'), cc = merge('cancelCauses'), pcs = v => fs(v) + ' шт';
     const top = all.filter(r => r.returns || r.cancels).sort((a, b) => b.returns + b.cancels - a.returns - a.cancels).slice(0, 8);
     return { title: `Возвраты и отмены · ${P.label}`, controls: periodSeg(st),
       chart: `<div class="w-tiles">${tile('Доля возвратов', fp(rate, 1), delta(rate !== null && prate !== null ? rate - prate : null, false, ' п.п.'))}${tile('Возвраты', fs(rets) + ' шт', '')}${tile('Отмены до получения', fs(canc) + ' шт', '')}</div>
-${Object.keys(causes).length ? `<div class="w-sub-h">Причины</div>${ranks(Object.entries(causes).sort((a, b) => b[1] - a[1]).slice(0, 6).map(([c, n]) => ({ name: c, v: n })), { fmt: v => fs(v) + ' шт', exact: v => fs(v) + ' шт' })}` : ''}
-${top.length ? `<div class="w-sub-h">Товары</div>${ranks(top.map(r => ({ name: r.sku ? r.sku.title : r.title, sub: r.sku ? r.sku.variant || r.sku.code : '', img: (r.sku && r.sku.image) || r.img || null, v: r.returns + r.cancels })), { fmt: v => fs(v) + ' шт', exact: v => fs(v) + ' шт' })}` : '<div class="chart-empty muted">Возвратов и отмен нет</div>'}`,
+${rc.length ? `<div class="w-sub-h">Почему возвращают после получения</div>${ranks(rc.map(([c, n]) => ({ name: c, v: n })), { fmt: pcs, exact: pcs })}` : ''}
+${cc.length ? `<div class="w-sub-h">Почему отменяют до получения</div>${ranks(cc.map(([c, n]) => ({ name: c, v: n })), { fmt: pcs, exact: pcs })}` : ''}
+${top.length ? `<div class="w-sub-h">Товары с возвратами и отменами</div>${ranks(top.map(r => ({ name: r.sku ? r.sku.title : r.title, sub: r.sku ? r.sku.variant || r.sku.code : '', img: (r.sku && r.sku.image) || r.img || null, v: r.returns + r.cancels })), { fmt: v => fs(v) + ' шт', exact: v => fs(v) + ' шт' })}` : '<div class="chart-empty muted">Возвратов и отмен нет</div>'}`,
       table: { cols: [{ t: 'Товар', f: 'prod' }, { t: 'Продано, шт', f: 'int' }, { t: 'Возвраты, шт', f: 'int' }, { t: 'Доля возвратов', f: 'pct' }, { t: 'Отмены, шт', f: 'int' }], rows: top.map(r => [r.sku ? { text: pname(r.sku), img: r.sku.image, sub: r.sku.code } : { text: r.title, img: r.img }, r.units, r.returns, r.units + r.returns ? r.returns / (r.units + r.returns) * 100 : null, r.cancels]), total: ['Итого', units, rets, rate, canc] } };
   },
 
@@ -163,7 +166,7 @@ ${top.length ? `<div class="w-sub-h">Товары</div>${ranks(top.map(r => ({ n
     const list = S.skus.map(s => ({ s, e: S.econ.get(s.skuId) })).filter(x => x.e && x.e.perDay > 0 && x.e.days !== null && x.e.days <= lim).sort((a, b) => a.e.days - b.e.days).slice(0, 15);
     const order = x => Math.max(0, Math.ceil(x.e.perDay * 30 - x.e.stock));
     return { title: `Скоро закончатся · до ${lim} дн`, controls: seg('max_days', [[7, 'до 7 дн'], [14, 'до 14 дн'], [30, 'до 30 дн']], lim, 'Срок'),
-      chart: list.length ? `<div class="w-ranks">${list.map(x => { const d = x.e.days, rd = Math.round(d), lvl = rd <= 7 ? 'crit' : rd <= 14 ? 'warn' : 'ok'; return `<div class="w-rank">${thumb(x.s.image, 28)}<span class="w-rn"><span class="ellipsis">${esc(x.s.title)}</span><span class="w-sub ellipsis">${esc(x.s.variant || x.s.code || '')} · остаток ${fs(x.e.stock)} шт · заказать ${fs(order(x))} шт</span></span><span class="w-track meter ${lvl}"><i style="width:${Math.max(3, Math.min(100, d / lim * 100)).toFixed(1)}%"></i></span><b class="w-rv ${lvl}">${rd <= 0 ? 'закончился' : rd + ' дн'}</b></div>`; }).join('')}</div><span class="w-note">Красное — меньше недели, жёлтое — до двух недель. «Заказать» — чтобы хватило на 30 дней.</span>` : `<div class="chart-empty muted">Товаров, которых хватит меньше чем на ${lim} дн, нет</div>`,
+      chart: list.length ? `<div class="w-ranks">${list.map((x, i) => { const d = x.e.days, rd = Math.round(d), lvl = rd <= 7 ? 'crit' : rd <= 14 ? 'warn' : 'ok'; return `<div class="w-rank img"><span class="w-n">${i + 1}</span>${thumb(x.s.image, 36)}<span class="w-rn"><span class="w-name">${esc(x.s.title)}</span><span class="w-sub">${esc(x.s.variant ? x.s.variant + ' · ' : '')}остаток ${fs(x.e.stock)} шт · продаётся ~${x.e.perDay.toLocaleString('ru-RU', { maximumFractionDigits: 1 })} в день · заказать ${fs(order(x))} шт</span></span><b class="w-rv ${lvl}">${rd <= 0 ? 'закончился' : '~' + rd + ' дн'}</b><span class="w-track meter ${lvl}${rd <= 0 ? ' empty' : ''}"><i style="width:${rd <= 0 ? 0 : Math.max(3, Math.min(100, d / lim * 100)).toFixed(1)}%"></i></span></div>`; }).join('')}</div><span class="w-note">Полоска — на сколько дней хватит остатка при нынешних продажах: красная — меньше недели, жёлтая — до двух. «Заказать» — чтобы хватило на 30 дней.</span>` : `<div class="chart-empty muted">Товаров, которых хватит меньше чем на ${lim} дн, нет</div>`,
       table: { cols: [{ t: 'Товар', f: 'prod' }, { t: 'Остаток, шт', f: 'int' }, { t: 'Продаж в день, шт', f: 'dec' }, { t: 'Хватит, дн', f: 'days' }, { t: 'Заказать на 30 дн, шт', f: 'int' }], rows: list.map(x => [{ text: pname(x.s), img: x.s.image, sub: x.s.code }, x.e.stock, x.e.perDay, x.e.days, order(x)]) } };
   },
 };
