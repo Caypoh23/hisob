@@ -2,7 +2,7 @@
 // Locally (python3 server.py) the proxy is the same server, so leave it empty.
 // On GitHub Pages put the Supabase Edge Function URL here, e.g.
 // https://<project-ref>.supabase.co/functions/v1/hisob-proxy
-window.HISOB_PROXY = '';
+window.HISOB_PROXY = ['localhost', '127.0.0.1'].includes(location.hostname) ? '' : 'https://kshjwwuacpxjkoqvosva.supabase.co/functions/v1/hisob-proxy';
 
 // Online without a proxy the Uzum API cannot be reached from the browser — say so plainly.
 if (!window.HISOB_PROXY && !['localhost', '127.0.0.1'].includes(location.hostname)) {

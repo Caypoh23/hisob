@@ -1,9 +1,9 @@
 // Hisob proxy for production (Supabase Edge Function).
 // Deploy:  supabase functions deploy hisob-proxy --no-verify-jwt
-// Secrets: supabase secrets set ANTHROPIC_API_KEY=... ALLOWED_ORIGINS=https://<user>.github.io
+// Secrets: supabase secrets set HISOB_ANTHROPIC_API_KEY=... HISOB_ALLOWED_ORIGINS=https://<user>.github.io
 // URL:     https://<project-ref>.supabase.co/functions/v1/hisob-proxy  → put it into config.js
 const UZUM = "https://api-seller.uzum.uz/api/seller-openapi";
-const MODEL = Deno.env.get("AI_MODEL") ?? "claude-haiku-5-5";
+const MODEL = Deno.env.get("HISOB_AI_MODEL") ?? "claude-haiku-5-5";
 const valid = new Map<string, number>();
 
 async function tokenOk(token: string): Promise<boolean> {
@@ -18,7 +18,7 @@ async function tokenOk(token: string): Promise<boolean> {
 
 Deno.serve(async (req) => {
   const origin = req.headers.get("Origin") ?? "";
-  const allowed = (Deno.env.get("ALLOWED_ORIGINS") ?? "").split(",").map((s) => s.trim()).filter(Boolean);
+  const allowed = (Deno.env.get("HISOB_ALLOWED_ORIGINS") ?? "").split(",").map((s) => s.trim()).filter(Boolean);
   const ok = !allowed.length || allowed.includes(origin);
   const cors: Record<string, string> = {
     "Access-Control-Allow-Origin": ok ? origin || "*" : "null",
@@ -44,8 +44,8 @@ Deno.serve(async (req) => {
   }
 
   if (path === "/ai" && req.method === "POST") {
-    const key = Deno.env.get("ANTHROPIC_API_KEY");
-    if (!key) return Response.json({ error: { message: "ANTHROPIC_API_KEY is not set" } }, { status: 500, headers: cors });
+    const key = Deno.env.get("HISOB_ANTHROPIC_API_KEY");
+    if (!key) return Response.json({ error: { message: "HISOB_ANTHROPIC_API_KEY is not set" } }, { status: 500, headers: cors });
     if (!(await tokenOk(token))) return Response.json({ error: { message: "Нужен рабочий ключ Uzum" } }, { status: 401, headers: cors });
     const b = await req.json().catch(() => ({}));
     const payload: Record<string, unknown> = { model: MODEL, max_tokens: Math.min(Number(b.max_tokens) || 1024, 1500), messages: b.messages ?? [] };
