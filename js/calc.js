@@ -137,8 +137,9 @@ export function attachSkus(items, idx) {
     it._key = s ? skuKey(s.skuId) : 'p' + (it.productId ?? '') + '|' + norm(it.skuTitle || it.skuCharValue || it.productTitle || '');
     if (!s) continue;
     matched++;
-    const p = num(it.purchasePrice), t = toMs(it.date) || 0;
+    const p = num(it.purchasePrice), t = toMs(it.date) || 0, sp = unitPrice(it);
     if (p > 0 && t >= (s._pDate || 0)) { s.purchaseSales = p; s._pDate = t; }
+    if (sp > 0 && t >= (s._sDate || 0)) { s.salePrice = sp; s._sDate = t; }
   }
   return matched;
 }
@@ -288,27 +289,32 @@ export function perSku(items, from, to) {
   return map;
 }
 
-// Commission is a share of the price: the share seen over 30 days, applied to today's price, so sales at a
-// promo price do not make the commission look smaller than it is.
-export function commissionUnit(sku, stats) {
-  if (stats && stats.revenue > 0 && sku.price !== null) return sku.price * stats.commission / stats.revenue;
-  if (stats && stats.units) return stats.commission / stats.units;
-  const c = sku.commissionRaw;
-  if (c === null || sku.price === null) return null;
-  return c <= 1 ? sku.price * c : c <= 100 ? sku.price * c / 100 : c;
+// The price a sale actually happens at. The card price in Uzum is often the crossed-out one, and promotions move
+// the real price a lot (one ring: 90 000 in the card, sold at 90 000, 39 000 and 9 900 within a week). So the
+// economics of one sale use the average real price of the last 30 days, then the last sale's price, then the card.
+// A price the seller set in Hisob wins until new sales come.
+export function priceNow(sku, stats) {
+  if (sku.setPrice) return sku.setPrice;
+  if (stats && stats.units > 0 && stats.revenue > 0) return stats.revenue / stats.units;
+  return sku.salePrice || sku.price;
 }
-
+// Commission per sale: the share Uzum took over 30 days applied to that price.
+export function commissionUnit(sku, stats, price = priceNow(sku, stats)) {
+  if (price === null || price === undefined) return null;
+  if (stats && stats.revenue > 0) return price * stats.commission / stats.revenue;
+  const c = sku.commissionRaw;
+  if (c === null || c === undefined) return null;
+  return c <= 1 ? price * c : c <= 100 ? price * c / 100 : c;
+}
 export function unitEconomics(sku, stats) {
-  const purchase = purchaseOf(sku, null);
-  const comm = commissionUnit(sku, stats);
+  const purchase = purchaseOf(sku, null), price = priceNow(sku, stats);
+  const comm = commissionUnit(sku, stats, price);
   const logi = stats && stats.units ? stats.logistics / stats.units : null;
   const perDay = sku.avgd || (stats ? stats.units / 30 : 0);
   const stock = sku.stockFbo + sku.stockFbs;
-  const unit = sku.price !== null && purchase !== null && comm !== null ? sku.price - purchase - comm - (logi || 0) : null;
-  return { purchase, comm, logi, unit, margin: unit !== null && sku.price ? unit / sku.price * 100 : null, perDay, stock, days: perDay > 0 ? stock / perDay : null };
+  const unit = price !== null && price !== undefined && purchase !== null && comm !== null ? price - purchase - comm - (logi || 0) : null;
+  return { price, listPrice: sku.price, purchase, comm, logi, unit, margin: unit !== null && price ? unit / price * 100 : null, perDay, stock, days: perDay > 0 ? stock / perDay : null };
 }
-
-// ABC by revenue: A = the items that make the first 80%, B = the next 15%, C = the rest.
 export function abc(statsMap) {
   const rows = [...statsMap.values()].filter(r => r.revenue > 0).sort((a, b) => b.revenue - a.revenue);
   const total = rows.reduce((s, r) => s + r.revenue, 0);

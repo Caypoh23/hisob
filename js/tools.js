@@ -1,7 +1,7 @@
 // Инструменты помощника. Модель просит данные — браузер считает их по загруженным данным Uzum теми же функциями,
 // что и страницы кабинета. Поэтому цифры в ответе совпадают с кабинетом, а таблицы в чате строит код, не модель.
-import { S, ensureFrom, rangeLabel } from './app.js?v=9';
-import * as C from './calc.js?v=9';
+import { S, ensureFrom, rangeLabel } from './app.js?v=10';
+import * as C from './calc.js?v=10';
 
 const DAY = C.DAY;
 const r0 = v => (v === null || v === undefined || !Number.isFinite(v) ? null : Math.round(v));
@@ -94,7 +94,7 @@ function purchaseSource(s) {
 const skuBy = id => S.skuMap.get(String(id)) || S.allSkus.find(s => String(s.skuId) === String(id)) || null;
 function brief(s) {
   const e = S.econ.get(s.skuId) || {}, st = S.stats30.get(C.skuKey(s.skuId));
-  return { sku_id: String(s.skuId), товар: s.title, вариант: s.variant || null, артикул: s.code || null, ...(S.shops.length > 1 ? { магазин: shopName(s.shopId) } : {}), цена: r0(s.price), остаток_шт: r0(e.stock), продано_за_30_дней_шт: st ? st.units : 0, заблокирован: s.blocked ? true : undefined };
+  return { sku_id: String(s.skuId), товар: s.title, вариант: s.variant || null, артикул: s.code || null, ...(S.shops.length > 1 ? { магазин: shopName(s.shopId) } : {}), цена_продажи: r0(e.price), ...(e.price && s.price && Math.abs(s.price - e.price) / e.price > 0.03 ? { цена_в_карточке: r0(s.price) } : {}), остаток_шт: r0(e.stock), продано_за_30_дней_шт: st ? st.units : 0, заблокирован: s.blocked ? true : undefined };
 }
 function periodStats(st, days) {
   if (!st) return { продано_шт: 0, выручка: 0, прибыль_товара: 0, возвраты_шт: 0, отмены_до_получения_шт: 0 };
@@ -132,7 +132,7 @@ const RUN = {
         за_период: periodStats(st, days),
         прошлый_такой_же_период: prev ? { продано_шт: ps ? ps.units : 0, выручка: ps ? r0(ps.revenue) : 0, прибыль_товара: ps ? r0(ps.profit) : 0 } : 'не загружен',
         изменение_выручки_проц: prev ? change(st ? st.revenue : 0, ps ? ps.revenue : 0) : null,
-        одна_продажа_по_30_дням: { цена: r0(s.price), закупка: r0(e.purchase), комиссия: r0(e.comm), логистика: r0(e.logi), прибыль: r0(e.unit), маржа_проц: r1(e.margin), ...priceHints(s, e) },
+        одна_продажа_по_30_дням: { цена: r0(e.price), закупка: r0(e.purchase), комиссия: r0(e.comm), логистика: r0(e.logi), прибыль: r0(e.unit), маржа_проц: r1(e.margin), ...priceHints(s, e) },
         склад: { fbo_шт: s.stockFbo, fbs_шт: s.stockFbs, хватит_дней: e.days === null ? null : Math.round(e.days), брак_шт: s.defected || 0, недостача_шт: s.missing || 0 },
         abc_за_30_дней: S.abc.get(k) || null,
       });
@@ -238,11 +238,12 @@ const RUN = {
     const s = skuBy(sku_id); if (!s) return { error: 'Товар не найден — сначала find_products' };
     const p = Math.round(Number(new_price));
     if (!Number.isFinite(p) || p <= 0 || p > 1e10) return { error: 'Цена должна быть целым числом сумов больше нуля' };
-    if (s.price && Math.abs(p / s.price - 1) > 0.5) return { error: `Новая цена отличается от текущей (${r0(s.price)} сум) больше чем на 50%. Перепроверь расчёт; если так и надо — объясни продавцу.` };
-    const e = S.econ.get(s.skuId) || {}, comm = s.price && e.comm !== null && e.comm !== undefined ? e.comm * p / s.price : null;
+    const e = S.econ.get(s.skuId) || {}, now = e.price || s.price;
+    if (now && Math.abs(p / now - 1) > 0.5) return { error: `Новая цена отличается от нынешней цены продажи (${r0(now)} сум) больше чем на 50%. Перепроверь расчёт; если так и надо — объясни продавцу.` };
+    const comm = e.price && e.comm !== null && e.comm !== undefined ? e.comm * p / e.price : null;
     const unit = e.purchase !== null && e.purchase !== undefined && comm !== null ? p - e.purchase - comm - (e.logi || 0) : null;
     ctx.actions.push({ type: 'price', skuId: s.skuId, price: p });
-    return { кнопка: 'показана продавцу — цена изменится, только если он нажмёт и подтвердит', товар: pname(s), текущая_цена: r0(s.price), новая_цена: p, прибыль_с_продажи_сейчас: r0(e.unit), прибыль_с_продажи_после: r0(unit), причина: reason || null };
+    return { кнопка: 'показана продавцу — цена изменится, только если он нажмёт и подтвердит', товар: pname(s), цена_продажи_сейчас: r0(now), новая_цена: p, прибыль_с_продажи_сейчас: r0(e.unit), прибыль_с_продажи_после: r0(unit), причина: reason || null };
   },
 
   async propose_confirm_orders(_, ctx) {
@@ -253,9 +254,9 @@ const RUN = {
 };
 // Цены, которые считает код, а не модель: при какой цене продажа в ноль и при какой даёт 20% маржи.
 // Комиссия Uzum — доля от цены, закупка и логистика — сумма на штуку.
-function priceHints(s, e) {
-  if (!s.price || e.purchase === null || e.purchase === undefined || e.comm === null || e.comm === undefined) return { безубыточная_цена: 'не посчитать: нет закупки или комиссии' };
-  const rate = e.comm / s.price, fixed = e.purchase + (e.logi || 0), up = v => (v > 0 && Number.isFinite(v) ? Math.ceil(v / 100) * 100 : null);
+function priceHints(_s, e) {
+  if (!e.price || e.purchase === null || e.purchase === undefined || e.comm === null || e.comm === undefined) return { безубыточная_цена: 'не посчитать: нет закупки или комиссии' };
+  const rate = e.comm / e.price, fixed = e.purchase + (e.logi || 0), up = v => (v > 0 && Number.isFinite(v) ? Math.ceil(v / 100) * 100 : null);
   return { доля_комиссии_проц: r1(rate * 100), безубыточная_цена: up(fixed / (1 - rate)), цена_для_маржи_20_проц: rate < 0.8 ? up(fixed / (1 - rate - 0.2)) : null };
 }
 const sum = (rows, j) => rows.reduce((a, r) => a + (Number.isFinite(r[j]) ? r[j] : 0), 0);

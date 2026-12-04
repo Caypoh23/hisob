@@ -1,8 +1,8 @@
-import { api, auth, ApiError, LOCAL, cancelPending, setProgress, limits } from './api.js?v=9';
-import * as C from './calc.js?v=9';
-import { esc, fs, fp, plural, timeHM, dateDM, dateLong, ico, orb, wordmark, thumb, delta, table, sortTable, toast, ask } from './ui.js?v=9';
-import { renderChat, bindChat, clearChat, syncFloat, refreshChat } from './chat.js?v=9';
-import { cache, keyFor } from './cache.js?v=9';
+import { api, auth, ApiError, LOCAL, cancelPending, setProgress, limits } from './api.js?v=10';
+import * as C from './calc.js?v=10';
+import { esc, fs, fp, plural, timeHM, dateDM, dateLong, ico, orb, wordmark, thumb, delta, table, sortTable, toast, ask } from './ui.js?v=10';
+import { renderChat, bindChat, clearChat, syncFloat, refreshChat } from './chat.js?v=10';
+import { cache, keyFor } from './cache.js?v=10';
 
 const DAY = C.DAY;
 export const S = {
@@ -469,7 +469,7 @@ function pageOrders() {
 }
 
 // sorting the whole product list by a column of the table (not only the rows on screen)
-const PSORT = [x => x.s.title, x => x.s.price, x => x.e.purchase, x => x.e.comm, x => x.e.logi, x => x.e.unit, x => x.e.margin, x => (x.sr ? x.sr.units : 0), x => x.e.stock, x => x.e.days, x => ({ A: 1, B: 2, C: 3 })[S.abcR.get(C.skuKey(x.s.skuId))] ?? null];
+const PSORT = [x => x.s.title, x => x.e.price, x => x.e.purchase, x => x.e.comm, x => x.e.logi, x => x.e.unit, x => x.e.margin, x => (x.sr ? x.sr.units : 0), x => x.e.stock, x => x.e.days, x => ({ A: 1, B: 2, C: 3 })[S.abcR.get(C.skuKey(x.s.skuId))] ?? null];
 const PFILTERS = { all: () => true, neg: x => x.e.unit !== null && x.e.unit < 0, low: x => x.e.days !== null && x.e.days <= 14, nopurchase: x => x.e.purchase === null };
 function pageProducts() {
   const q = S.prodQuery.trim().toLowerCase();
@@ -483,7 +483,7 @@ function pageProducts() {
   const shown = list.slice(0, S.prodLimit);
   const rows = shown.map(({ s, e, sr }) => [
     `<span class="pname">${thumb(s.image)}<span class="col" style="min-width:0"><b class="ellipsis" style="max-width:210px" title="${esc(s.title)}">${esc(s.title)}</b><span class="muted" style="font-size:13px">${esc(s.variant ? s.variant + ' · ' : '')}${esc(s.code)}${s.blocked ? ' · <span class="apr">заблокирован</span>' : ''}</span></span></span>`,
-    fs(s.price),
+    `${fs(e.price)}${e.listPrice && e.price && Math.abs(e.listPrice - e.price) / e.price > 0.03 ? `<br><span class="muted" style="font-size:12px" title="Цена в карточке Uzum">в карточке ${fs(e.listPrice)}</span>` : ''}`,
     `<button class="btn ghost sm" data-act="purchase" data-sku="${esc(s.skuId)}" style="min-width:96px;justify-content:flex-end">${e.purchase === null ? '<span class="apr">указать</span>' : fs(e.purchase)}</button>`,
     fs(e.comm), e.logi === null ? '<span class="muted">—</span>' : fs(e.logi),
     e.unit === null ? '<span class="muted">—</span>' : `<b class="${e.unit < 0 ? 'apr' : 'gain'}">${e.unit > 0 ? '+' : ''}${fs(e.unit)}</b>`,
@@ -493,10 +493,10 @@ function pageProducts() {
     S.abcR.get(C.skuKey(s.skuId)) || '<span class="muted">—</span>',
     `<button class="btn ghost sm" data-act="price" data-sku="${esc(s.skuId)}">Цена</button>`]);
   const more = list.length > shown.length ? `<div class="row" style="justify-content:center"><button class="btn ghost" data-act="pmore">Показать ещё ${Math.min(200, list.length - shown.length)} из ${list.length - shown.length}</button></div>` : '';
-  const body = S.skus.length ? (rows.length ? table([{ t: 'Товар', title: 'По названию' }, { t: 'Цена, сум', r: 1, title: 'Цена продажи на Uzum сейчас' }, { t: 'Закупка, сум', r: 1, title: 'Сколько вы платите за 1 шт. Нажмите на цифру, чтобы изменить' }, { t: 'Комиссия, сум', r: 1, title: 'Комиссия Uzum с одной продажи по текущей цене' }, { t: 'Логистика, сум', r: 1, title: 'Доставка Uzum на одну продажу, в среднем за 30 дней' }, { t: 'С продажи, сум', r: 1, title: 'Цена − закупка − комиссия − логистика' }, { t: 'Маржа', r: 1, title: '«С продажи» в процентах от цены' }, { t: `Продано, шт · ${esc(rangeLabel())}`, r: 1, title: 'Продано за выбранный период' }, { t: 'Остаток, шт', r: 1, title: 'FBO + FBS на складах' }, { t: 'Хватит, дн', r: 1, title: 'Остаток ÷ продажи в день' }, { t: 'ABC', r: 1, title: 'A — 80% выручки периода, B — следующие 15%, C — остальное' }, { t: '', r: 1 }], rows, { hl: i => shown[i].e.unit !== null && shown[i].e.unit < 0, cls: 'wide', state: 'products', sort: S.prodSort }) + more : '<div class="empty">Ничего не нашли</div>') : '<div class="empty">Товаров нет</div>';
+  const body = S.skus.length ? (rows.length ? table([{ t: 'Товар', title: 'По названию' }, { t: 'Цена, сум', r: 1, title: 'Средняя цена, по которой товар продавался последние 30 дней (с учётом скидок и акций). Если продаж не было — цена последней продажи или из карточки' }, { t: 'Закупка, сум', r: 1, title: 'Сколько вы платите за 1 шт. Нажмите на цифру, чтобы изменить' }, { t: 'Комиссия, сум', r: 1, title: 'Комиссия Uzum с одной продажи по этой цене' }, { t: 'Логистика, сум', r: 1, title: 'Доставка Uzum на одну продажу, в среднем за 30 дней' }, { t: 'С продажи, сум', r: 1, title: 'Цена − закупка − комиссия − логистика' }, { t: 'Маржа', r: 1, title: '«С продажи» в процентах от цены' }, { t: `Продано, шт · ${esc(rangeLabel())}`, r: 1, title: 'Продано за выбранный период' }, { t: 'Остаток, шт', r: 1, title: 'FBO + FBS на складах' }, { t: 'Хватит, дн', r: 1, title: 'Остаток ÷ продажи в день' }, { t: 'ABC', r: 1, title: 'A — 80% выручки периода, B — следующие 15%, C — остальное' }, { t: '', r: 1 }], rows, { hl: i => shown[i].e.unit !== null && shown[i].e.unit < 0, cls: 'wide', state: 'products', sort: S.prodSort }) + more : '<div class="empty">Ничего не нашли</div>') : '<div class="empty">Товаров нет</div>';
   return `${head('Товары', `${S.skus.length} SKU · ${updated()}`)}${toolbar()}${errBanner(['products'])}
 <section class="card"><div class="chead">${seg}<label class="search">${ico('search', 18, 'var(--t3)')}<input data-act="pquery" value="${esc(S.prodQuery)}" placeholder="Название, артикул или штрихкод" aria-label="Поиск товара"></label></div>${body}
-<span class="foot">«Продано» и ABC — за выбранный период. «С продажи» = цена − закупка − комиссия − логистика; комиссия и логистика — по последним 30 дням. «Хватит» = остаток FBO + FBS ÷ продажи в день.</span></section>`;
+<span class="foot">«Цена» — средняя цена реальных продаж за 30 дней: в карточке Uzum часто стоит цена до скидки. «Продано» и ABC — за выбранный период. «С продажи» = цена − закупка − комиссия − логистика; комиссия и логистика — по последним 30 дням. «Хватит» = остаток FBO + FBS ÷ продажи в день.</span></section>`;
 }
 
 function pageFinance() {
@@ -619,8 +619,8 @@ export async function doPrice(skuId, preset) {
   const e = S.econ.get(s.skuId) || {};
   const vals = await new Promise(res => {
     const d = document.createElement('dialog');
-    d.innerHTML = `<form method="dialog" class="col" style="gap:12px"><h2 class="h2">Новая цена</h2><span class="t2">${esc(s.title)}${s.variant ? ' · ' + esc(s.variant) : ''}<br>Сейчас ${fs(s.price)} сум${e.unit !== null && e.unit !== undefined ? `, с продажи ${fs(e.unit)} сум` : ''}</span>
-<label class="col" style="gap:6px"><span class="muted" style="font-size:13px">Цена продажи, сум</span><input class="input" name="p" inputmode="numeric" autocomplete="off" value="${esc(preset || s.price || '')}"></label>
+    d.innerHTML = `<form method="dialog" class="col" style="gap:12px"><h2 class="h2">Новая цена</h2><span class="t2">${esc(s.title)}${s.variant ? ' · ' + esc(s.variant) : ''}<br>Продаётся в среднем по ${fs(e.price)} сум${e.listPrice && e.price && Math.abs(e.listPrice - e.price) / e.price > 0.03 ? ` (в карточке ${fs(e.listPrice)})` : ''}${e.unit !== null && e.unit !== undefined ? `, с продажи ${fs(e.unit)} сум` : ''}</span>
+<label class="col" style="gap:6px"><span class="muted" style="font-size:13px">Цена продажи, сум</span><input class="input" name="p" inputmode="numeric" autocomplete="off" value="${esc(preset || (e.price ? Math.round(e.price) : '') || s.price || '')}"></label>
 <label class="col" style="gap:6px"><span class="muted" style="font-size:13px">Зачёркнутая цена, сум — необязательно</span><input class="input" name="f" inputmode="numeric" autocomplete="off" placeholder="без скидки"></label>
 <span id="pv" style="min-height:20px;font-size:14px"></span>
 <div class="row" style="justify-content:flex-end;gap:10px"><button class="btn ghost" value="">Отмена</button><button class="btn pri" value="ok">Дальше</button></div></form>`;
@@ -631,7 +631,7 @@ export async function doPrice(skuId, preset) {
       const [p, f] = read();
       if (f && p && f < p) { pv.innerHTML = '<span class="apr">Зачёркнутая цена не может быть меньше цены продажи.</span>'; return false; }
       if (p && e.purchase !== null && e.purchase !== undefined && e.comm !== null && e.comm !== undefined) {
-        const c = s.price ? e.comm / s.price * p : e.comm, u = p - e.purchase - c - (e.logi || 0);
+        const c = e.price ? e.comm / e.price * p : e.comm, u = p - e.purchase - c - (e.logi || 0);
         pv.innerHTML = `С продажи будет <b class="${u < 0 ? 'apr' : 'gain'}">${fs(u)} сум</b>${f > p ? ` · скидка ${Math.round((1 - p / f) * 100)}%` : ''}`;
       } else pv.textContent = f > p && p ? `Скидка ${Math.round((1 - p / f) * 100)}%` : '';
       return true;
@@ -643,14 +643,15 @@ export async function doPrice(skuId, preset) {
   });
   if (!vals) return null;
   const [v, full] = vals;
-  if (v === s.price && !full) return null;
-  const big = s.price && Math.abs(v - s.price) / s.price > 0.5 ? '<br><b class="apr">Цена меняется больше чем наполовину — проверьте, нет ли лишнего нуля.</b>' : '';
+  const was = e.price || s.price;
+  if (v === s.price && v === Math.round(was) && !full) return null;
+  const big = was && Math.abs(v - was) / was > 0.5 ? '<br><b class="apr">Цена меняется больше чем наполовину — проверьте, нет ли лишнего нуля.</b>' : '';
   const fullTxt = full > v ? `Зачёркнутая цена: ${fs(full)} сум (скидка ${Math.round((1 - v / full) * 100)}%).` : 'Без зачёркнутой цены: если сейчас у товара показана скидка, она пропадёт (Uzum не сообщает её через API).';
-  const go = await ask('Изменить цену в Uzum?', `«${esc(s.title)}»: ${fs(s.price)} → <b>${fs(v)} сум</b>.<br>${fullTxt}<br>Покупатели увидят новую цену сразу.${big}`, [{ t: 'Отмена', v: '' }, { t: 'Да, изменить', v: 'ok', kind: 'pri' }]);
+  const go = await ask('Изменить цену в Uzum?', `«${esc(s.title)}»: ${fs(was)} → <b>${fs(v)} сум</b>.<br>${fullTxt}<br>Покупатели увидят новую цену сразу.${big}`, [{ t: 'Отмена', v: '' }, { t: 'Да, изменить', v: 'ok', kind: 'pri' }]);
   if (go !== 'ok') return null;
   try {
     await api.sendPrice(s.shopId, s.productId, [{ skuId: s.skuId, skuTitle: s.skuTitle || s.variant || s.title, fullPrice: full > v ? full : v, sellPrice: v }]);
-    s.price = v; derive(); render(); toast('Цена изменена в Uzum');
+    s.price = full > v ? full : v; s.setPrice = v; derive(); render(); toast('Цена изменена в Uzum');
     return { ok: true, price: v, title: s.title };
   } catch (err) { const m = errText(err, true); toast('Не получилось: ' + m, 6000); return { ok: false, err: m, title: s.title }; }
 }
