@@ -40,8 +40,12 @@ export const ico = (n, s = 20, c = 'currentColor', w = 2) => `<svg aria-hidden="
 export const spark = (s = 18, c = '#C8F53C') => `<svg aria-hidden="true" width="${s}" height="${s}" viewBox="0 0 24 24"><path d="M12 2l2.3 7.7L22 12l-7.7 2.3L12 22l-2.3-7.7L2 12l7.7-2.3z" fill="${c}"></path></svg>`;
 export const orb = (s = 36) => `<span class="orb" style="width:${s}px;height:${s}px">${spark(Math.round(s * 0.56))}</span>`;
 export const mark = (s = 34) => `<span class="mark" style="width:${s}px;height:${s}px;border-radius:${Math.round(s * 0.3)}px"><svg aria-hidden="true" width="${Math.round(s * 0.64)}" height="${Math.round(s * 0.64)}" viewBox="0 0 24 24"><rect x="4" y="2.5" width="4.6" height="19" rx="2.3" fill="var(--mark-fg)"></rect><path d="M6.3 14.2C6.3 11.2 8.6 9.6 11.6 9.6s5.3 1.6 5.3 4.6v5" stroke="var(--mark-fg)" stroke-width="4.6" fill="none" stroke-linecap="round"></path><circle cx="16.9" cy="4.4" r="2.5" fill="var(--mark-fg)"></circle></svg></span>`;
-export const wordmark = () => `<span class="row" style="gap:10px">${mark(34)}<span class="wm" style="font-size:22px;font-weight:800;letter-spacing:-0.03em">hisob</span></span>`;
-export const thumb = (src, s = 40) => src ? `<img class="thumb" src="${esc(src)}" alt="" loading="lazy" style="width:${s}px;height:${s}px" onerror="this.replaceWith(Object.assign(document.createElement('span'),{className:'thumb'}))">` : `<span class="thumb" style="width:${s}px;height:${s}px">${ico('box', Math.round(s * 0.45), 'var(--t3)')}</span>`;
+export const wordmark = () => `<span class="row" style="gap:10px">${mark(34)}<span class="wm" style="font-size:var(--fs-24);font-weight:800;letter-spacing:-0.03em">hisob</span></span>`;
+// Product pictures come in two sizes only: 40 in lists, 36 in compact places (chat cards, the rail). Any other size snaps to one of them.
+export const thumb = (src, size = 40) => {
+  const s = size < 40 ? 36 : 40, st = `width:${s}px;height:${s}px`;
+  return src ? `<img class="thumb" src="${esc(src)}" alt="" loading="lazy" style="${st}" onerror="this.replaceWith(Object.assign(document.createElement('span'),{className:'thumb'}))">` : `<span class="thumb" style="${st}">${ico('box', s === 40 ? 18 : 16, 'var(--t3)')}</span>`;
+};
 export const delta = (v, goodUp = true, suffix = '%') => {
   if (v === null || v === undefined || !Number.isFinite(v)) return '';
   if (Math.abs(v) < 0.05) return `<span class="delta flat">→ 0${suffix}</span>`; // no change is neither good nor bad
@@ -118,3 +122,92 @@ document.addEventListener('keydown', e => {
   if (e.key === 'Backspace' && i > 0 && sep(el.value[i - 1])) el.setSelectionRange(i - 1, i - 1);
   else if (e.key === 'Delete' && sep(el.value[i])) el.setSelectionRange(i + 1, i + 1);
 }, true);
+
+// ---------------- tooltips ----------------
+// One tooltip for icon-only controls: anything with data-tip, and any button or link that has a title but no visible text
+// (its title moves to data-tip on first use, so the browser's own tooltip does not show as well). It appears 350 ms after
+// the mouse comes, at once on keyboard focus; it hides on leave, blur, scroll, a click and Escape. Not on touch screens.
+// The chart's bars carry their own data-tip and keep their own tooltip.
+const TIP_DELAY = 350;
+let tipEl = null, tipFor = null, tipWait = null, tipTimer = 0, tipRaf = 0, lastTouch = 0;
+const fineHover = () => matchMedia('(hover: hover) and (pointer: fine)').matches;
+// words the control shows, not counting a counter badge (a rail item collapsed to its icon still needs its name)
+const textLen = el => (el.innerText || '').replace(/\s+/g, '').length;
+const visibleText = el => textLen(el) - [...el.querySelectorAll('.badge, .tg-badge')].reduce((n, x) => n + textLen(x), 0) > 0;
+function tipTarget(node) {
+  const el = node && node.closest ? node.closest('[data-tip], button[title], a[title]') : null;
+  if (!el || el.closest('.chart')) return null;
+  if (!el.dataset.tip) {
+    const t = (el.getAttribute('title') || '').trim();
+    if (!t || visibleText(el)) return null; // a control with words of its own keeps its native title
+    el.dataset.tip = t; el.dataset.tipAuto = ''; el.removeAttribute('title');
+    if (!el.hasAttribute('aria-label') && !el.hasAttribute('aria-labelledby')) el.setAttribute('aria-label', t);
+  }
+  // a rail item whose label shows again on a wider screen needs no tooltip
+  if (el.hasAttribute('data-tip-auto') && visibleText(el)) return null;
+  return el.dataset.tip.trim() ? el : null;
+}
+function tipNode() {
+  if (tipEl && tipEl.isConnected) return tipEl;
+  tipEl = document.createElement('div'); tipEl.className = 'tip'; tipEl.id = 'hs-tip'; tipEl.setAttribute('role', 'tooltip'); tipEl.hidden = true;
+  document.body.appendChild(tipEl); return tipEl;
+}
+function placeTip() {
+  if (!tipFor || !tipEl) return;
+  if (!tipFor.isConnected) { hideTip(); return; }
+  const r = tipFor.getBoundingClientRect(), w = tipEl.offsetWidth, h = tipEl.offsetHeight, gap = 8, m = 8;
+  let below = r.top - gap - h < m, top = below ? r.bottom + gap : r.top - gap - h;
+  if (below && top + h > innerHeight - m) { below = false; top = Math.max(m, r.top - gap - h); }
+  const left = Math.min(Math.max(r.left + r.width / 2 - w / 2, m), Math.max(m, document.documentElement.clientWidth - w - m));
+  tipEl.style.left = Math.round(left) + 'px'; tipEl.style.top = Math.round(top) + 'px'; tipEl.dataset.place = below ? 'below' : 'above';
+}
+function follow() { placeTip(); if (tipFor) tipRaf = requestAnimationFrame(follow); }
+function showTip(el) {
+  clearTimeout(tipTimer);
+  if (tipFor && tipFor !== el) hideTip();
+  const t = tipNode(), host = el.closest('dialog[open]') || document.body; // inside a modal dialog it has to live in the dialog's top layer
+  if (t.parentNode !== host) host.appendChild(t);
+  t.textContent = el.dataset.tip; t.hidden = false; tipFor = el; tipWait = null;
+  // described by the tooltip, unless it only repeats the control's name
+  if ((el.getAttribute('aria-label') || '').trim() !== el.dataset.tip.trim()) {
+    const ids = (el.getAttribute('aria-describedby') || '').split(/\s+/).filter(Boolean);
+    if (!ids.includes(t.id)) el.setAttribute('aria-describedby', [...ids, t.id].join(' '));
+  }
+  placeTip(); t.classList.remove('on'); void t.offsetWidth; t.classList.add('on');
+  cancelAnimationFrame(tipRaf); tipRaf = requestAnimationFrame(follow);
+}
+function hideTip() {
+  clearTimeout(tipTimer); cancelAnimationFrame(tipRaf); tipWait = null;
+  if (tipFor) {
+    const ids = (tipFor.getAttribute('aria-describedby') || '').split(/\s+/).filter(x => x && x !== 'hs-tip');
+    if (ids.length) tipFor.setAttribute('aria-describedby', ids.join(' ')); else tipFor.removeAttribute('aria-describedby');
+  }
+  tipFor = null;
+  if (tipEl) { tipEl.classList.remove('on'); tipEl.hidden = true; }
+}
+if (typeof document !== 'undefined') {
+  document.addEventListener('touchstart', () => { lastTouch = Date.now(); hideTip(); }, { passive: true, capture: true });
+  document.addEventListener('pointerover', e => {
+    if (e.pointerType !== 'mouse' || !fineHover()) return;
+    const el = tipTarget(e.target);
+    if (!el) { if (tipFor && !tipFor.contains(e.target)) hideTip(); return; }
+    if (el === tipFor || el === tipWait) return;
+    hideTip(); tipWait = el; tipTimer = setTimeout(() => { if (el.isConnected && el.matches(':hover')) showTip(el); else tipWait = null; }, TIP_DELAY);
+  });
+  document.addEventListener('pointerout', e => {
+    if (e.pointerType !== 'mouse') return;
+    const el = tipFor || tipWait;
+    if (el && !(e.relatedTarget && el.contains(e.relatedTarget))) hideTip();
+  });
+  document.addEventListener('focusin', e => {
+    if (Date.now() - lastTouch < 800) return;
+    const el = tipTarget(e.target);
+    if (el && el === e.target && el.matches(':focus-visible')) showTip(el);
+  });
+  document.addEventListener('focusout', e => { if (tipFor && e.target === tipFor) hideTip(); });
+  document.addEventListener('pointerdown', () => hideTip(), true);
+  document.addEventListener('keydown', e => { if (e.key === 'Escape' && tipFor) hideTip(); }, true);
+  addEventListener('scroll', () => { if (tipFor) hideTip(); }, { passive: true, capture: true });
+  addEventListener('resize', () => { if (tipFor) hideTip(); });
+  addEventListener('hashchange', () => hideTip());
+}

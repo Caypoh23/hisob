@@ -200,3 +200,22 @@ export const api = {
     return data && typeof data === 'object' ? data : { content: [{ type: 'text', text: String(data || '') }] };
   },
 };
+
+// Telegram bot (online version only; server.py answers «not configured»). The key goes in Authorization, as for Uzum.
+async function tgCall(path, body) {
+  let r;
+  try {
+    r = await fetch(`${BASE}/tg/${path}`, { method: body === undefined ? 'GET' : 'POST', headers: { Authorization: auth.token, ...(body !== undefined ? { 'Content-Type': 'application/json' } : {}) }, body: body === undefined ? undefined : JSON.stringify(body) });
+  } catch { throw new ApiError(0, 'Нет связи с сервером Hisob', '/tg/' + path); }
+  const text = await r.text();
+  let data = null; try { data = JSON.parse(text); } catch { data = text; }
+  if (!r.ok) throw new ApiError(r.status, data, '/tg/' + path);
+  return data && typeof data === 'object' ? data : {};
+}
+export const tgApi = {
+  status: () => tgCall('status'), // { configured, bot, linked, name, prefs, lastRun, error }
+  link: (body = {}) => tgCall('link', body), // { prefs?, purchase? } → { code, bot, url }
+  prefs: body => tgCall('prefs', body), // { prefs?, purchase? }
+  test: () => tgCall('test', {}),
+  unlink: () => tgCall('unlink', {}),
+};

@@ -3,11 +3,11 @@
 // «график / таблица» пересчитывают её на месте, без нового вопроса.
 // Цвета по правилам визуализации: величина — один синий, знак — синий/красный, состояние (остатки) — зелёный,
 // жёлтый, красный и всегда с подписью, изменение — стрелкой и знаком, не только цветом.
-import { S } from './app.js?v=28';
-import * as C from './calc.js?v=28';
-import { parsePeriod } from './tools.js?v=28';
-import { esc, fs, fp, thumb, ico, plural } from './ui.js?v=28';
-import * as RV from './reviews.js?v=28';
+import { S } from './app.js?v=29';
+import * as C from './calc.js?v=29';
+import { parsePeriod } from './tools.js?v=29';
+import { esc, fs, fp, thumb, ico, plural } from './ui.js?v=29';
+import * as RV from './reviews.js?v=29';
 
 const DAY = C.DAY;
 const pname = s => s.title + (s.variant ? ' · ' + s.variant : '');
@@ -34,12 +34,12 @@ const PREV = { today: 'ко вчера', yesterday: 'к позавчера', d7:
 // ---------- периоды и фильтры ----------
 const PERIODS = [['today', 'Сегодня'], ['d7', '7 дн'], ['d30', '30 дн'], ['mtd', 'Месяц'], ['last', 'Прошлый']];
 const seg = (key, opts, val, label) => `<div class="w-seg" role="group" aria-label="${label}">${opts.map(([v, t]) => `<button data-wset="${key}" data-v="${v}" aria-pressed="${String(val) === String(v)}">${t}</button>`).join('')}</div>`;
-const viewBtn = st => `<button class="w-view" data-wset="view" data-v="${st.view === 'table' ? 'chart' : 'table'}" title="${st.view === 'table' ? 'Показать графиком' : 'Показать таблицей'}" aria-label="${st.view === 'table' ? 'Показать графиком' : 'Показать таблицей'}">${ico(st.view === 'table' ? 'chart' : 'table', 16)}<span>${st.view === 'table' ? 'График' : 'Таблица'}</span></button>`;
+const viewBtn = st => `<button class="w-view" data-wset="view" data-v="${st.view === 'table' ? 'chart' : 'table'}" aria-label="${st.view === 'table' ? 'Показать графиком' : 'Показать таблицей'}">${ico(st.view === 'table' ? 'chart' : 'table', 16)}<span>${st.view === 'table' ? 'График' : 'Таблица'}</span></button>`;
 const periodSeg = st => seg('period', PERIODS.concat(PERIODS.some(p => p[0] === st.period) || !st.period ? [] : [[st.period, parsePeriod(st.period).label || st.period]]), st.period || 'd30', 'Период');
 // нужные дни догружаются до перерисовки
 export async function prepare(st) {
   const P = parsePeriod(st.period || 'd30');
-  if (!P.error && S.loadedFrom && P.f < S.loadedFrom) { const { ensureFrom } = await import('./app.js?v=28'); await ensureFrom(P.f); }
+  if (!P.error && S.loadedFrom && P.f < S.loadedFrom) { const { ensureFrom } = await import('./app.js?v=29'); await ensureFrom(P.f); }
 }
 function per(st) { const P = parsePeriod(st.period || 'd30'); return P.error ? parsePeriod('d30') : P; }
 const prevOk = P => !!S.loadedFrom && P.pf >= S.loadedFrom;
@@ -134,7 +134,7 @@ ${bars(d, val, { signed: metric === 'profit', tip: x => `${x.lab}|${metric === '
       const k = C.skuKey(s.skuId), r = cur.get(k) || { units: 0, revenue: 0, profit: 0, returns: 0 }, p = prev && prev.get(k), e = S.econ.get(s.skuId) || {};
       const d = C.series(S.fin.filter(it => it._key === k), null, P.f, P.t, step, null), mx = Math.max(1, ...d.map(x => x.units));
       const days = e.days, lvl = days === null || days === undefined ? '' : Math.round(days) <= 7 ? 'crit' : Math.round(days) <= 14 ? 'warn' : 'ok';
-      return `<div class="w-prod"><a class="w-ph plink" href="#product/${esc(s.skuId)}" title="Открыть карточку товара">${thumb(s.image, 44)}<span class="col" style="min-width:0"><b class="ellipsis">${esc(s.title)}</b><span class="w-sub ellipsis">${esc([s.variant, s.code].filter(Boolean).join(' · '))}</span></span></a>
+      return `<div class="w-prod"><a class="w-ph plink" href="#product/${esc(s.skuId)}" title="Открыть карточку товара">${thumb(s.image, 36)}<span class="col" style="min-width:0"><b class="ellipsis">${esc(s.title)}</b><span class="w-sub ellipsis">${esc([s.variant, s.code].filter(Boolean).join(' · '))}</span></span></a>
 <div class="w-tiles sm">${tile('Продано', fs(r.units) + ' шт', delta(p ? chg(r.units, p.units) : null))}${tile('Выручка', compact(r.revenue), delta(p ? chg(r.revenue, p.revenue) : null), fs(r.revenue) + ' сум')}${tile('Прибыль', `<span class="${r.profit < 0 ? 'bad' : ''}">${compact(r.profit)}</span>`, `<span class="w-d flat">маржа ${fp(r.revenue ? r.profit / r.revenue * 100 : null, 0)}</span>`, fs(r.profit) + ' сум')}${tile('Остаток', fs(e.stock) + ' шт', days === null || days === undefined ? '' : `<span class="w-d ${lvl}">хватит ~${Math.round(days)} дн</span>`)}</div>
 <div class="w-spark" title="Продажи ${step === DAY ? 'по дням' : step === C.HOUR ? 'по часам' : 'по неделям'}">${d.map(x => `<i style="height:${Math.max(x.units ? 8 : 2, x.units / mx * 100).toFixed(0)}%" title="${esc(lab(x.t, step))}: ${x.units} шт"></i>`).join('')}</div></div>`;
     }).join('');

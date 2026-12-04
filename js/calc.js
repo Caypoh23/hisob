@@ -220,7 +220,7 @@ export function expenseRows(payments, from, to, idx) {
     const t = toMs(p.dateService ?? p.dateCreated);
     if (t === null || t < from || t >= to) continue;
     const v = Math.abs(num(p.paymentPrice) ?? 0);
-    out.push({ t, name: p.name || p.source || '—', source: p.source || '', cost: p.type === 'INCOME' ? -v : v });
+    out.push({ t, name: p.name || p.source || '—', source: p.source || '', code: p.code || '', cost: p.type === 'INCOME' ? -v : v });
   }
   return out.sort((a, b) => b.t - a.t);
 }
