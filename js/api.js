@@ -169,6 +169,13 @@ export const api = {
     page => uz('/v1/finance/expenses', { query: { shopIds, dateFrom: conv(fromMs, u), dateTo: conv(toMs, u), page, size: 1000 } }),
     d => arr(d && d.payments), () => 0, { size: 1000, max: 30 })),
 
+  // Return invoices from Uzum's warehouses to the seller (all shops of the seller, newest first, 50 a page).
+  async warehouseReturns(maxPages = 20) {
+    const out = [];
+    for (let page = 0; page < maxPages; page++) { const l = arr(await uz('/v1/return', { query: { page, size: 50 } })); out.push(...l); if (l.length < 50) break; }
+    return out;
+  },
+
   sendPrice: (shopId, productId, skuList) => uz(`/v1/product/${encodeURIComponent(shopId)}/sendPriceData`, { method: 'POST', body: { productId, skuList } }),
 
   // Reviews of one product of the shop (uzum.uz's public reviews through the Hisob proxy): 100 a page, no buyers' names.

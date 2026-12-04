@@ -347,6 +347,12 @@ table.sortable th[aria-sort]::after { content: " ↓"; } table.sortable th[aria-
 /* product page */
 .plink { text-decoration: none; color: inherit; border-radius: 10px; }
 .plink:hover b, .plink:focus-visible b { text-decoration: underline; text-underline-offset: 3px; }
+/* a product row opens the product as a whole, not only by its name */
+.tbl tbody tr:has(a.plink), .w-rank:has(a.plink), .w-prod:has(a.plink), .wh-item:has(a.plink) { cursor: pointer; }
+.tbl tbody tr:has(a.plink):not(.hl):hover td { background: var(--tg-hover); }
+.tbl tbody tr:has(a.plink):hover .plink b, .w-rank:has(a.plink):hover .plink, .w-prod:has(a.plink):hover .plink b, .wh-item:has(a.plink):hover .plink b { text-decoration: underline; text-underline-offset: 3px; }
+.w-rank:has(a.plink), .w-prod:has(a.plink), .wh-item:has(a.plink) { border-radius: 10px; transition: background .12s; }
+.w-rank:has(a.plink):hover, .w-prod:has(a.plink):hover, .wh-item:has(a.plink):hover { background: var(--tg-hover); box-shadow: 0 0 0 5px var(--tg-hover); }
 .backlink { display: inline-flex; align-items: center; gap: 6px; width: fit-content; color: var(--t2); text-decoration: none; font-weight: 600; font-size: 14px; padding: 4px 10px 4px 4px; margin-left: -4px; border-radius: 14px; }
 .backlink:hover { background: var(--gray); color: var(--t1); }
 .phero { display: grid; grid-template-columns: 168px minmax(0, 1fr); grid-template-areas: "ph tt" "ph cd" "ph ac"; grid-template-rows: auto auto 1fr; gap: 14px 24px; align-items: start; }
@@ -380,3 +386,6 @@ table.sortable th[aria-sort]::after { content: " ↓"; } table.sortable th[aria-
 .rv-bar { display: grid; grid-template-columns: 40px minmax(0, 1fr) 48px 44px; align-items: center; gap: 10px; font-size: 14px; }
 .rv-bar .w-track { height: 10px; } .rv-bar b, .rv-bar span:last-child { text-align: right; }
 .w-review { display: flex; flex-direction: column; gap: 2px; padding: 8px 0; border-top: 1px solid var(--tg-line, var(--line)); font-size: 14px; line-height: 1.45; }
+
+.wh { display: flex; flex-direction: column; gap: 10px; padding: 14px 16px; border: 1px solid var(--line2); border-radius: 18px; }
+details summary { padding: 6px 0; }
