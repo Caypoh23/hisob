@@ -33,6 +33,8 @@ const ROUTES: [string, RegExp][] = [
   ["POST", /^\/v1\/fbs\/order\/\d+\/confirm$/],
   ["GET", /^\/v1\/finance\/orders$/],
   ["GET", /^\/v1\/finance\/expenses$/],
+  ["GET", /^\/v1\/return$/],
+  ["GET", /^\/v1\/shop\/\d+\/return(\/\d+)?$/],
 ];
 // Reviews are not in the Seller API; uzum.uz shows them through its public API. Hisob asks it only for products of
 // the shops the seller's key opens (checked against the key's own product list, kept for an hour).

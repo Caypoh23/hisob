@@ -40,7 +40,8 @@ except Exception:
 STATIC = {"/": "index.html", "/index.html": "index.html", "/styles.css": "styles.css", "/config.js": "config.js"}
 # Only the Uzum Seller API calls the cabinet uses are passed on.
 ROUTES = [("GET", r"/v1/shops"), ("GET", r"/v1/product/shop/\d+"), ("POST", r"/v1/product/\d+/sendPriceData"), ("GET", r"/v2/fbs/orders"),
-          ("POST", r"/v1/fbs/order/\d+/confirm"), ("GET", r"/v1/finance/orders"), ("GET", r"/v1/finance/expenses")]
+          ("POST", r"/v1/fbs/order/\d+/confirm"), ("GET", r"/v1/finance/orders"), ("GET", r"/v1/finance/expenses"),
+          ("GET", r"/v1/return"), ("GET", r"/v1/shop/\d+/return(/\d+)?")]
 QUESTIONS_PER_10_MIN = 30  # new questions per key
 CALLS_PER_10_MIN = 150  # all rounds, tool steps included
 # The base rules come first and win over anything the page sends (same text as in supabase/functions/hisob-proxy).
