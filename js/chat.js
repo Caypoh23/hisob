@@ -1,13 +1,13 @@
 // «Помощник» в виде Telegram: список чатов (темы), переписка, меню бота, плавающее окно поверх кабинета.
 // Ответы даёт Claude Haiku через посредника Hisob. Цифры модель берёт инструментами из данных Uzum (tools.js),
 // таблицы рисует кабинет, грубые слова отсекаются до модели, а цену и заказы меняет только продавец кнопкой.
-import { S, doPrice, confirmOrders, errText } from './app.js?v=13';
-import * as C from './calc.js?v=13';
-import { api, auth } from './api.js?v=13';
-import { esc, fs, fp, timeHM, dateLong, ico, orb, toast, ask, plural, thumb } from './ui.js?v=13';
-import { TOOLS, STATUS, runTool, searchProducts, parsePeriod } from './tools.js?v=13';
-import { widgetHtml, widgetTable, widgetTitle, prepare } from './widgets.js?v=13';
-import { hasMat, maskMat, MAT_REPLY } from './moderation.js?v=13';
+import { S, doPrice, confirmOrders, errText } from './app.js?v=14';
+import * as C from './calc.js?v=14';
+import { api, auth } from './api.js?v=14';
+import { esc, fs, fp, timeHM, dateLong, ico, orb, toast, ask, plural, thumb } from './ui.js?v=14';
+import { TOOLS, STATUS, runTool, searchProducts, parsePeriod } from './tools.js?v=14';
+import { widgetHtml, widgetTable, widgetTitle, prepare } from './widgets.js?v=14';
+import { hasMat, maskMat, MAT_REPLY } from './moderation.js?v=14';
 
 // ---------------- хранение ----------------
 const KEY = 'hisob.chats', OLD = 'hisob.chat', FLOAT = 'hisob.float', LISTW = 'hisob.listw';
@@ -181,7 +181,7 @@ const LOCAL = {
   },
   '/остатки'() {
     const low = S.skus.map(s => ({ s, e: S.econ.get(s.skuId) })).filter(x => x.e && x.e.perDay > 0 && x.e.days !== null && x.e.days <= 14).sort((a, b) => a.e.days - b.e.days);
-    return { text: low.length ? `Меньше чем на 2 недели хватит ${low.length} ${plural(low.length, 'товара', 'товаров', 'товаров')}. Первым закончится «${low[0].s.title}${low[0].s.variant ? ', ' + low[0].s.variant : ''}» — примерно через ${Math.max(0, Math.round(low[0].e.days))} дн.` : 'Товаров, которые закончатся в ближайшие 2 недели, нет.', widgets: [{ kind: 'stock', state: { max_days: 14 } }] };
+    return { text: low.length ? `Меньше чем на 2 недели хватит ${low.length} ${plural(low.length, 'товара', 'товаров', 'товаров')}. ${(() => { const out = low.filter(x => Math.round(x.e.days) <= 0).length, f = low[0], n = `«${f.s.title}${f.s.variant ? ', ' + f.s.variant : ''}»`; return out ? ` Уже закончились, хотя продаются: ${out} ${plural(out, 'товар', 'товара', 'товаров')}.` : ` Первым закончится ${n} — примерно через ${Math.round(f.e.days)} дн.`; })()}` : 'Товаров, которые закончатся в ближайшие 2 недели, нет.', widgets: [{ kind: 'stock', state: { max_days: 14 } }] };
   },
   '/возвраты'() {
     const P = p30(), all = [...C.perSku(S.fin, P.f, P.t).values()], u = all.reduce((a, r) => a + r.units, 0), r = all.reduce((a, x) => a + x.returns, 0), c = all.reduce((a, x) => a + x.cancels, 0);
@@ -251,6 +251,7 @@ const SYSTEM = `Ты — Hisob AI, помощник продавца Uzum Market
 - Названия товаров бывают на узбекском, а вопрос — на русском (и наоборот): сопоставь по каталогу названий в ДАННЫХ («цепочка» — «zanjir», «кольцо» — «uzuk», «halqa», «браслет» — «bilaguzuk») и ищи find_products словом из каталога.
 - Когда нужны итоги, тренд, рейтинг, разбивка или сравнение — вызывай инструмент с show: true: кабинет нарисует под твоим ответом наглядную карточку (плитки, график, фильтры, таблица). Сам таблиц с цифрами не пиши, не пересказывай карточку и не ссылайся на неё («см. выше/ниже») — дай вывод в 2–4 предложениях.
 - Твои прошлые ответы в этом чате уже посчитаны по данным инструментов: не пересчитывай их и не поправляй без новой причины.
+- Итоги, перерывы без продаж и лучшие дни бери из готовых полей ответа инструмента (итого, последняя_продажа, самый_длинный_перерыв_без_продаж), а не пересчитывай строки сам.
 - Период: если продавец его не назвал, бери screen (выбран на экране). Называй период в ответе.
 - Коротко: 2–6 предложений. Сначала главный вывод с цифрой, потом причина, потом что сделать.
 - Деньги в сумах с пробелами между тысячами: 1 250 000 сум. Проценты с одним знаком.

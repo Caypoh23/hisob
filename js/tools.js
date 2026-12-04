@@ -1,7 +1,7 @@
 // Инструменты помощника. Модель просит данные — браузер считает их по загруженным данным Uzum теми же функциями,
 // что и страницы кабинета. Поэтому цифры в ответе совпадают с кабинетом, а таблицы в чате строит код, не модель.
-import { S, ensureFrom, rangeLabel } from './app.js?v=13';
-import * as C from './calc.js?v=13';
+import { S, ensureFrom, rangeLabel } from './app.js?v=14';
+import * as C from './calc.js?v=14';
 
 const DAY = C.DAY;
 const r0 = v => (v === null || v === undefined || !Number.isFinite(v) ? null : Math.round(v));
@@ -174,7 +174,12 @@ const RUN = {
     const lab = x => step === C.HOUR ? new Date(x.t).toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Tashkent' }) : step === DAY ? ymd(x.t) : `${ymd(x.t)}..${ymd(x.end - 1)}`;
     const rows = d.map(x => ({ [step === C.HOUR ? 'час' : step === DAY ? 'день' : 'неделя']: lab(x), выручка: r0(x.revenue), [s ? 'прибыль_товара' : 'чистая_прибыль']: r0(x.profit), продано_шт: x.units }));
     if (show) ctx.widgets.push({ kind: 'trend', state: { period: pstr(P), metric: ['revenue', 'profit', 'units'].includes(metric) ? metric : 'revenue', ...(s ? { sku_id: String(s.skuId) } : {}) } });
-    return { ...pinfo(P), шаг: step === C.HOUR ? 'час' : step === DAY ? 'день' : 'неделя', товар: s ? pname(s) : 'весь магазин', строки: rows, ...(show ? { карточка: 'показана продавцу под ответом' } : {}) };
+    // готовые выводы, чтобы не пересчитывать строки на глаз: дни с продажами, последний день с продажей, самый длинный перерыв
+    let gap = null, run = null;
+    d.forEach((x, i) => { if (!x.units) { run = run ? { ...run, to: i } : { from: i, to: i }; if (!gap || run.to - run.from > gap.to - gap.from) gap = { ...run }; } else run = null; });
+    const last = [...d].reverse().find(x => x.units);
+    const facts = step === C.HOUR ? {} : { шагов_с_продажами: d.filter(x => x.units).length, шагов_всего: d.length, последняя_продажа: last ? lab(last) : 'нет', самый_длинный_перерыв_без_продаж: gap ? { с: lab(d[gap.from]), по: lab(d[gap.to]), шагов: gap.to - gap.from + 1 } : 'нет' };
+    return { ...pinfo(P), шаг: step === C.HOUR ? 'час' : step === DAY ? 'день' : 'неделя', товар: s ? pname(s) : 'весь магазин', итого: { выручка: r0(d.reduce((a2, x) => a2 + x.revenue, 0)), продано_шт: d.reduce((a2, x) => a2 + x.units, 0) }, ...facts, строки: rows, ...(show ? { карточка: 'показана продавцу под ответом' } : {}) };
   },
 
   async expenses({ period: p, show, show_table }, ctx) {
