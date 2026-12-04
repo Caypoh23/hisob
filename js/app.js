@@ -275,7 +275,7 @@ function pageOrders() {
       if (key === 'new' && au) { const left = Math.round((au - now) / 60000); when = `<span class="${left < 60 ? 'apr' : ''}" style="font-weight:700">${left <= 0 ? 'срок вышел' : minutes(left)}</span>`; }
       else if ((key === 'packing' || key === 'pending') && du) when = `<span class="${du - now < 3 * 3600000 ? 'apr' : ''}" style="font-weight:700">${dateDM(du)}, ${timeHM(du)}</span>`;
       else when = `<span class="muted">${created ? dateDM(created) + ', ' + timeHM(created) : '—'}</span>`;
-      const sum = C.num(o.price) ?? (o.orderItems || []).reduce((s, it) => s + (C.num(it.sellerPrice) || 0) * (C.num(it.amount) || 1), 0);
+      const sum = C.num(o.price) ?? (o.orderItems || []).reduce((s, it) => s + (C.num(it.sellerPrice) ?? C.num(it.price) ?? 0) * (C.num(it.amount) || 1), 0);
       return [`<b class="num">№ ${esc(o.id)}</b>`, items || '<span class="muted">—</span>', fs(sum), `<span class="pill idle">${esc(o.scheme || 'FBS')}</span>`, when, key === 'new' ? `<button class="btn pri sm" data-act="confirm" data-id="${esc(o.id)}">${ico('check', 16)}Подтвердить</button>` : ''];
     });
     const whenTitle = key === 'new' ? 'Осталось' : key === 'packing' || key === 'pending' ? 'Сдать до' : 'Создан';
@@ -342,7 +342,7 @@ function pageFinance() {
 function pageReturns() {
   const now = Date.now(), st = C.perSku(S.fin, now - 30 * DAY, now + 1), all = [...st.values()];
   const share = r => (r.units + r.returns) ? r.returns / (r.units + r.returns) : null;
-  const rows = all.filter(r => r.returns > 0 || r.cancels > 0).sort((a, b) => (share(b) ?? 0) - (share(a) ?? 0) || (b.returns + b.cancels) - (a.returns + a.cancels));
+  const rows = all.filter(r => r.returns > 0 || r.cancels > 0).sort((a, b) => b.returns - a.returns || b.cancels - a.cancels);
   const units = all.reduce((s, r) => s + r.units, 0), rets = all.reduce((s, r) => s + r.returns, 0), cancels = all.reduce((s, r) => s + r.cancels, 0);
   const retVal = all.reduce((s, r) => s + r.returnsValue, 0);
   const merge = key => { const m = {}; all.forEach(r => Object.entries(r[key]).forEach(([c, n]) => { m[c] = (m[c] || 0) + n; })); return Object.entries(m).sort((a, b) => b[1] - a[1]); };
@@ -361,7 +361,7 @@ ${cc.length ? `<section class="card"><h2>Почему отменяют до по
 
 function pageSettings() {
   const checks = S.checks || [];
-  const np = S.skus.filter(s => C.purchaseOf(s, null) === null).length, fromUzum = S.skus.filter(s => s.purchaseUzum).length, own = Object.keys(C.purchaseOverrides.all()).length;
+  const np = S.skus.filter(s => C.purchaseOf(s, null) === null).length, fromUzum = S.skus.filter(s => s.purchaseUzum || s.purchaseSales).length, own = Object.keys(C.purchaseOverrides.all()).length;
   const dg = S.diag || {}, unit = u => u === 'ms' ? 'миллисекунды' : u === 's' ? 'секунды' : 'ещё не определены';
   const matchPct = dg.fin ? Math.round(dg.matched / dg.fin * 100) : null;
   return `${head('Подключения', updated())}
@@ -374,7 +374,7 @@ ${S.closedShops && S.closedShops.length ? `<div class="banner" style="border-col
 <div class="row wrap" style="gap:12px"><label class="col grow" style="gap:6px;min-width:220px"><span class="muted" style="font-size:13px">Магазин</span>${shopSelect('height:44px;border-radius:14px;border:1px solid var(--line2);background:var(--s1);padding:0 12px;font-weight:600')}</label>
 <span class="col" style="gap:6px"><span class="muted" style="font-size:13px">Тема</span><span class="seg"><button data-act="themeset" data-v="dark" aria-pressed="${theme.get() === 'dark'}">Тёмная</button><button data-act="themeset" data-v="light" aria-pressed="${theme.get() === 'light'}">Светлая</button></span></span></div></section>
 <section class="card"><div class="chead"><h2>Закупочные цены</h2><span class="muted">без них не посчитать прибыль</span></div>
-<div class="col">${[['Из Uzum', `указана у ${fromUzum} SKU из ${S.skus.length}`], ['Свои цены в Hisob', `${own} SKU (из Excel или вручную)`], ['Нет закупки', `${np} SKU`]].map(([a, b], i) => `<div class="row" style="padding:12px 0;${i ? 'border-top:1px solid var(--line)' : ''}"><b class="grow">${a}</b><span class="${i === 2 && np ? 'apr' : 't2'}" style="font-weight:600">${b}</span></div>`).join('')}</div>
+<div class="col">${[['Из Uzum (карточка или последняя продажа)', `указана у ${fromUzum} SKU из ${S.skus.length}`], ['Свои цены в Hisob', `${own} SKU (из Excel или вручную)`], ['Нет закупки', `${np} SKU`]].map(([a, b], i) => `<div class="row" style="padding:12px 0;${i ? 'border-top:1px solid var(--line)' : ''}"><b class="grow">${a}</b><span class="${i === 2 && np ? 'apr' : 't2'}" style="font-weight:600">${b}</span></div>`).join('')}</div>
 <div class="row wrap" style="gap:10px"><label class="btn pri">${ico('upload', 18)}Загрузить Excel или CSV<input type="file" accept=".xlsx,.xls,.csv" data-act="import" hidden></label><a class="btn ghost" href="#products" data-filter="nopurchase">Указать вручную</a></div>
 <span class="foot">Файл: колонка с артикулом (или штрихкодом, или SKU ID) и колонка с закупкой. Hisob сам найдёт колонки и сопоставит товары.</span>
 <div id="importResult">${S.importMsg || ''}</div></section>

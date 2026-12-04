@@ -98,13 +98,18 @@ export function resolveSku(it, idx) {
 }
 
 // Marks every finance row with its SKU once per load; the calculations below read it._sku and it._key.
+// Uzum often leaves purchasePrice empty on the product card but fills it on sales rows: the SKU takes the
+// purchase price of its latest sale.
 export function attachSkus(items, idx) {
   let matched = 0;
   for (const it of items || []) {
     const s = resolveSku(it, idx);
     it._sku = s;
     it._key = s ? skuKey(s.skuId) : 'p' + (it.productId ?? '') + '|' + norm(it.skuTitle || it.skuCharValue || it.productTitle || '');
-    if (s) matched++;
+    if (!s) continue;
+    matched++;
+    const p = num(it.purchasePrice), t = toMs(it.date) || 0;
+    if (p > 0 && t >= (s._pDate || 0)) { s.purchaseSales = p; s._pDate = t; }
   }
   return matched;
 }
@@ -114,6 +119,7 @@ export function purchaseOf(sku, item) {
   if (o !== null) return o;
   if (sku && sku.purchaseUzum) return sku.purchaseUzum;
   if (item && num(item.purchasePrice)) return num(item.purchasePrice);
+  if (sku && sku.purchaseSales) return sku.purchaseSales;
   return null;
 }
 
