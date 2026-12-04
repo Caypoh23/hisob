@@ -1,8 +1,8 @@
-import { api, auth, ApiError, LOCAL, cancelPending, setProgress, limits } from './api.js?v=22';
-import * as C from './calc.js?v=22';
-import { esc, fs, fp, plural, timeHM, dateDM, dateLong, ico, orb, wordmark, thumb, delta, table, sortTable, toast, ask, fmtMoney, moneyFields } from './ui.js?v=22';
-import { renderChat, bindChat, clearChat, syncFloat, refreshChat } from './chat.js?v=22';
-import { cache, keyFor } from './cache.js?v=22';
+import { api, auth, ApiError, LOCAL, cancelPending, setProgress, limits } from './api.js?v=23';
+import * as C from './calc.js?v=23';
+import { esc, fs, fp, plural, timeHM, dateDM, dateLong, ico, orb, wordmark, thumb, delta, table, sortTable, toast, ask, fmtMoney, moneyFields } from './ui.js?v=23';
+import { renderChat, bindChat, clearChat, syncFloat, refreshChat } from './chat.js?v=23';
+import { cache, keyFor } from './cache.js?v=23';
 
 const DAY = C.DAY;
 export const S = {
@@ -212,13 +212,15 @@ async function extendTo(rf) {
 export function derive() {
   const now = Date.now();
   S.periods = C.periods(S.fin, S.payments, now, S.finIdx);
-  S.stats30 = C.perSku(S.fin, now - 30 * DAY, now + 1);
+  // «30 дней» everywhere is the same window as the period filter: 29 full days and today so far
+  const [f30, t30] = C.rangeOf({ key: 'd30' }, now); S.days30 = (t30 - f30) / DAY;
+  S.stats30 = C.perSku(S.fin, f30, t30);
   S.abc = C.abc(S.stats30);
   const [f, t] = C.rangeOf(S.range, now), [pf, pt] = C.prevRange(S.range, now);
   S.statsR = C.perSku(S.fin, f, t); S.abcR = C.abc(S.statsR);
   S.sumR = C.summary(S.fin, S.payments, f, t, S.finIdx);
   S.sumPrev = S.loadedFrom && pf >= S.loadedFrom ? C.summary(S.fin, S.payments, pf, pt, S.finIdx) : null;
-  S.econ = new Map(S.skus.map(s => [s.skuId, C.unitEconomics(s, statsOf(s))]));
+  S.econ = new Map(S.skus.map(s => [s.skuId, C.unitEconomics(s, statsOf(s), S.days30)]));
 }
 
 // ---------------- period filter ----------------
@@ -532,7 +534,7 @@ function pageProduct(id) {
   const backName = ({ home: 'Сводка', orders: 'Заказы', products: 'Товары', finance: 'Финансы', returns: 'Возвраты', ai: 'Помощник' })[back.slice(1).split('/')[0]] || 'Товары';
   const backLink = `<a class="backlink" href="${esc(back)}">${ico('back', 18)}${esc(backName)}</a>`;
   if (!s) return `${head('Товар', updated(), '', backLink)}<section class="card"><div class="empty">Товар не найден: его нет среди товаров ${esc(shopLabel())}. <a href="#products">Все товары</a></div></section>`;
-  const e = S.econ.get(s.skuId) || C.unitEconomics(s, statsOf(s)), [from, to] = C.rangeOf(S.range), [pf, pt] = C.prevRange(S.range), key = C.skuKey(s.skuId);
+  const e = S.econ.get(s.skuId) || C.unitEconomics(s, statsOf(s), S.days30), [from, to] = C.rangeOf(S.range), [pf, pt] = C.prevRange(S.range), key = C.skuKey(s.skuId);
   const rows = S.fin.filter(r => r._sku === s);
   const zero = { units: 0, revenue: 0, profit: 0, returns: 0, cancels: 0, causes: {}, cancelCauses: {} };
   const cur = C.perSku(rows, from, to).get(key) || zero, prev = S.loadedFrom && pf >= S.loadedFrom ? C.perSku(rows, pf, pt).get(key) || zero : null;

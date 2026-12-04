@@ -1,7 +1,7 @@
 // Инструменты помощника. Модель просит данные — браузер считает их по загруженным данным Uzum теми же функциями,
 // что и страницы кабинета. Поэтому цифры в ответе совпадают с кабинетом, а таблицы в чате строит код, не модель.
-import { S, ensureFrom, rangeLabel } from './app.js?v=22';
-import * as C from './calc.js?v=22';
+import { S, ensureFrom, rangeLabel } from './app.js?v=23';
+import * as C from './calc.js?v=23';
 
 const DAY = C.DAY;
 const r0 = v => (v === null || v === undefined || !Number.isFinite(v) ? null : Math.round(v));
@@ -127,7 +127,7 @@ const RUN = {
     const out = [], miss = [];
     for (const id of ids) {
       const s = skuBy(id); if (!s) { miss.push(String(id)); continue; }
-      const k = C.skuKey(s.skuId), st = cur.get(k), ps = prev && prev.get(k), e = S.econ.get(s.skuId) || C.unitEconomics(s, S.stats30.get(k));
+      const k = C.skuKey(s.skuId), st = cur.get(k), ps = prev && prev.get(k), e = S.econ.get(s.skuId) || C.unitEconomics(s, S.stats30.get(k), S.days30);
       out.push({
         ...brief(s), закупка_за_шт: r0(e.purchase), откуда_закупка: purchaseSource(s) || 'не указана — прибыль не посчитать',
         за_период: periodStats(st, days),

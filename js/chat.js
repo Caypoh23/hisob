@@ -1,13 +1,13 @@
 // «Помощник» в виде Telegram: список чатов (темы), переписка, меню бота, плавающее окно поверх кабинета.
 // Ответы даёт Claude Haiku через посредника Hisob. Цифры модель берёт инструментами из данных Uzum (tools.js),
 // таблицы рисует кабинет, грубые слова отсекаются до модели, а цену и заказы меняет только продавец кнопкой.
-import { S, doPrice, confirmOrders, errText } from './app.js?v=22';
-import * as C from './calc.js?v=22';
-import { api, auth } from './api.js?v=22';
-import { esc, fs, fp, timeHM, dateLong, ico, orb, toast, ask, plural, thumb } from './ui.js?v=22';
-import { TOOLS, STATUS, runTool, searchProducts, parsePeriod } from './tools.js?v=22';
-import { widgetHtml, widgetTable, widgetTitle, prepare } from './widgets.js?v=22';
-import { hasMat, maskMat, MAT_REPLY } from './moderation.js?v=22';
+import { S, doPrice, confirmOrders, errText } from './app.js?v=23';
+import * as C from './calc.js?v=23';
+import { api, auth } from './api.js?v=23';
+import { esc, fs, fp, timeHM, dateLong, ico, orb, toast, ask, plural, thumb } from './ui.js?v=23';
+import { TOOLS, STATUS, runTool, searchProducts, parsePeriod } from './tools.js?v=23';
+import { widgetHtml, widgetTable, widgetTitle, prepare } from './widgets.js?v=23';
+import { hasMat, maskMat, MAT_REPLY } from './moderation.js?v=23';
 
 // ---------------- хранение ----------------
 const KEY = 'hisob.chats', OLD = 'hisob.chat', FLOAT = 'hisob.float', LISTW = 'hisob.listw';
@@ -166,9 +166,11 @@ const LOCAL = {
   },
   '/тренд'() {
     const P = p30(), d = C.series(S.fin, S.payments, P.f, P.t, C.DAY, S.finIdx), total = d.reduce((a, x) => a + x.revenue, 0), best = d.reduce((b, x) => (x.revenue > b.revenue ? x : b), d[0]);
-    const half = Math.floor(d.length / 2), first = d.slice(0, half).reduce((a, x) => a + x.revenue, 0), second = d.slice(half).reduce((a, x) => a + x.revenue, 0);
+    // halves of the full days only (today is not over yet), compared by revenue per day
+    const full = d.filter(x => x.end - x.t >= C.DAY), half = Math.floor(full.length / 2), avg = l => (l.length ? l.reduce((a, x) => a + x.revenue, 0) / l.length : 0);
+    const first = avg(full.slice(0, half)), second = avg(full.slice(half));
     const dir = first && second > first * 1.05 ? 'растёт' : first && second < first * 0.95 ? 'снижается' : 'держится ровно';
-    return { text: total ? `Выручка за 30 дней — ${fs(total)} сум, вторая половина месяца к первой ${dir}${first ? ` (${pct((second - first) / first * 100)})` : ''}. Лучший день — ${dateLong(best.t)}: ${fs(best.revenue)} сум.` : 'Продаж за 30 дней нет.', widgets: [{ kind: 'trend', state: { period: 'd30', metric: 'revenue' } }] };
+    return { text: total ? `Выручка за 30 дней — ${fs(total)} сум. В среднем за день во второй половине месяца выручка ${dir}${first ? ` (${pct((second - first) / first * 100)} к первой половине)` : ''}. Лучший день — ${dateLong(best.t)}: ${fs(best.revenue)} сум.` : 'Продаж за 30 дней нет.', widgets: [{ kind: 'trend', state: { period: 'd30', metric: 'revenue' } }] };
   },
   '/топ'() {
     const P = p30(), top = [...C.perSku(S.fin, P.f, P.t).values()].filter(r => r.units > 0).sort((a, b) => b.profit - a.profit)[0];
@@ -183,7 +185,7 @@ const LOCAL = {
     const low = S.skus.map(s => ({ s, e: S.econ.get(s.skuId) })).filter(x => x.e && x.e.perDay >= 1 / 30 && x.e.days !== null && x.e.days <= 14).sort((a, b) => a.e.days - b.e.days);
     const out = low.filter(x => Math.round(x.e.days) <= 0).sort((a, b) => b.e.perDay - a.e.perDay), soon = low.filter(x => Math.round(x.e.days) > 0), nm2 = x => `«${x.s.title}${x.s.variant ? ', ' + x.s.variant : ''}»`;
     const parts = [];
-    if (out.length) parts.push(`${plural(out.length, 'Закончился', 'Закончились', 'Закончились')} ${out.length} ${plural(out.length, 'товар', 'товара', 'товаров')} с продажами за месяц. Быстрее всех продавался ${nm2(out[0])}: ${fs(Math.round(out[0].e.perDay * 30))} шт за 30 дней — его стоит пополнить первым.`);
+    if (out.length) parts.push(`${plural(out.length, 'Закончился', 'Закончились', 'Закончились')} ${out.length} ${plural(out.length, 'товар', 'товара', 'товаров')} с продажами за месяц. Быстрее всех продавался ${nm2(out[0])}: ${fs((S.stats30.get(C.skuKey(out[0].s.skuId)) || { units: 0 }).units)} шт за 30 дней — его стоит пополнить первым.`);
     if (soon.length) parts.push(`${out.length ? 'Ещё ' : ''}${soon.length} ${plural(soon.length, 'товар закончится', 'товара закончатся', 'товаров закончатся')} в ближайшие 2 недели, раньше всех — ${nm2(soon[0])}, примерно через ${Math.round(soon[0].e.days)} дн.`);
     return { text: parts.length ? parts.join(' ') : 'Товаров, которые закончатся в ближайшие 2 недели, нет.', widgets: [{ kind: 'stock', state: { max_days: 14 } }] };
   },

@@ -3,10 +3,10 @@
 // «график / таблица» пересчитывают её на месте, без нового вопроса.
 // Цвета по правилам визуализации: величина — один синий, знак — синий/красный, состояние (остатки) — зелёный,
 // жёлтый, красный и всегда с подписью, изменение — стрелкой и знаком, не только цветом.
-import { S } from './app.js?v=22';
-import * as C from './calc.js?v=22';
-import { parsePeriod } from './tools.js?v=22';
-import { esc, fs, fp, thumb, ico, plural } from './ui.js?v=22';
+import { S } from './app.js?v=23';
+import * as C from './calc.js?v=23';
+import { parsePeriod } from './tools.js?v=23';
+import { esc, fs, fp, thumb, ico, plural } from './ui.js?v=23';
 
 const DAY = C.DAY;
 const pname = s => s.title + (s.variant ? ' · ' + s.variant : '');
@@ -38,7 +38,7 @@ const periodSeg = st => seg('period', PERIODS.concat(PERIODS.some(p => p[0] === 
 // нужные дни догружаются до перерисовки
 export async function prepare(st) {
   const P = parsePeriod(st.period || 'd30');
-  if (!P.error && S.loadedFrom && P.f < S.loadedFrom) { const { ensureFrom } = await import('./app.js?v=22'); await ensureFrom(P.f); }
+  if (!P.error && S.loadedFrom && P.f < S.loadedFrom) { const { ensureFrom } = await import('./app.js?v=23'); await ensureFrom(P.f); }
 }
 function per(st) { const P = parsePeriod(st.period || 'd30'); return P.error ? parsePeriod('d30') : P; }
 const prevOk = P => !!S.loadedFrom && P.pf >= S.loadedFrom;
@@ -75,7 +75,11 @@ const KINDS = {
     const tiles = [tile('Выручка', compact(a.revenue), delta(b && chg(a.revenue, b.revenue)), `${fs(a.revenue)} сум`), tile('Чистая прибыль', `<span class="${a.net < 0 ? 'bad' : ''}">${compact(a.net)}</span>`, delta(b && chg(a.net, b.net)), `${fs(a.net)} сум`),
       tile('Маржа', fp(a.netMargin, 1), delta(b && a.netMargin !== null && b.netMargin !== null ? a.netMargin - b.netMargin : null, true, ' п.п.')), tile('Заказы', fs(a.orderCount), delta(b && chg(a.orderCount, b.orderCount)), `${fs(a.units)} шт`)];
     const parts = [['Комиссия Uzum', a.commission], ['Логистика', a.logistics], ['Возвраты', a.returnsValue], ['Закупка', a.purchase], ['Расходы Uzum', a.expenses]].filter(x => x[1]);
-    const money = a.revenue ? `<div class="w-sub-h">Куда ушла выручка</div><div class="w-split">${parts.map(([n, v]) => `<div class="w-row"><span>${n}</span><span class="w-track"><i class="cost" style="width:${Math.min(100, v / a.revenue * 100).toFixed(1)}%"></i></span><b>${fp(v / a.revenue * 100, 0)}</b></div>`).join('')}<div class="w-row"><span><b>Чистая прибыль</b></span><span class="w-track"><i class="${a.net < 0 ? 'neg' : 'good'}" style="width:${Math.min(100, Math.abs(a.net) / a.revenue * 100).toFixed(1)}%"></i></span><b class="${a.net < 0 ? 'bad' : 'good'}">${fp(a.net / a.revenue * 100, 0)}</b></div></div>` : '';
+    // whatever Uzum kept beyond commission and logistics, so that the parts and the profit add up to the revenue
+    const other = a.revenue - parts.reduce((x, p) => x + p[1], 0) - a.net; if (Math.abs(other) >= 1) parts.push(['Прочие удержания Uzum', other]);
+    // whole percents that add up to exactly 100 (largest remainder) when nothing is negative
+    const vals = [...parts.map(x => x[1]), a.net], pc = a.revenue > 0 && vals.every(v => v >= 0) ? C.pctRound(vals) : vals.map(v => Math.round(v / a.revenue * 100));
+    const money = a.revenue ? `<div class="w-sub-h">Куда ушла выручка</div><div class="w-split">${parts.map(([n, v], i) => `<div class="w-row"><span>${n}</span><span class="w-track"><i class="cost" style="width:${Math.max(0, Math.min(100, v / a.revenue * 100)).toFixed(1)}%"></i></span><b>${fp(pc[i], 0)}</b></div>`).join('')}<div class="w-row"><span><b>Чистая прибыль</b></span><span class="w-track"><i class="${a.net < 0 ? 'neg' : 'good'}" style="width:${Math.min(100, Math.abs(a.net) / a.revenue * 100).toFixed(1)}%"></i></span><b class="${a.net < 0 ? 'bad' : 'good'}">${fp(pc[pc.length - 1], 0)}</b></div></div>` : '';
     const step = steps(P), d = C.series(S.fin, S.payments, P.f, P.t, step, S.finIdx).map(x => ({ ...x, lab: lab(x.t, step) }));
     return { title: `Итоги · ${P.label}`, sub: b ? `изменения ${vs}` : '', controls: periodSeg(st),
       chart: `<div class="w-tiles">${tiles.join('')}</div>${money}<div class="w-sub-h">Чистая прибыль ${step === C.HOUR ? 'по часам' : step === DAY ? 'по дням' : 'по неделям'}</div>${bars(d, x => x.profit, { signed: true, tip: x => `${x.lab}|${fs(x.profit)} сум прибыли|${fs(x.revenue)} сум выручки` })}`,

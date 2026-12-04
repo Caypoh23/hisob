@@ -151,11 +151,14 @@ export function attachSkus(items, idx) {
   return matched;
 }
 
+// The purchase price of one unit. A price the seller set in Hisob wins everywhere. For a past sale the price Uzum
+// wrote into that sale comes next — a new batch bought dearer must not change last month's profit; then the card's,
+// then the latest sale's. Without a sale (today's economics) the card's comes first.
 export function purchaseOf(sku, item) {
   const o = sku ? purchaseOverrides.get(sku.skuId) : null;
   if (o !== null) return o;
-  if (sku && sku.purchaseUzum) return sku.purchaseUzum;
   if (item && num(item.purchasePrice)) return num(item.purchasePrice);
+  if (sku && sku.purchaseUzum) return sku.purchaseUzum;
   if (sku && sku.purchaseSales) return sku.purchaseSales;
   return null;
 }
@@ -321,12 +324,13 @@ export function commissionUnit(sku, stats, price = priceNow(sku, stats)) {
   if (c === null || c === undefined) return null;
   return c <= 1 ? price * c : c <= 100 ? price * c / 100 : c;
 }
-export function unitEconomics(sku, stats) {
+// stats: the SKU's sales over «days» days (the «30 дней» period: 29 full days and today so far).
+export function unitEconomics(sku, stats, days = 30) {
   const purchase = purchaseOf(sku, null), price = priceNow(sku, stats);
   const comm = commissionUnit(sku, stats, price);
   const logi = stats && stats.units ? stats.logistics / stats.units : null;
   // sales per day: the seller's own last 30 days, as on the pages; Uzum's avgdsales only when nothing sold
-  const perDay = stats && stats.units > 0 ? stats.units / 30 : (sku.avgd || 0);
+  const perDay = stats && stats.units > 0 ? stats.units / days : (sku.avgd || 0);
   const stock = sku.stockFbo + sku.stockFbs;
   const unit = price !== null && price !== undefined && purchase !== null && comm !== null ? price - purchase - comm - (logi || 0) : null;
   return { price, listPrice: sku.price, purchase, comm, logi, unit, margin: unit !== null && price ? unit / price * 100 : null, perDay, stock, days: perDay > 0 ? stock / perDay : null };
