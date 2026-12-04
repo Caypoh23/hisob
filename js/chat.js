@@ -1,9 +1,9 @@
 // «Помощник»: its own tab, laid out like Telegram. Answers come from Claude Haiku through the Hisob proxy;
 // the model only sees a summary of the shop's numbers, and changes happen only after the seller's «да».
-import { S, doPrice, confirmOrders, errText } from './app.js?v=3';
-import * as C from './calc.js?v=3';
-import { api } from './api.js?v=3';
-import { esc, fs, timeHM, dateLong, ico, orb, toast, ask, plural } from './ui.js?v=3';
+import { S, doPrice, confirmOrders, errText } from './app.js?v=4';
+import * as C from './calc.js?v=4';
+import { api } from './api.js?v=4';
+import { esc, fs, timeHM, dateLong, ico, orb, toast, ask, plural } from './ui.js?v=4';
 
 const KEY = 'hisob.chat';
 const load = () => { try { const m = JSON.parse(localStorage.getItem(KEY) || '[]'); return Array.isArray(m) ? m : []; } catch { return []; } };
