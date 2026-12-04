@@ -1,13 +1,13 @@
 // «Помощник» в виде Telegram: список чатов (темы), переписка, меню бота, плавающее окно поверх кабинета.
 // Ответы даёт Claude Haiku через посредника Hisob. Цифры модель берёт инструментами из данных Uzum (tools.js),
 // таблицы рисует кабинет, грубые слова отсекаются до модели, а цену и заказы меняет только продавец кнопкой.
-import { S, doPrice, confirmOrders, errText } from './app.js?v=15';
-import * as C from './calc.js?v=15';
-import { api, auth } from './api.js?v=15';
-import { esc, fs, fp, timeHM, dateLong, ico, orb, toast, ask, plural, thumb } from './ui.js?v=15';
-import { TOOLS, STATUS, runTool, searchProducts, parsePeriod } from './tools.js?v=15';
-import { widgetHtml, widgetTable, widgetTitle, prepare } from './widgets.js?v=15';
-import { hasMat, maskMat, MAT_REPLY } from './moderation.js?v=15';
+import { S, doPrice, confirmOrders, errText } from './app.js?v=16';
+import * as C from './calc.js?v=16';
+import { api, auth } from './api.js?v=16';
+import { esc, fs, fp, timeHM, dateLong, ico, orb, toast, ask, plural, thumb } from './ui.js?v=16';
+import { TOOLS, STATUS, runTool, searchProducts, parsePeriod } from './tools.js?v=16';
+import { widgetHtml, widgetTable, widgetTitle, prepare } from './widgets.js?v=16';
+import { hasMat, maskMat, MAT_REPLY } from './moderation.js?v=16';
 
 // ---------------- хранение ----------------
 const KEY = 'hisob.chats', OLD = 'hisob.chat', FLOAT = 'hisob.float', LISTW = 'hisob.listw';
@@ -183,7 +183,7 @@ const LOCAL = {
     const low = S.skus.map(s => ({ s, e: S.econ.get(s.skuId) })).filter(x => x.e && x.e.perDay > 0 && x.e.days !== null && x.e.days <= 14).sort((a, b) => a.e.days - b.e.days);
     const out = low.filter(x => Math.round(x.e.days) <= 0), soon = low.filter(x => Math.round(x.e.days) > 0), nm2 = x => `«${x.s.title}${x.s.variant ? ', ' + x.s.variant : ''}»`;
     const parts = [];
-    if (out.length) parts.push(`Закончились ${out.length} ${plural(out.length, 'товар', 'товара', 'товаров')}, которые продаются, — их стоит пополнить первыми.`);
+    if (out.length) parts.push(`${plural(out.length, 'Закончился', 'Закончились', 'Закончились')} ${out.length} ${plural(out.length, 'товар', 'товара', 'товаров')}, ${plural(out.length, 'который продаётся', 'которые продаются', 'которые продаются')}, — ${out.length === 1 ? 'его' : 'их'} стоит пополнить первым${out.length === 1 ? '' : 'и'}.`);
     if (soon.length) parts.push(`${out.length ? 'Ещё ' : ''}${soon.length} ${plural(soon.length, 'товар закончится', 'товара закончатся', 'товаров закончатся')} в ближайшие 2 недели, раньше всех — ${nm2(soon[0])}, примерно через ${Math.round(soon[0].e.days)} дн.`);
     return { text: parts.length ? parts.join(' ') : 'Товаров, которые закончатся в ближайшие 2 недели, нет.', widgets: [{ kind: 'stock', state: { max_days: 14 } }] };
   },
