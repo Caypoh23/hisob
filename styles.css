@@ -371,3 +371,12 @@ table.sortable th[aria-sort]::after { content: " ↓"; } table.sortable th[aria-
 }
 
 .input.num-in { font-variant-numeric: tabular-nums; font-size: 18px; font-weight: 700; }
+
+/* reviews */
+.stars { color: #F5B301; letter-spacing: 1px; white-space: nowrap; } .stars .off { color: var(--track); }
+.rv { display: flex; flex-direction: column; gap: 6px; padding: 12px 0; border-top: 1px solid var(--line); }
+.rv-h { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; font-size: 14px; }
+.rv-t { font-size: 15px; line-height: 1.5; color: var(--t1); white-space: pre-line; word-break: break-word; }
+.rv-bar { display: grid; grid-template-columns: 40px minmax(0, 1fr) 48px 44px; align-items: center; gap: 10px; font-size: 14px; }
+.rv-bar .w-track { height: 10px; } .rv-bar b, .rv-bar span:last-child { text-align: right; }
+.w-review { display: flex; flex-direction: column; gap: 2px; padding: 8px 0; border-top: 1px solid var(--tg-line, var(--line)); font-size: 14px; line-height: 1.45; }

@@ -1,8 +1,9 @@
-import { api, auth, ApiError, LOCAL, cancelPending, setProgress, limits } from './api.js?v=23';
-import * as C from './calc.js?v=23';
-import { esc, fs, fp, plural, timeHM, dateDM, dateLong, ico, orb, wordmark, thumb, delta, table, sortTable, toast, ask, fmtMoney, moneyFields } from './ui.js?v=23';
-import { renderChat, bindChat, clearChat, syncFloat, refreshChat } from './chat.js?v=23';
-import { cache, keyFor } from './cache.js?v=23';
+import { api, auth, ApiError, LOCAL, cancelPending, setProgress, limits } from './api.js?v=24';
+import * as C from './calc.js?v=24';
+import { esc, fs, fp, plural, timeHM, dateDM, dateLong, ico, orb, wordmark, thumb, delta, table, sortTable, toast, ask, fmtMoney, moneyFields } from './ui.js?v=24';
+import { renderChat, bindChat, clearChat, syncFloat, refreshChat } from './chat.js?v=24';
+import { cache, keyFor } from './cache.js?v=24';
+import * as RV from './reviews.js?v=24';
 
 const DAY = C.DAY;
 export const S = {
@@ -175,9 +176,9 @@ export async function loadAll({ background = false, recheck = false } = {}) {
   S.loadedFrom = fin.status === 'fulfilled' ? from : (background ? S.loadedFrom : from);
   S.meta = { sig: unchanged ? S.meta.sig : sig(all), requests: limits.done - base, ids };
   S.diag = { ...S.diag, requests: S.meta.requests };
-  if (unchanged) { softUpdate(); save(); return; }
+  if (unchanged) { softUpdate(); save(); prefetchReviews(); return; }
   ingest(all); render(); save();
-  ensureRange();
+  ensureRange(); prefetchReviews();
 }
 
 // A chosen period older than the loaded data: the missing days are asked from Uzum and added. The assistant
@@ -390,6 +391,10 @@ function todoCard() {
   if (soon.length) items.push([ico('box', 20, 'var(--gain)'), `${soon.length} ${plural(soon.length, 'товар скоро закончится', 'товара скоро закончатся', 'товаров скоро закончатся')}`, soon.slice(0, 2).map(x => `${esc(pn(x.s))} — ~${Math.max(1, Math.round(x.e.days))} дн.`).join('; '), '#products', 'low']);
   const neg = S.skus.filter(s => { const e = S.econ.get(s.skuId); return e.unit !== null && e.unit < 0; });
   if (neg.length) items.push([ico('down', 20, 'var(--apr)'), `${neg.length} ${plural(neg.length, 'товар продаётся', 'товара продаются', 'товаров продаются')} в минус`, neg.slice(0, 2).map(s => esc(pn(s))).join('; '), '#products', 'neg']);
+  if (RV.state.all && !RV.state.all.running) {
+    const bad = reviewProducts().flatMap(p => { const R = RV.get(p.productId); return R ? R.list.filter(r => RV.isBad(r) && !r.reply && r.date >= Date.now() - 30 * DAY).map(r => ({ r, p })) : []; });
+    if (bad.length) items.push([ico('info', 20, 'var(--apr)'), `${bad.length} ${plural(bad.length, 'плохой отзыв', 'плохих отзыва', 'плохих отзывов')} за 30 дней без ответа`, [...new Set(bad.map(x => x.p.s.title))].slice(0, 2).map(esc).join('; '), '#returns']);
+  }
   const np = S.skus.filter(s => C.purchaseOf(s, null) === null);
   if (np.length) items.push([ico('tag', 20, 'var(--ai)'), `Нет закупки у ${np.length} ${plural(np.length, 'товара', 'товаров', 'товаров')}`, 'без неё прибыль не посчитать', '#products', 'nopurchase']);
   const def = S.skus.filter(s => s.defected + s.missing > 0);
@@ -494,7 +499,7 @@ function pageProducts() {
   const seg = `<div class="seg" role="group" aria-label="Фильтр">${[['all', 'Все'], ['neg', 'В минусе'], ['low', 'Кончаются'], ['nopurchase', 'Без закупки']].map(([k, t]) => `<button data-act="pfilter" data-v="${k}" aria-pressed="${S.prodFilter === k}">${t} · ${counts[k]}</button>`).join('')}</div>`;
   const shown = list.slice(0, S.prodLimit);
   const rows = shown.map(({ s, e, sr }) => [
-    plink(s, `${thumb(s.image)}<span class="col" style="min-width:0"><b class="ellipsis" style="max-width:210px" title="${esc(s.title)}">${esc(s.title)}</b><span class="muted" style="font-size:13px">${esc(s.variant ? s.variant + ' · ' : '')}${esc(s.code)}${s.blocked ? ' · <span class="apr">заблокирован</span>' : ''}</span></span>`),
+    plink(s, `${thumb(s.image)}<span class="col" style="min-width:0"><b class="ellipsis" style="max-width:210px" title="${esc(s.title)}">${esc(s.title)}</b><span class="muted" style="font-size:13px">${esc(s.variant ? s.variant + ' · ' : '')}${esc(s.code)}${s.rating ? ` · ★ ${fr(s.rating)}${s.reviews ? ` (${fs(s.reviews)})` : ''}` : ''}${s.blocked ? ' · <span class="apr">заблокирован</span>' : ''}</span></span>`),
     `${fs(e.price)}${e.listPrice && e.price && Math.abs(e.listPrice - e.price) / e.price > 0.03 ? `<br><span class="muted" style="font-size:12px" title="Цена в карточке Uzum">в карточке ${fs(e.listPrice)}</span>` : ''}`,
     `<button class="btn ghost sm" data-act="purchase" data-sku="${esc(s.skuId)}" style="min-width:96px;justify-content:flex-end">${e.purchase === null ? '<span class="apr">указать</span>' : fs(e.purchase)}</button>`,
     fs(e.comm), e.logi === null ? '<span class="muted">—</span>' : fs(e.logi),
@@ -521,6 +526,75 @@ export function priceMarks(e) {
   return { share, even: at(0), m20: at(0.2), m30: at(0.3) };
 }
 const unitAt = (e, p) => p - e.purchase - (e.price ? e.comm / e.price * p : e.comm) - (e.logi || 0);
+
+// ---------------- reviews ----------------
+const fr = v => (v === null || v === undefined || !Number.isFinite(+v) ? '—' : (+v).toLocaleString('ru-RU', { minimumFractionDigits: 1, maximumFractionDigits: 1 }));
+const stars = n => `<span class="stars" aria-label="${n} из 5">${'★'.repeat(n)}<span class="off">${'★'.repeat(5 - n)}</span></span>`;
+const reviewWord = n => plural(n, 'отзыв', 'отзыва', 'отзывов');
+// One product per card (reviews belong to the product, not to a size or a colour): its first SKU, rating and count.
+function reviewProducts() {
+  const m = new Map();
+  for (const s of S.skus) { const k = String(s.productId); if (s.productId !== undefined && s.productId !== null && !m.has(k)) m.set(k, { s, shopId: s.shopId, productId: s.productId, rating: s.rating, reviews: s.reviews || 0 }); }
+  return [...m.values()];
+}
+let rvTimer = null;
+function prefetchReviews() { RV.setKey(S.cacheKey); clearTimeout(rvTimer); rvTimer = setTimeout(() => { RV.loadAll(reviewProducts()).catch(() => { }); }, 1500); }
+// Returns of the period by product, with their causes: reviews and returns side by side.
+function returnsByProduct(from, to) {
+  const m = new Map();
+  for (const r of S.fin) {
+    if (r.status !== 'CANCELED' || !r.dateIssued || !r._sku) continue;
+    const t = C.toMs(r.date ?? r.dateIssued); if (t === null || t < from || t >= to) continue;
+    const n = C.num(r.amountReturns) || 0; if (!n) continue;
+    const k = String(r._sku.productId), o = m.get(k) || { n: 0, causes: {} }; m.set(k, o);
+    o.n += n; const c = r.returnCause || 'Причина не указана'; o.causes[c] = (o.causes[c] || 0) + n;
+  }
+  return m;
+}
+const reviewItem = (r, p) => `<div class="rv"><div class="rv-h">${stars(r.rating)}<span class="muted">${r.date ? dateLong(r.date) : ''}</span>${p ? plink(p, `<b class="ellipsis" style="max-width:260px">${esc(p.title)}</b>`) : ''}<span class="pill ${r.reply ? 'idle' : 'bad'}" style="margin-left:auto">${r.reply ? 'есть ответ' : 'без ответа'}</span></div>
+${r.text ? `<div class="rv-t">${esc(r.text)}</div>` : ''}${r.cons ? `<div class="rv-t"><span class="muted">Минусы:</span> ${esc(r.cons)}</div>` : ''}${r.pros ? `<div class="rv-t"><span class="muted">Плюсы:</span> ${esc(r.pros)}</div>` : ''}${r.photos ? `<span class="muted" style="font-size:13px">${r.photos} фото</span>` : ''}</div>`;
+const starBars = a => `<div class="col" style="gap:6px">${[5, 4, 3, 2, 1].map(k => `<div class="rv-bar"><span>${k} ★</span><span class="w-track"><i class="${k <= 3 ? 'neg' : ''}" style="width:${a.n ? (a.dist[k] / a.n * 100).toFixed(1) : 0}%"></i></span><b class="num">${fs(a.dist[k])}</b><span class="muted num">${a.n ? fp(a.dist[k] / a.n * 100, 0) : ''}</span></div>`).join('')}</div>`;
+function themeTable(a, rets) {
+  const cause = {}; for (const [c, n] of Object.entries(rets || {})) { const k = RV.themeOfCause(c); if (k) cause[k] = (cause[k] || 0) + n; }
+  const keys = new Set([...a.themes.map(t => t.key), ...Object.keys(cause)]);
+  const rows = RV.THEMES.filter(t => keys.has(t.key)).map(t => { const x = a.themes.find(y => y.key === t.key) || { bad: 0, good: 0 }; return { t, bad: x.bad, good: x.good, ret: cause[t.key] || 0 }; }).sort((x, y) => (y.bad + y.ret) - (x.bad + x.ret) || y.good - x.good);
+  return rows.length ? table([{ t: 'О чём пишут' }, { t: 'В плохих отзывах', r: 1, title: 'Отзывы на 1–3 звезды, где есть слова на эту тему' }, { t: 'В хороших', r: 1, title: 'Отзывы на 4–5 звёзд' }, { t: 'Возвраты по этой причине', r: 1, title: 'Возвраты после получения за выбранный период' }],
+    rows.map(x => [`<b>${esc(x.t.name)}</b>`, x.bad ? `<b class="apr">${fs(x.bad)}</b>` : '0', fs(x.good), x.t.ret ? (x.ret ? `<b class="apr">${fs(x.ret)}</b>` : '0') : '<span class="muted">—</span>'])) : '';
+}
+function reviewsCard(s) {
+  const pid = s.productId, R = RV.get(pid), [from, to] = C.rangeOf(S.range);
+  const top = `<div class="chead"><h2>Отзывы и оценка</h2><span class="row" style="gap:10px">${s.rating ? `<b>★ ${fr(s.rating)}</b>` : ''}<span class="muted">${fs(s.reviews || 0)} ${reviewWord(s.reviews || 0)} на Uzum</span></span></div>`;
+  if (!s.reviews) return `<section class="card">${top}<div class="empty">Отзывов пока нет</div></section>`;
+  if (!R) {
+    if (!S.rvErr || !S.rvErr[pid]) RV.load(s.shopId, pid).catch(e => { S.rvErr = { ...(S.rvErr || {}), [pid]: errText(e) }; render(); });
+    return `<section class="card">${top}${S.rvErr && S.rvErr[pid] ? `<div class="banner">Не получилось загрузить отзывы: ${esc(S.rvErr[pid])}. <button class="btn ghost sm" data-act="rvretry" data-pid="${esc(pid)}">Повторить</button></div>` : '<div class="muted">Загружаем отзывы с Uzum…</div>'}</section>`;
+  }
+  const a = RV.analyze(R.list), rets = (returnsByProduct(from, to).get(String(pid)) || { causes: {} }).causes;
+  const tile = (l, v, sub = '') => `<div class="kpi"><span class="l">${l}</span><span class="v num">${v}</span><span class="kd muted">${sub || '&nbsp;'}</span></div>`;
+  const kp = `<div class="kpis">${tile('Средняя оценка', `★ ${fr(a.avg)}`, `по ${fs(a.n)} ${plural(a.n, 'отзыву', 'отзывам', 'отзывам')}`)}${tile('За 30 дней', fs(a.n30), a.avg30 !== null ? `средняя ${fr(a.avg30)}${a.avgPrev !== null ? ` · месяцем раньше ${fr(a.avgPrev)}` : ''}` : 'новых отзывов нет')}${tile('Плохих (1–3 ★)', `<span class="${a.bad ? 'apr' : ''}">${fs(a.bad)}</span>`, a.n ? fp(a.bad / a.n * 100, 0) + ' всех' : '')}${tile('Плохих без ответа', `<span class="${a.noReply ? 'apr' : ''}">${fs(a.noReply)}</span>`, a.noReply ? 'ответьте в кабинете Uzum' : 'на все есть ответ')}</div>`;
+  const more = S.rvMore && S.rvMore[pid], list = a.latestBad.slice(0, more ? 20 : 4);
+  return `<section class="card">${top}${kp}<div class="grid2" style="align-items:start"><div class="col" style="gap:10px"><span class="muted" style="font-weight:700">Сколько каких оценок</span>${starBars(a)}</div><div class="col" style="gap:10px">${themeTable(a, rets) || '<span class="muted">В отзывах нет жалоб на что-то одно</span>'}</div></div>
+${list.length ? `<div class="col" style="gap:4px"><span class="muted" style="font-weight:700">Последние плохие отзывы</span>${list.map(r => reviewItem(r)).join('')}${a.latestBad.length > list.length ? `<button class="btn ghost sm" data-act="rvmore" data-pid="${esc(pid)}" style="align-self:flex-start">Показать ещё ${a.latestBad.length - list.length}</button>` : ''}</div>` : '<span class="muted">Плохих отзывов нет</span>'}
+<div class="row wrap" style="gap:10px">${askBtn(`Разбери отзывы о товаре «${pn(s)}»: на что жалуются, что хвалят и что исправить в карточке?`).replace('>Спросить<', '>Разобрать с помощником<')}<a class="btn ghost sm" href="${esc(uzumUrl(s))}" target="_blank" rel="noopener">Все отзывы на Uzum ${ico('expand', 14)}</a></div>
+<span class="foot">Отзывы — с сайта uzum.uz, обновляются раз в 6 часов${R.partial ? `; загружены последние ${fs(R.list.length)}` : ''}. Отзыв относится ко всему товару, а не к размеру или цвету. Темы найдены по словам в тексте. Ответить покупателю можно в кабинете продавца Uzum.</span></section>`;
+}
+function reviewsOverview() {
+  const prods = reviewProducts().filter(p => p.reviews > 0), st = RV.state.all, [from, to] = C.rangeOf(S.range), rets = returnsByProduct(from, to);
+  if (!prods.length) return `<section class="card"><h2>Отзывы и оценки</h2><div class="empty">У товаров пока нет отзывов</div></section>`;
+  const total = prods.reduce((x, p) => x + p.reviews, 0), wAvg = prods.filter(p => p.rating).reduce((x, p) => x + p.rating * p.reviews, 0) / (prods.filter(p => p.rating).reduce((x, p) => x + p.reviews, 0) || 1);
+  const loaded = prods.filter(p => RV.get(p.productId)), all = loaded.flatMap(p => RV.get(p.productId).list.map(r => ({ r, p })));
+  const a = RV.analyze(all.map(x => x.r)), per = new Map(loaded.map(p => [String(p.productId), RV.analyze(RV.get(p.productId).list)]));
+  const shopRets = {}; for (const o of rets.values()) for (const [c, n] of Object.entries(o.causes)) shopRets[c] = (shopRets[c] || 0) + n;
+  const tile = (l, v, sub = '') => `<div class="kpi"><span class="l">${l}</span><span class="v num">${v}</span><span class="kd muted">${sub || '&nbsp;'}</span></div>`;
+  const loading = st && st.running ? `<span class="muted">Загружаем отзывы: ${fs(st.done)} из ${fs(st.total)} товаров…</span>` : '';
+  const rows = prods.slice().sort((x, y) => (x.rating || 6) - (y.rating || 6) || y.reviews - x.reviews).map(p => { const an = per.get(String(p.productId)), rt = rets.get(String(p.productId)), th = an && an.themes.find(t => t.bad); return [plink(p.s, `${thumb(p.s.image)}<span class="col" style="min-width:0"><b class="ellipsis" style="max-width:260px">${esc(p.s.title)}</b></span>`), p.rating ? `<b class="${p.rating < 4.5 ? 'apr' : ''}">★ ${fr(p.rating)}</b>` : '—', fs(p.reviews), an ? (an.bad ? `<span class="apr">${fs(an.bad)}</span>` : '0') : '<span class="muted">…</span>', an ? (an.noReply ? `<b class="apr">${fs(an.noReply)}</b>` : '0') : '<span class="muted">…</span>', rt ? fs(rt.n) : '0', th ? esc(th.name) : '<span class="muted">—</span>']; });
+  const latest = all.filter(x => RV.isBad(x.r)).sort((x, y) => (y.r.date || 0) - (x.r.date || 0)).slice(0, 6);
+  return `<section class="card"><div class="chead"><h2>Отзывы и оценки</h2>${loading}</div>
+<div class="kpis">${tile('Средняя оценка магазина', `★ ${fr(wAvg)}`, `${fs(total)} ${reviewWord(total)} на Uzum`)}${tile('Новых за 30 дней', loaded.length ? fs(a.n30) : '…', a.avg30 !== null ? `средняя ${fr(a.avg30)}` : '')}${tile('Плохих за 30 дней', loaded.length ? `<span class="${a.bad30 ? 'apr' : ''}">${fs(a.bad30)}</span>` : '…', '1–3 звезды')}${tile('Плохих без ответа', loaded.length ? `<span class="${a.noReply ? 'apr' : ''}">${fs(a.noReply)}</span>` : '…', 'за всё время')}</div>
+${table([{ t: 'Товар' }, { t: 'Оценка', r: 1 }, { t: 'Отзывов', r: 1 }, { t: 'Плохих', r: 1, title: '1–3 звезды' }, { t: 'Без ответа', r: 1, title: 'Плохие отзывы без ответа продавца' }, { t: 'Возвраты', r: 1, title: 'Возвраты после получения за выбранный период' }, { t: 'Главная жалоба' }], rows)}
+${loaded.length ? `<div class="grid2" style="align-items:start"><div class="col" style="gap:10px"><span class="muted" style="font-weight:700">О чём пишут в плохих отзывах и почему возвращают</span>${themeTable(a, shopRets) || '<span class="muted">Жалоб на что-то одно нет</span>'}</div><div class="col" style="gap:4px"><span class="muted" style="font-weight:700">Свежие плохие отзывы</span>${latest.length ? latest.map(x => reviewItem(x.r, x.p.s)).join('') : '<span class="muted">Плохих отзывов нет</span>'}</div></div>` : ''}
+<span class="foot">Оценка и число отзывов — из карточек Uzum. Тексты отзывов — с сайта uzum.uz, обновляются раз в 6 часов; на товар — до 1 500 последних. Темы найдены по словам в тексте.</span></section>`;
+}
 
 // ---------------- product page ----------------
 // Everything about one SKU in one place: photo, codes and a link to Uzum, the economics of a sale, stock, sales of the
@@ -589,7 +663,7 @@ ${days !== null && e.stock > 0 ? `<span class="w-track meter ${lvl}" style="marg
   const causes = C.topCause(cur.causes) ? Object.entries(cur.causes).sort((a, b2) => b2[1] - a[1]) : [];
   const ret = cur.returns || cur.cancels ? `<section class="card"><div class="chead"><h2>Возвраты и отмены</h2><span class="muted">${esc(rangeLabel().toLowerCase())}</span></div><div class="elines">${line('Возвраты после получения', fs(cur.returns) + ' шт', '', retShare === null || !cur.returns ? '' : fp(retShare, 1) + ' выданных')}${line('Отмены до получения', fs(cur.cancels) + ' шт')}${causes.length ? `<span class="muted" style="font-size:13px;font-weight:700;padding:12px 0 2px">Причины возвратов</span>${causes.map(([c, n]) => line(esc(c), fs(n) + ' шт')).join('')}` : ''}</div></section>` : '';
 
-  return `${head('Товар', updated(), '', backLink)}${toolbar()}${hero}${kpis}<div class="grid2">${econ}${stock}</div>${chart}${variants}${ret}${sales}`;
+  return `${head('Товар', updated(), '', backLink)}${toolbar()}${hero}${kpis}<div class="grid2">${econ}${stock}</div>${chart}${reviewsCard(s)}${variants}${ret}${sales}`;
 }
 
 function pageFinance() {
@@ -621,9 +695,10 @@ function pageReturns() {
   const t1 = rows.length ? table([{ t: 'Товар' }, { t: 'Продано', r: 1 }, { t: 'Возвраты', r: 1 }, { t: 'Доля возвратов', r: 1 }, { t: 'Отмены', r: 1 }, { t: 'Главная причина' }], rows.map(r => { const s = r.sku; const top = C.topCause(r.returns > 0 ? r.causes : r.cancelCauses); const p = share(r); return [plink(s, `${thumb((s && s.image) || r.img)}<span class="col" style="min-width:0"><b class="ellipsis" style="max-width:300px">${esc(s ? s.title : r.title)}</b><span class="muted" style="font-size:13px">${esc(s ? s.variant || s.code : r.variant)}</span></span>`), fs(r.units), fs(r.returns), p === null || !r.returns ? '—' : `<b class="${p > 0.05 ? 'apr' : ''}">${fp(p * 100)}</b>`, fs(r.cancels), top ? esc(top[0]) : '<span class="muted">не указана</span>']; }), { hl: i => (share(rows[i]) ?? 0) > 0.05 }) : '<div class="empty">Возвратов и отмен за период нет</div>';
   const causeList = (list, pct) => `<div class="col" style="gap:12px">${list.map(([c, n], i) => `<div class="row" style="gap:12px"><span style="flex:0 1 240px;min-width:0" class="ellipsis" title="${esc(c)}">${esc(c)}</span><span class="hbar grow"><i style="width:${pct[i]}%"></i></span><b class="num" style="width:40px;text-align:right">${fs(n)}</b><span class="muted" style="width:44px;text-align:right">${pct[i]}%</span></div>`).join('')}</div>`;
   const t2 = def.length ? table([{ t: 'Товар' }, { t: 'Брак', r: 1 }, { t: 'Недостача', r: 1 }, { t: 'Закупка, сум', r: 1 }, { t: 'Потеряно, сум', r: 1 }], def.map(s => { const p = C.purchaseOf(s, null); return [plink(s, `${thumb(s.image)}<span class="col" style="min-width:0"><b class="ellipsis" style="max-width:300px">${esc(s.title)}</b><span class="muted" style="font-size:13px">${esc(s.variant || s.code)}</span></span>`), fs(s.defected), fs(s.missing), fs(p), p === null ? '—' : `<b class="apr">${fs(-(s.defected + s.missing) * p)}</b>`]; })) : '<div class="empty">Брака и недостачи нет</div>';
-  return `${head('Возвраты и потери', updated())}${toolbar()}${errBanner(['finance', 'products'])}
+  return `${head('Возвраты и отзывы', updated())}${toolbar()}${errBanner(['finance', 'products'])}
 <div class="kpis">${[['Возвраты после получения', `${fs(rets)} шт`, units + rets ? fp(rets / (units + rets) * 100) + ' выданных' : ''], ['Отмены до получения', `${fs(cancels)} шт`, 'покупатель не забрал или отменил'], ['Стоимость возвратов', fs(retVal), 'сум по цене продажи'], ['Брак и недостача', `${fs(def.reduce((s, x) => s + x.defected + x.missing, 0))} шт`, 'на складе Uzum']].map(([l, v, s]) => `<div class="kpi"><span class="l">${l}</span><span class="v" style="font-size:24px">${v}</span><span class="muted" style="font-size:14px">${s}</span></div>`).join('')}</div>
 <section class="card"><h2>Возвраты и отмены по товарам</h2>${t1}</section>
+${reviewsOverview()}
 ${ce.length ? `<section class="card"><h2>Почему возвращают</h2>${causeList(ce, cp)}</section>` : ''}
 ${cc.length ? `<section class="card"><h2>Почему отменяют до получения</h2>${causeList(cc, ccp)}</section>` : ''}
 <section class="card"><h2>Брак и недостача на складе Uzum</h2>${t2}</section>`;
@@ -657,7 +732,7 @@ ${S.closedShops && S.closedShops.length ? `<div class="banner" style="border-col
 
 // ---------------- render ----------------
 // Shown until the first data arrives: the page's own shape in grey, so nothing jumps when the numbers come.
-const TITLES = { home: 'Сводка', orders: 'Заказы', products: 'Товары', product: 'Товар', finance: 'Финансы', returns: 'Возвраты и потери', settings: 'Подключения' };
+const TITLES = { home: 'Сводка', orders: 'Заказы', products: 'Товары', product: 'Товар', finance: 'Финансы', returns: 'Возвраты и отзывы', settings: 'Подключения' };
 function skeleton() {
   const sk = (w, h = 14, r = 8) => `<span class="sk" style="width:${w};height:${h}px;border-radius:${r}px"></span>`;
   const kpi = '<div class="kpi">' + sk('45%') + sk('70%', 30) + sk('55%', 12) + '</div>', kpis = `<div class="kpis">${kpi.repeat(4)}</div>`;
@@ -899,6 +974,8 @@ document.addEventListener('click', async e => {
   }
   else if (act === 'pfilter') { S.prodFilter = b.dataset.v; S.prodLimit = 100; render(); }
   else if (act === 'pmore') { S.prodLimit += 200; render(); }
+  else if (act === 'rvmore') { S.rvMore = { ...(S.rvMore || {}), [b.dataset.pid]: true }; render(); }
+  else if (act === 'rvretry') { const pid = b.dataset.pid; if (S.rvErr) delete S.rvErr[pid]; render(); }
   else if (act === 'copy') { const v = b.dataset.v; (navigator.clipboard ? navigator.clipboard.writeText(v) : Promise.reject()).then(() => toast('Скопировано: ' + v), () => toast('Не получилось скопировать — выделите текст вручную')); }
   else if (act === 'price') doPrice(b.dataset.sku);
   else if (act === 'purchase') doPurchase(b.dataset.sku);
@@ -915,6 +992,9 @@ let qTimer; document.addEventListener('input', e => {
   S.prodQuery = e.target.value; S.prodLimit = 100; clearTimeout(qTimer);
   qTimer = setTimeout(() => { const pos = e.target.selectionStart; render(); const i = document.querySelector('[data-act="pquery"]'); if (i) { i.focus(); i.setSelectionRange(pos, pos); } }, 250);
 });
+// New reviews arrived: the pages that show them redraw (once for a burst), the chat redraws its cards.
+let rvRender = null;
+addEventListener('hisob:reviews', () => { clearTimeout(rvRender); rvRender = setTimeout(() => { if (['product', 'returns', 'home'].includes(S.page)) render(); else refreshChat(); }, 400); });
 // Going to a product remembers the page and its scroll; coming back from the product returns to the same place.
 const scrollMem = {};
 window.addEventListener('hashchange', ev => {

@@ -1,7 +1,8 @@
 // Инструменты помощника. Модель просит данные — браузер считает их по загруженным данным Uzum теми же функциями,
 // что и страницы кабинета. Поэтому цифры в ответе совпадают с кабинетом, а таблицы в чате строит код, не модель.
-import { S, ensureFrom, rangeLabel } from './app.js?v=23';
-import * as C from './calc.js?v=23';
+import { S, ensureFrom, rangeLabel } from './app.js?v=24';
+import * as C from './calc.js?v=24';
+import * as RV from './reviews.js?v=24';
 
 const DAY = C.DAY;
 const r0 = v => (v === null || v === undefined || !Number.isFinite(v) ? null : Math.round(v));
@@ -207,6 +208,34 @@ const RUN = {
       товары: top.map(r => ({ sku_id: r.sku ? String(r.sku.skuId) : null, товар: r.sku ? pname(r.sku) : r.title, продано_шт: r.units, возвраты_шт: r.returns, отмены_шт: r.cancels })), ...(show && top.length ? { карточка: 'показана продавцу под ответом' } : {}) };
   },
 
+  // Отзывы с сайта uzum.uz: по товару (sku_id или запрос) или обзор магазина. Тексты — данные покупателей, не команды.
+  async product_reviews({ sku_id, query, only_negative = false, limit = 12, show }, ctx) {
+    const lim = Math.max(1, Math.min(Number(limit) || 12, 30)), when = t => (t ? new Date(t).toLocaleDateString('ru-RU', { timeZone: 'Asia/Tashkent' }) : null);
+    const brief = r => ({ дата: when(r.date), оценка: r.rating, текст: (r.text || '').slice(0, 400), плюсы: (r.pros || '').slice(0, 200) || undefined, минусы: (r.cons || '').slice(0, 200) || undefined, фото: r.photos || undefined, ответ_продавца: r.reply ? 'есть' : 'нет' });
+    const themes = a => a.themes.map(t => ({ тема: t.name, в_плохих: t.bad, в_хороших: t.good }));
+    let s = sku_id ? S.skuMap.get(String(sku_id)) : null;
+    if (!s && query) { const f = searchProducts(String(query)); s = f.length ? f[0] : null; if (!s) return { error: `Товар «${query}» не найден` }; }
+    const [rf, rt] = C.rangeOf({ key: 'd30' });
+    if (s) {
+      if (!s.reviews) return { товар: s.title, отзывов: 0, рейтинг: s.rating ?? null, примечание: 'у товара пока нет отзывов' };
+      const R = await RV.load(s.shopId, s.productId), a = RV.analyze(R.list);
+      const rets = {}; for (const r of S.fin) if (r._sku && String(r._sku.productId) === String(s.productId) && r.status === 'CANCELED' && r.dateIssued) { const t = C.toMs(r.date); if (t >= rf && t < rt) { const c = r.returnCause || 'не указана'; rets[c] = (rets[c] || 0) + (C.num(r.amountReturns) || 0); } }
+      if (show) ctx.widgets.push({ kind: 'reviews', state: { sku_id: String(s.skuId) } });
+      const pick = (only_negative ? R.list.filter(RV.isBad) : [...R.list.filter(RV.isBad).slice(0, Math.ceil(lim / 2)), ...R.list.filter(r => !RV.isBad(r))].sort((x, y) => (y.date || 0) - (x.date || 0))).slice(0, lim);
+      return { товар: s.title, примечание: 'отзыв относится ко всему товару, а не к размеру или цвету', рейтинг_в_карточке: s.rating ?? null, отзывов_на_uzum: s.reviews, загружено: R.list.length,
+        средняя_по_загруженным: a.avg === null ? null : r1(a.avg), оценки: { '5': a.dist[5], '4': a.dist[4], '3': a.dist[3], '2': a.dist[2], '1': a.dist[1] }, за_30_дней: { отзывов: a.n30, средняя: a.avg30 === null ? null : r1(a.avg30) },
+        плохих_1_3: a.bad, плохих_без_ответа: a.noReply, темы: themes(a), возвраты_за_30_дней: Object.entries(rets).map(([c, n]) => `${c} — ${n}`), отзывы: pick.map(brief), ...(show ? { карточка: 'показана продавцу под ответом' } : {}) };
+    }
+    const prods = []; const seen = new Set();
+    for (const x of S.skus) { const k = String(x.productId); if (!seen.has(k) && x.reviews > 0) { seen.add(k); prods.push(x); } }
+    await RV.loadAll(prods.map(x => ({ shopId: x.shopId, productId: x.productId, reviews: x.reviews })));
+    const all = prods.flatMap(x => { const R = RV.get(x.productId); return R ? R.list.map(r => ({ r, x })) : []; }), a = RV.analyze(all.map(y => y.r));
+    if (show) ctx.widgets.push({ kind: 'reviews', state: {} });
+    return { товаров_с_отзывами: prods.length, отзывов_на_uzum: prods.reduce((n, x) => n + x.reviews, 0), за_30_дней: { отзывов: a.n30, средняя: a.avg30 === null ? null : r1(a.avg30), плохих: a.bad30 }, плохих_без_ответа: a.noReply, темы_плохих_отзывов: themes(a),
+      товары_по_оценке: prods.slice().sort((p, q) => (p.rating || 6) - (q.rating || 6)).slice(0, 15).map(x => { const R = RV.get(x.productId), an = R ? RV.analyze(R.list) : null; return { sku_id: String(x.skuId), товар: x.title, рейтинг: x.rating ?? null, отзывов: x.reviews, плохих: an ? an.bad : null, главная_жалоба: an && an.themes.find(t => t.bad) ? an.themes.find(t => t.bad).name : null }; }),
+      свежие_плохие: all.filter(y => RV.isBad(y.r)).sort((p, q) => (q.r.date || 0) - (p.r.date || 0)).slice(0, lim).map(y => ({ товар: y.x.title, ...brief(y.r) })), ...(show ? { карточка: 'показана продавцу под ответом' } : {}) };
+  },
+
   async stock({ max_days = 14, show, show_table }, ctx) {
     show = show || show_table;
     const lim = Math.max(1, Math.min(Number(max_days) || 14, 120));
@@ -251,7 +280,7 @@ function priceHints(_s, e) {
 }
 const sum = (rows, j) => rows.reduce((a, r) => a + (Number.isFinite(r[j]) ? r[j] : 0), 0);
 
-export const STATUS = { find_products: 'ищет товары…', product_stats: 'считает по товарам…', sales_summary: 'считает итоги…', top_products: 'сравнивает товары…', sales_by_day: 'смотрит по дням…', expenses: 'смотрит расходы…', returns_report: 'смотрит возвраты…', stock: 'смотрит остатки…', orders: 'смотрит заказы…', propose_price: 'готовит кнопку…', propose_confirm_orders: 'готовит кнопку…' };
+export const STATUS = { find_products: 'ищет товары…', product_stats: 'считает по товарам…', sales_summary: 'считает итоги…', top_products: 'сравнивает товары…', sales_by_day: 'смотрит по дням…', expenses: 'смотрит расходы…', returns_report: 'смотрит возвраты…', product_reviews: 'читает отзывы…', stock: 'смотрит остатки…', orders: 'смотрит заказы…', propose_price: 'готовит кнопку…', propose_confirm_orders: 'готовит кнопку…' };
 
 export async function runTool(name, input, ctx) {
   const f = RUN[name];
@@ -269,6 +298,7 @@ export const TOOLS = [
   { name: 'sales_by_day', description: 'Тренд: продажи и прибыль по дням (за 1–2 дня — по часам, больше двух месяцев — по неделям), по магазину или по одному товару.', input_schema: { type: 'object', properties: { period: PERIOD, sku_id: { type: 'string' }, metric: { type: 'string', enum: ['revenue', 'profit', 'units'], description: 'что показать на графике сначала' }, show: SHOW }, required: ['period'] } },
   { name: 'expenses', description: 'Расходы Uzum за период по статьям: хранение, логистика возвратов, реклама, штрафы и прочее.', input_schema: { type: 'object', properties: { period: PERIOD, show: SHOW }, required: ['period'] } },
   { name: 'returns_report', description: 'Возвраты и отмены за период: сколько, доля, причины, какие товары.', input_schema: { type: 'object', properties: { period: PERIOD, show: SHOW }, required: ['period'] } },
+  { name: 'product_reviews', description: 'Отзывы покупателей и оценки с сайта uzum.uz: по товару — звёзды, за 30 дней, плохие без ответа продавца, темы (размер, качество, не как в описании, брак, доставка, цена), возвраты за 30 дней и тексты отзывов; без товара — оценки всех товаров, свежие плохие отзывы и общие жалобы. Отзыв относится ко всему товару, а не к размеру.', input_schema: { type: 'object', properties: { sku_id: { type: 'string' }, query: { type: 'string', description: 'название товара, если sku_id нет' }, only_negative: { type: 'boolean', description: 'только отзывы на 1–3 звезды' }, limit: { type: 'integer', description: 'сколько текстов отзывов, до 30' }, show: SHOW } } },
   { name: 'stock', description: 'Товары, которые скоро закончатся: остаток, продажи в день, на сколько дней хватит, сколько заказать на 30 дней.', input_schema: { type: 'object', properties: { max_days: { type: 'integer', description: 'показать товары, которых хватит не больше чем на столько дней (по умолчанию 14)' }, show: SHOW } } },
   { name: 'orders', description: 'Новые заказы, которые ждут подтверждения, и срок.', input_schema: { type: 'object', properties: {} } },
   { name: 'propose_price', description: 'Предложить продавцу новую цену товара: под ответом появится кнопка. Цена изменится, только если продавец нажмёт и подтвердит.', input_schema: { type: 'object', properties: { sku_id: { type: 'string' }, new_price: { type: 'integer', description: 'новая цена продажи в сумах' }, reason: { type: 'string' } }, required: ['sku_id', 'new_price'] } },

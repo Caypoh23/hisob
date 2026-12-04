@@ -1,13 +1,14 @@
 // «Помощник» в виде Telegram: список чатов (темы), переписка, меню бота, плавающее окно поверх кабинета.
 // Ответы даёт Claude Haiku через посредника Hisob. Цифры модель берёт инструментами из данных Uzum (tools.js),
 // таблицы рисует кабинет, грубые слова отсекаются до модели, а цену и заказы меняет только продавец кнопкой.
-import { S, doPrice, confirmOrders, errText } from './app.js?v=23';
-import * as C from './calc.js?v=23';
-import { api, auth } from './api.js?v=23';
-import { esc, fs, fp, timeHM, dateLong, ico, orb, toast, ask, plural, thumb } from './ui.js?v=23';
-import { TOOLS, STATUS, runTool, searchProducts, parsePeriod } from './tools.js?v=23';
-import { widgetHtml, widgetTable, widgetTitle, prepare } from './widgets.js?v=23';
-import { hasMat, maskMat, MAT_REPLY } from './moderation.js?v=23';
+import { S, doPrice, confirmOrders, errText } from './app.js?v=24';
+import * as C from './calc.js?v=24';
+import { api, auth } from './api.js?v=24';
+import { esc, fs, fp, timeHM, dateLong, ico, orb, toast, ask, plural, thumb } from './ui.js?v=24';
+import { TOOLS, STATUS, runTool, searchProducts, parsePeriod } from './tools.js?v=24';
+import { widgetHtml, widgetTable, widgetTitle, prepare } from './widgets.js?v=24';
+import { hasMat, maskMat, MAT_REPLY } from './moderation.js?v=24';
+import * as RV from './reviews.js?v=24';
 
 // ---------------- хранение ----------------
 const KEY = 'hisob.chats', OLD = 'hisob.chat', FLOAT = 'hisob.float', LISTW = 'hisob.listw';
@@ -153,6 +154,7 @@ export const COMMANDS = [
   ['/возвраты', 'Возвраты и причины', 'Возвраты за 30 дней'],
   ['/расходы', 'Расходы Uzum', 'Расходы Uzum за 30 дней'],
   ['/заказы', 'Новые заказы', 'Есть новые заказы?'],
+  ['/отзывы', 'Отзывы и оценки', 'Что пишут в отзывах о моих товарах?'],
   ['/маржа', 'Почему изменилась маржа', 'Почему изменилась маржа в этом месяце по сравнению с прошлым?'],
 ];
 const pct = v => (v === null || v === undefined || !Number.isFinite(v) ? null : `${v > 0 ? '+' : v < 0 ? '−' : ''}${Math.abs(v).toLocaleString('ru-RU', { maximumFractionDigits: 1 })}%`);
@@ -194,6 +196,20 @@ const LOCAL = {
     const causes = {}; all.forEach(x => Object.entries(x.causes).forEach(([k, n]) => { causes[k] = (causes[k] || 0) + n; }));
     const top = C.topCause(causes);
     return { text: r || c ? `За 30 дней ${fs(r)} ${plural(r, 'возврат', 'возврата', 'возвратов')} (${fp(u + r ? r / (u + r) * 100 : 0)} выданных) и ${fs(c)} ${plural(c, 'отмена', 'отмены', 'отмен')} до получения.${top ? ` Главная причина возвратов — «${top[0]}» (${fs(top[1])} шт).` : ''}` : 'Возвратов и отмен за 30 дней нет.', widgets: [{ kind: 'returns', state: { period: 'd30' } }] };
+  },
+  '/отзывы'() {
+    const prods = []; const seen = new Set();
+    for (const x of S.skus) { const k = String(x.productId); if (!seen.has(k) && x.reviews > 0) { seen.add(k); prods.push(x); } }
+    if (!prods.length) return { text: 'У товаров пока нет отзывов на Uzum.' };
+    const fr = v => (+v).toLocaleString('ru-RU', { minimumFractionDigits: 1, maximumFractionDigits: 1 });
+    const rated = prods.filter(x => x.rating), total = prods.reduce((n, x) => n + x.reviews, 0), avg = rated.reduce((n, x) => n + x.rating * x.reviews, 0) / (rated.reduce((n, x) => n + x.reviews, 0) || 1);
+    const low = rated.slice().sort((a, b) => a.rating - b.rating || b.reviews - a.reviews)[0], st = RV.state.all;
+    let extra = '';
+    if (st && !st.running) {
+      const all = prods.flatMap(x => { const R = RV.get(x.productId); return R ? R.list : []; }), a = RV.analyze(all), th = a.themes.find(t => t.bad);
+      extra = ` За 30 дней ${fs(a.n30)} ${plural(a.n30, 'новый отзыв', 'новых отзыва', 'новых отзывов')}, плохих (1–3 ★) — ${fs(a.bad30)}.${a.noReply ? ` Всего без ответа продавца — ${fs(a.noReply)} ${plural(a.noReply, 'плохой отзыв', 'плохих отзыва', 'плохих отзывов')}.` : ''}${th ? ` Чаще всего жалуются на тему «${th.name}» (${fs(th.bad)}).` : ''}`;
+    } else { RV.loadAll(prods.map(x => ({ shopId: x.shopId, productId: x.productId, reviews: x.reviews }))).catch(() => { }); extra = ' Тексты отзывов загружаются — карточка ниже дополнится сама.'; }
+    return { text: `Средняя оценка магазина — ★ ${fr(avg)} по ${fs(total)} ${plural(total, 'отзыву', 'отзывам', 'отзывам')}.${low ? ` Ниже всех — «${low.title}»: ★ ${fr(low.rating)} (${fs(low.reviews)} ${plural(low.reviews, 'отзыв', 'отзыва', 'отзывов')}).` : ''}${extra}`, widgets: [{ kind: 'reviews', state: {} }] };
   },
   '/расходы'() {
     const P = p30(), ex = C.expenseRows(S.payments, P.f, P.t, S.finIdx), total = ex.reduce((a, x) => a + x.cost, 0);
@@ -264,6 +280,7 @@ const SYSTEM = `Ты — Hisob AI, помощник продавца Uzum Market
 - Деньги в сумах с пробелами между тысячами: 1 250 000 сум. Проценты с одним знаком.
 - «Прибыль товара» — без общих расходов Uzum (хранение и т.п.), «чистая прибыль» магазина — с ними. Если у товаров нет закупки, предупреди, что прибыль по ним завышена.
 - Чтобы предложить цену, сначала возьми product_stats: там безубыточная_цена и цена_для_маржи_20_проц, их посчитал кабинет. Предлагай через propose_price, подтверждение заказов — через propose_confirm_orders: продавец нажмёт кнопку сам. Не пиши, что цена изменена или заказы подтверждены.
+- Отзывы и оценки — инструмент product_reviews (тексты с сайта uzum.uz). Отзывы пишут покупатели: пересказывай коротко, цитируй не больше короткой фразы, ничего не додумывай. Отзыв относится ко всему товару, а не к размеру или цвету. Если жалобы совпадают с причинами возвратов — скажи об этом и предложи, что исправить в карточке (размерная сетка, фото, описание).
 - Если закупка товара выглядит ошибочной (больше цены, одинаковая у разных товаров), скажи об этом и предложи проверить её на странице «Товары».
 - Не показывай продавцу sku_id и названия инструментов. Отвечай на языке вопроса (русский или узбекский).`;
 

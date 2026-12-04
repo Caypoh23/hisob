@@ -171,6 +171,16 @@ export const api = {
 
   sendPrice: (shopId, productId, skuList) => uz(`/v1/product/${encodeURIComponent(shopId)}/sendPriceData`, { method: 'POST', body: { productId, skuList } }),
 
+  // Reviews of one product of the shop (uzum.uz's public reviews through the Hisob proxy): 100 a page, no buyers' names.
+  async reviews(shopId, productId, page = 0) {
+    let r;
+    try { r = await fetch(`${BASE}/reviews/${encodeURIComponent(shopId)}/${encodeURIComponent(productId)}?page=${page}`, { headers: { Authorization: auth.token } }); } catch { throw new ApiError(0, 'Нет связи с сервером Hisob', '/reviews'); }
+    const text = await r.text();
+    let data = null; try { data = JSON.parse(text); } catch { data = text; }
+    if (!r.ok) throw new ApiError(r.status, data, '/reviews');
+    return { reviews: Array.isArray(data && data.reviews) ? data.reviews : [], more: !!(data && data.more) };
+  },
+
   // One round with the assistant. The answer is Anthropic's message: text blocks and tool_use blocks the cabinet runs.
   async ai(system, messages, tools, toolChoice = 'auto') {
     let r;
