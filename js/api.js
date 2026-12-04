@@ -171,14 +171,15 @@ export const api = {
 
   sendPrice: (shopId, productId, skuList) => uz(`/v1/product/${encodeURIComponent(shopId)}/sendPriceData`, { method: 'POST', body: { productId, skuList } }),
 
-  async ai(system, messages) {
+  // One round with the assistant. The answer is Anthropic's message: text blocks and tool_use blocks the cabinet runs.
+  async ai(system, messages, tools, toolChoice = 'auto') {
     let r;
     try {
-      r = await fetch(`${BASE}/ai`, { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: auth.token }, body: JSON.stringify({ system, messages, max_tokens: 1200 }) });
+      r = await fetch(`${BASE}/ai`, { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: auth.token }, body: JSON.stringify({ system, messages, tools, tool_choice: toolChoice, max_tokens: 1500 }) });
     } catch { throw new ApiError(0, 'Нет связи с сервером Hisob', '/ai'); }
     const text = await r.text();
     let data = null; try { data = JSON.parse(text); } catch { data = text; }
     if (!r.ok) throw new ApiError(r.status, data, '/ai');
-    return arr(data && data.content).filter(c => c.type === 'text').map(c => c.text).join('\n');
+    return data && typeof data === 'object' ? data : { content: [{ type: 'text', text: String(data || '') }] };
   },
 };

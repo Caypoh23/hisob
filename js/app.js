@@ -1,8 +1,8 @@
-import { api, auth, ApiError, LOCAL, cancelPending, setProgress, limits } from './api.js?v=5';
-import * as C from './calc.js?v=5';
-import { esc, fs, fp, plural, timeHM, dateDM, dateLong, ico, orb, wordmark, thumb, delta, table, toast, ask } from './ui.js?v=5';
-import { renderChat, bindChat, clearChat } from './chat.js?v=5';
-import { cache, keyFor } from './cache.js?v=5';
+import { api, auth, ApiError, LOCAL, cancelPending, setProgress, limits } from './api.js?v=6';
+import * as C from './calc.js?v=6';
+import { esc, fs, fp, plural, timeHM, dateDM, dateLong, ico, orb, wordmark, thumb, delta, table, sortTable, toast, ask } from './ui.js?v=6';
+import { renderChat, bindChat, clearChat, syncFloat, refreshChat } from './chat.js?v=6';
+import { cache, keyFor } from './cache.js?v=6';
 
 const DAY = C.DAY;
 export const S = {
@@ -172,11 +172,20 @@ export async function loadAll({ background = false, recheck = false } = {}) {
   ensureRange();
 }
 
-// A chosen period older than the loaded data: the missing days are asked from Uzum and added.
-async function ensureRange() {
+// A chosen period older than the loaded data: the missing days are asked from Uzum and added. The assistant
+// uses the same path when it is asked about an older period.
+let extendJob = null;
+export async function ensureFrom(from) {
   if (!S.periods || !S.loadedFrom || S.loading) return;
-  const [rf] = C.rangeOf(S.range), my = gen;
-  if (rf >= S.loadedFrom || S.extending) return;
+  from = C.startOfDay(from);
+  while (extendJob) await extendJob;
+  if (from >= S.loadedFrom) return;
+  extendJob = extendTo(from);
+  try { await extendJob; } finally { extendJob = null; }
+}
+const ensureRange = () => ensureFrom(C.rangeOf(S.range)[0]);
+async function extendTo(rf) {
+  const my = gen;
   const ids = (S.meta && S.meta.ids) || S.shops.map(s => s.id), to = S.loadedFrom;
   S.extending = true; render();
   const [fin, pays] = await Promise.allSettled([api.finance(ids, rf, to), api.expenses(ids, rf, to)]);
@@ -459,12 +468,16 @@ function pageOrders() {
 <section class="card"><div class="chead">${seg}</div>${body}</section>`;
 }
 
+// sorting the whole product list by a column of the table (not only the rows on screen)
+const PSORT = [x => x.s.title, x => x.s.price, x => x.e.purchase, x => x.e.comm, x => x.e.logi, x => x.e.unit, x => x.e.margin, x => (x.sr ? x.sr.units : 0), x => x.e.stock, x => x.e.days, x => ({ A: 1, B: 2, C: 3 })[S.abcR.get(C.skuKey(x.s.skuId))] ?? null];
 const PFILTERS = { all: () => true, neg: x => x.e.unit !== null && x.e.unit < 0, low: x => x.e.days !== null && x.e.days <= 14, nopurchase: x => x.e.purchase === null };
 function pageProducts() {
   const q = S.prodQuery.trim().toLowerCase();
   const base = S.skus.map(s => ({ s, e: S.econ.get(s.skuId), sr: S.statsR.get(C.skuKey(s.skuId)) }));
   let list = q ? base.filter(x => [x.s.title, x.s.variant, x.s.code, x.s.barcode, x.s.article, String(x.s.skuId)].join(' ').toLowerCase().includes(q)) : base;
   list = list.filter(PFILTERS[S.prodFilter] || PFILTERS.all).sort((a, b) => ((b.sr && b.sr.revenue) || 0) - ((a.sr && a.sr.revenue) || 0) || a.s.title.localeCompare(b.s.title, 'ru'));
+  const ps = S.prodSort, key = ps && PSORT[ps.col];
+  if (key) { const k = ps.dir === 'asc' ? 1 : -1; list.sort((a, b) => { const x = key(a), y = key(b); if (x === null || x === undefined || y === null || y === undefined) return x === y ? 0 : x === null || x === undefined ? 1 : -1; return typeof x === 'string' ? x.localeCompare(y, 'ru') * k : (x - y) * k; }); }
   const counts = Object.fromEntries(Object.entries(PFILTERS).map(([k, f]) => [k, base.filter(f).length]));
   const seg = `<div class="seg" role="group" aria-label="Фильтр">${[['all', 'Все'], ['neg', 'В минусе'], ['low', 'Кончаются'], ['nopurchase', 'Без закупки']].map(([k, t]) => `<button data-act="pfilter" data-v="${k}" aria-pressed="${S.prodFilter === k}">${t} · ${counts[k]}</button>`).join('')}</div>`;
   const shown = list.slice(0, S.prodLimit);
@@ -480,7 +493,7 @@ function pageProducts() {
     S.abcR.get(C.skuKey(s.skuId)) || '<span class="muted">—</span>',
     `<button class="btn ghost sm" data-act="price" data-sku="${esc(s.skuId)}">Цена</button>`]);
   const more = list.length > shown.length ? `<div class="row" style="justify-content:center"><button class="btn ghost" data-act="pmore">Показать ещё ${Math.min(200, list.length - shown.length)} из ${list.length - shown.length}</button></div>` : '';
-  const body = S.skus.length ? (rows.length ? table([{ t: 'Товар' }, { t: 'Цена', r: 1 }, { t: 'Закупка', r: 1 }, { t: 'Комиссия', r: 1 }, { t: 'Логистика', r: 1 }, { t: 'С продажи', r: 1 }, { t: 'Маржа', r: 1 }, { t: `Продано · ${esc(rangeLabel())}`, r: 1 }, { t: 'Остаток', r: 1 }, { t: 'Хватит', r: 1 }, { t: 'ABC', r: 1 }, { t: '', r: 1 }], rows, { hl: i => shown[i].e.unit !== null && shown[i].e.unit < 0, cls: 'wide' }) + more : '<div class="empty">Ничего не нашли</div>') : '<div class="empty">Товаров нет</div>';
+  const body = S.skus.length ? (rows.length ? table([{ t: 'Товар', title: 'По названию' }, { t: 'Цена, сум', r: 1, title: 'Цена продажи на Uzum сейчас' }, { t: 'Закупка, сум', r: 1, title: 'Сколько вы платите за 1 шт. Нажмите на цифру, чтобы изменить' }, { t: 'Комиссия, сум', r: 1, title: 'Комиссия Uzum с одной продажи по текущей цене' }, { t: 'Логистика, сум', r: 1, title: 'Доставка Uzum на одну продажу, в среднем за 30 дней' }, { t: 'С продажи, сум', r: 1, title: 'Цена − закупка − комиссия − логистика' }, { t: 'Маржа', r: 1, title: '«С продажи» в процентах от цены' }, { t: `Продано, шт · ${esc(rangeLabel())}`, r: 1, title: 'Продано за выбранный период' }, { t: 'Остаток, шт', r: 1, title: 'FBO + FBS на складах' }, { t: 'Хватит, дн', r: 1, title: 'Остаток ÷ продажи в день' }, { t: 'ABC', r: 1, title: 'A — 80% выручки периода, B — следующие 15%, C — остальное' }, { t: '', r: 1 }], rows, { hl: i => shown[i].e.unit !== null && shown[i].e.unit < 0, cls: 'wide', state: 'products', sort: S.prodSort }) + more : '<div class="empty">Ничего не нашли</div>') : '<div class="empty">Товаров нет</div>';
   return `${head('Товары', `${S.skus.length} SKU · ${updated()}`)}${toolbar()}${errBanner(['products'])}
 <section class="card"><div class="chead">${seg}<label class="search">${ico('search', 18, 'var(--t3)')}<input data-act="pquery" value="${esc(S.prodQuery)}" placeholder="Название, артикул или штрихкод" aria-label="Поиск товара"></label></div>${body}
 <span class="foot">«Продано» и ABC — за выбранный период. «С продажи» = цена − закупка − комиссия − логистика; комиссия и логистика — по последним 30 дням. «Хватит» = остаток FBO + FBS ÷ продажи в день.</span></section>`;
@@ -576,13 +589,18 @@ function errorView(err) {
 }
 
 export function render() {
-  if (!auth.token) { app.innerHTML = loginView(S.loginErr); return; }
+  if (!auth.token) { app.innerHTML = loginView(S.loginErr); syncFloat(); return; }
   if (!S.shops.length && !S.loading && S.err.shops) { app.innerHTML = errorView(S.err.shops); return; }
-  const page = location.hash.slice(1) || 'home'; S.page = page;
+  const [page, sub = ''] = (location.hash.slice(1) || 'home').split('/'); S.page = page;
   if (page === 'ai') {
-    const ta = document.getElementById('tgText'), keep = ta ? [ta.value, document.activeElement === ta] : null;
-    app.innerHTML = `<div class="app">${rail()}${renderChat()}</div>`; bindChat();
-    if (keep) { const t = document.getElementById('tgText'); t.value = keep[0]; if (keep[1]) t.focus(); }
+    // the chat is already on screen (a data refresh): only the menu and the chat list change, the draft stays
+    const mounted = app.querySelector('.tg');
+    if (mounted && mounted.dataset.route === location.hash) { const r = app.querySelector('.rail'); if (r) r.outerHTML = rail(); refreshChat(); syncFloat(); return; }
+    const ta = app.querySelector('.tg [data-tg-text]'), keep = ta ? ta.value : '';
+    app.innerHTML = `<div class="app">${rail()}${renderChat(sub)}</div>`;
+    app.querySelector('.tg').dataset.route = location.hash;
+    if (keep) { const t = app.querySelector('.tg [data-tg-text]'); if (t) t.value = keep; }
+    bindChat(); syncFloat();
     return;
   }
   const main = !S.periods ? skeleton()
@@ -591,6 +609,7 @@ export function render() {
   app.innerHTML = `<div class="app">${rail()}<main class="main"><div class="page">${main}</div></main></div>`;
   window.scrollTo(0, y);
   if (fk) { const n = app.querySelector(`[data-act="${fk}"]`); if (n) { n.focus({ preventScroll: true }); if (sel && n.setSelectionRange) try { n.setSelectionRange(sel[0], sel[1]); } catch { /* not a text field */ } } }
+  syncFloat();
 }
 
 // ---------------- actions ----------------
@@ -777,6 +796,16 @@ let qTimer; document.addEventListener('input', e => {
   qTimer = setTimeout(() => { const pos = e.target.selectionStart; render(); const i = document.querySelector('[data-act="pquery"]'); if (i) { i.focus(); i.setSelectionRange(pos, pos); } }, 250);
 });
 window.addEventListener('hashchange', () => { window.scrollTo(0, 0); render(); });
+
+// a click on a table header sorts the table; the product list sorts all products, not only the shown ones
+document.addEventListener('click', e => {
+  const th = e.target.closest('table.sortable thead th'); if (!th || !th.textContent.trim()) return;
+  const t = th.closest('table'), col = Number(th.dataset.col ?? th.cellIndex);
+  if (t.dataset.state === 'products') {
+    const was = S.prodSort && S.prodSort.col === col ? S.prodSort.dir : null;
+    S.prodSort = { col, dir: was ? (was === 'desc' ? 'asc' : 'desc') : (col === 0 ? 'asc' : 'desc') }; S.prodLimit = 100; render();
+  } else sortTable(t, th.cellIndex);
+});
 
 // Chart tooltip: the bar under the pointer (or finger) shows its period, profit and revenue.
 document.addEventListener('pointerover', e => {

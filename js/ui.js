@@ -25,6 +25,10 @@ const P = {
   check: 'M4 12.5l5 5L20 6.5', x: 'M6 6l12 12M18 6 6 18',
   send: 'M4 12 20 4l-6 16-3-7z', mic: 'M12 3a3 3 0 0 0-3 3v6a3 3 0 0 0 6 0V6a3 3 0 0 0-3-3zM5 11a7 7 0 0 0 14 0M12 18v3',
   calendar: 'M4 6h16v15H4zM4 10h16M8 3v5M16 3v5',
+  pencil: 'M4 20h4L19 9l-4-4L4 16zM14 6l4 4', more: 'M12 5h.01M12 12h.01M12 19h.01', back: 'M19 12H5M11 18l-6-6 6-6',
+  pin: 'M9 3h6l-1 6 4 3v2H6v-2l4-3zM12 14v7', copy: 'M9 9h11v11H9zM5 15H4V4h11v1', expand: 'M14 4h6v6M10 20H4v-6M20 4l-7 7M4 20l7-7',
+  menu: 'M4 7h16M4 12h16M4 17h10', check2: 'M2 12.5l4.5 4.5L15 8.5M9 15.5l1.5 1.5L19 8.5', chevd: 'M6 9l6 6 6-6', redo: 'M3 12a9 9 0 1 0 3-6.7L3 8M3 3v5h5',
+  table: 'M4 5h16v14H4zM4 10h16M10 5v14', window: 'M4 5h16v14H4zM4 9h16', unpin: 'M9 3h6l-1 6 4 3v2H6v-2l4-3zM12 14v7M3 3l18 18',
   refresh: 'M21 12a9 9 0 1 1-3-6.7L21 8M21 3v5h-5', upload: 'M12 16V4M7 9l5-5 5 5M4 20h16',
   grid: 'M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z', clock: 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM12 7v5l3 2',
   down: 'M12 5v14M6 13l6 6 6-6', bolt: 'M13 2 4 14h7l-1 8 9-12h-7z', info: 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM12 11v6M12 7.5v.5',
@@ -42,11 +46,36 @@ export const delta = (v, goodUp = true, suffix = '%') => {
   return `<span class="delta ${good ? 'up' : 'down'}">${up ? '↑' : '↓'} ${fp(Math.abs(v), 1).replace('%', '')}${suffix}</span>`;
 };
 
-export function table(cols, rows, { total, cls = '', hl } = {}) {
-  const th = cols.map(c => `<th class="${c.r ? 'r' : ''}">${c.t}</th>`).join('');
+// Every table sorts by a click on its header. With «state» the page sorts all rows itself (not only the shown ones).
+export function table(cols, rows, { total, cls = '', hl, state, sort } = {}) {
+  const th = cols.map((c, j) => `<th class="${c.r ? 'r' : ''}" data-col="${j}" ${c.title ? `title="${esc(c.title)}"` : ''} ${sort && sort.col === j ? `aria-sort="${sort.dir === 'asc' ? 'ascending' : 'descending'}"` : ''}>${c.t}</th>`).join('');
   const tr = rows.map((r, i) => `<tr class="${hl && hl(i) ? 'hl' : ''}">${r.map((v, j) => `<td class="${cols[j].r ? 'r num' : ''}">${v}</td>`).join('')}</tr>`).join('');
-  const tt = total ? `<tr class="tot">${total.map((v, j) => `<td class="${cols[j].r ? 'r num' : ''}">${v}</td>`).join('')}</tr>` : '';
-  return `<div class="tbl-wrap"><table class="tbl ${cls}"><thead><tr>${th}</tr></thead><tbody>${tr}${tt}</tbody></table></div>`;
+  const tt = total ? `<tfoot><tr class="tot">${total.map((v, j) => `<td class="${cols[j].r ? 'r num' : ''}">${v}</td>`).join('')}</tr></tfoot>` : '';
+  return `<div class="tbl-wrap"><table class="tbl sortable ${cls}" ${state ? `data-state="${state}"` : ''}><thead><tr>${th}</tr></thead><tbody>${tr}</tbody>${tt}</table></div>`;
+}
+// Sorting rows already on the page: numbers by value (spaces, «−», «%», «сум», «шт» understood), the rest by text.
+const sortVal = cell => {
+  if (!cell) return null;
+  if (cell.dataset.v !== undefined && cell.dataset.v !== '') return Number(cell.dataset.v);
+  const raw = cell.textContent.trim(), t = raw.replace(/[\s\u00a0]/g, '').replace(/−/g, '-').replace(/,/g, '.');
+  if (!t || t === '—' || t === '-') return null;
+  const m = t.match(/^[+]?(-?\d+(?:\.\d+)?)(?:%|сум|шт|дн\.?|п\.п\.)?$/i);
+  return m ? Number(m[1]) : raw.toLowerCase();
+};
+export function sortTable(table, idx) {
+  const th = table.tHead.rows[0].cells[idx]; if (!th) return;
+  const dir = th.getAttribute('aria-sort') === 'descending' ? 'ascending' : 'descending';
+  [...table.tHead.rows[0].cells].forEach(x => x.removeAttribute('aria-sort'));
+  th.setAttribute('aria-sort', dir);
+  const body = table.tBodies[0], rows = [...body.rows].filter(r => !r.classList.contains('tot')), tot = [...body.rows].filter(r => r.classList.contains('tot'));
+  const k = dir === 'ascending' ? 1 : -1;
+  rows.sort((a, b) => {
+    const x = sortVal(a.cells[idx]), y = sortVal(b.cells[idx]);
+    if (x === null || y === null) return x === null ? (y === null ? 0 : 1) : -1;
+    if (typeof x === 'number' && typeof y === 'number') return (x - y) * k;
+    return String(x).localeCompare(String(y), 'ru') * k;
+  });
+  body.append(...rows, ...tot);
 }
 
 export function toast(text, ms = 2600) {
