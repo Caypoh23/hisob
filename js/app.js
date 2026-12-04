@@ -1,9 +1,9 @@
-import { api, auth, ApiError, LOCAL, cancelPending, setProgress, limits } from './api.js?v=24';
-import * as C from './calc.js?v=24';
-import { esc, fs, fp, plural, timeHM, dateDM, dateLong, ico, orb, wordmark, thumb, delta, table, sortTable, toast, ask, fmtMoney, moneyFields } from './ui.js?v=24';
-import { renderChat, bindChat, clearChat, syncFloat, refreshChat } from './chat.js?v=24';
-import { cache, keyFor } from './cache.js?v=24';
-import * as RV from './reviews.js?v=24';
+import { api, auth, ApiError, LOCAL, cancelPending, setProgress, limits } from './api.js?v=25';
+import * as C from './calc.js?v=25';
+import { esc, fs, fp, plural, timeHM, dateDM, dateLong, ico, orb, wordmark, thumb, delta, table, sortTable, toast, ask, fmtMoney, moneyFields } from './ui.js?v=25';
+import { renderChat, bindChat, clearChat, syncFloat, refreshChat } from './chat.js?v=25';
+import { cache, keyFor } from './cache.js?v=25';
+import * as RV from './reviews.js?v=25';
 
 const DAY = C.DAY;
 export const S = {
@@ -551,7 +551,9 @@ function returnsByProduct(from, to) {
   }
   return m;
 }
-const reviewItem = (r, p) => `<div class="rv"><div class="rv-h">${stars(r.rating)}<span class="muted">${r.date ? dateLong(r.date) : ''}</span>${p ? plink(p, `<b class="ellipsis" style="max-width:260px">${esc(p.title)}</b>`) : ''}<span class="pill ${r.reply ? 'idle' : 'bad'}" style="margin-left:auto">${r.reply ? 'есть ответ' : 'без ответа'}</span></div>
+// a date with the year when it is not this year: «17 февраля 2025»
+const dateY = t => new Date(t).toLocaleDateString('ru-RU', { day: 'numeric', month: 'long', timeZone: 'Asia/Tashkent', ...(new Date(t).getFullYear() !== new Date().getFullYear() ? { year: 'numeric' } : {}) });
+const reviewItem = (r, p) => `<div class="rv"><div class="rv-h">${stars(r.rating)}<span class="muted">${r.date ? dateY(r.date) : ''}</span>${p ? plink(p, `<b class="ellipsis" style="max-width:260px">${esc(p.title)}</b>`) : ''}<span class="pill ${r.reply ? 'idle' : 'bad'}" style="margin-left:auto">${r.reply ? 'есть ответ' : 'без ответа'}</span></div>
 ${r.text ? `<div class="rv-t">${esc(r.text)}</div>` : ''}${r.cons ? `<div class="rv-t"><span class="muted">Минусы:</span> ${esc(r.cons)}</div>` : ''}${r.pros ? `<div class="rv-t"><span class="muted">Плюсы:</span> ${esc(r.pros)}</div>` : ''}${r.photos ? `<span class="muted" style="font-size:13px">${r.photos} фото</span>` : ''}</div>`;
 const starBars = a => `<div class="col" style="gap:6px">${[5, 4, 3, 2, 1].map(k => `<div class="rv-bar"><span>${k} ★</span><span class="w-track"><i class="${k <= 3 ? 'neg' : ''}" style="width:${a.n ? (a.dist[k] / a.n * 100).toFixed(1) : 0}%"></i></span><b class="num">${fs(a.dist[k])}</b><span class="muted num">${a.n ? fp(a.dist[k] / a.n * 100, 0) : ''}</span></div>`).join('')}</div>`;
 function themeTable(a, rets) {

@@ -3,11 +3,11 @@
 // «график / таблица» пересчитывают её на месте, без нового вопроса.
 // Цвета по правилам визуализации: величина — один синий, знак — синий/красный, состояние (остатки) — зелёный,
 // жёлтый, красный и всегда с подписью, изменение — стрелкой и знаком, не только цветом.
-import { S } from './app.js?v=24';
-import * as C from './calc.js?v=24';
-import { parsePeriod } from './tools.js?v=24';
-import { esc, fs, fp, thumb, ico, plural } from './ui.js?v=24';
-import * as RV from './reviews.js?v=24';
+import { S } from './app.js?v=25';
+import * as C from './calc.js?v=25';
+import { parsePeriod } from './tools.js?v=25';
+import { esc, fs, fp, thumb, ico, plural } from './ui.js?v=25';
+import * as RV from './reviews.js?v=25';
 
 const DAY = C.DAY;
 const pname = s => s.title + (s.variant ? ' · ' + s.variant : '');
@@ -39,7 +39,7 @@ const periodSeg = st => seg('period', PERIODS.concat(PERIODS.some(p => p[0] === 
 // нужные дни догружаются до перерисовки
 export async function prepare(st) {
   const P = parsePeriod(st.period || 'd30');
-  if (!P.error && S.loadedFrom && P.f < S.loadedFrom) { const { ensureFrom } = await import('./app.js?v=24'); await ensureFrom(P.f); }
+  if (!P.error && S.loadedFrom && P.f < S.loadedFrom) { const { ensureFrom } = await import('./app.js?v=25'); await ensureFrom(P.f); }
 }
 function per(st) { const P = parsePeriod(st.period || 'd30'); return P.error ? parsePeriod('d30') : P; }
 const prevOk = P => !!S.loadedFrom && P.pf >= S.loadedFrom;
@@ -187,7 +187,7 @@ ${top.length ? `<div class="w-sub-h">Товары с возвратами и о�
   reviews(st) {
     const s = st.sku_id ? S.skuMap.get(String(st.sku_id)) : null, fr = v => (v === null || v === undefined ? '—' : (+v).toLocaleString('ru-RU', { minimumFractionDigits: 1, maximumFractionDigits: 1 }));
     const starTxt = n => '★'.repeat(n) + '☆'.repeat(5 - n), cut = t => (t.length > 180 ? t.slice(0, 177) + '…' : t);
-    const badList = list => list.length ? `<div class="w-sub-h">Свежие плохие отзывы</div>${list.map(x => `<div class="w-review"><span class="stars">${starTxt(x.r.rating)}</span> <span class="w-sub">${x.r.date ? new Date(x.r.date).toLocaleDateString('ru-RU', { day: 'numeric', month: 'short', timeZone: 'Asia/Tashkent' }) : ''}${x.p ? ' · ' + esc(x.p.title) : ''}${x.r.reply ? ' · есть ответ' : ' · без ответа'}</span><div>${esc(cut([x.r.text, x.r.cons && 'Минусы: ' + x.r.cons].filter(Boolean).join(' ')))}</div></div>`).join('')}` : '';
+    const badList = list => list.length ? `<div class="w-sub-h">Свежие плохие отзывы</div>${list.map(x => `<div class="w-review"><span class="stars">${starTxt(x.r.rating)}</span> <span class="w-sub">${x.r.date ? new Date(x.r.date).toLocaleDateString('ru-RU', { day: 'numeric', month: 'short', timeZone: 'Asia/Tashkent', ...(new Date(x.r.date).getFullYear() !== new Date().getFullYear() ? { year: 'numeric' } : {}) }) : ''}${x.p ? ' · ' + esc(x.p.title) : ''}${x.r.reply ? ' · есть ответ' : ' · без ответа'}</span><div>${esc(cut([x.r.text, x.r.cons && 'Минусы: ' + x.r.cons].filter(Boolean).join(' ')))}</div></div>`).join('')}` : '';
     const themes = a => (a.themes.some(t => t.bad) ? `<div class="w-sub-h">О чём пишут в плохих отзывах</div>${ranks(a.themes.filter(t => t.bad).slice(0, 6).map(t => ({ name: t.name, sub: t.good ? `в хороших — ${fs(t.good)}` : '', v: t.bad })), { fmt: v => fs(v), exact: v => fs(v) + ' отз.' })}` : '');
     if (s) {
       const R = RV.get(s.productId);
@@ -203,7 +203,7 @@ ${top.length ? `<div class="w-sub-h">Товары с возвратами и о�
     const loaded = prods.filter(x => RV.get(x.productId)), all = loaded.flatMap(x => RV.get(x.productId).list.map(r => ({ r, p: x })));
     const a = RV.analyze(all.map(x => x.r)), stA = RV.state.all;
     const low = prods.slice().sort((x, y) => (x.rating || 6) - (y.rating || 6)).slice(0, 8);
-    return { title: 'Отзывы и оценки товаров', sub: stA && stA.running ? `загружаем отзывы: ${stA.done} из ${stA.total} товаров…` : `${fs(prods.reduce((x, p) => x + p.reviews, 0))} отзывов на Uzum`,
+    return { title: 'Отзывы и оценки товаров', sub: stA && stA.running ? `загружаем отзывы: ${stA.done} из ${stA.total} товаров…` : (n => `${fs(n)} ${plural(n, 'отзыв', 'отзыва', 'отзывов')} на Uzum`)(prods.reduce((x, p) => x + p.reviews, 0)),
       chart: `<div class="w-sub-h">Товары с самой низкой оценкой</div>${ranks(low.map(x => ({ name: x.title, href: '#product/' + x.skuId, sub: `${fs(x.reviews)} ${plural(x.reviews, 'отзыв', 'отзыва', 'отзывов')}`, img: x.image, v: x.rating || 0 })), { fmt: v => '★ ' + fr(v), exact: v => fr(v) + ' из 5' })}
 ${loaded.length ? `<div class="w-tiles">${tile('Новых за 30 дней', fs(a.n30), '')}${tile('Плохих за 30 дней', `<span class="${a.bad30 ? 'bad' : ''}">${fs(a.bad30)}</span>`, '')}${tile('Плохих без ответа', `<span class="${a.noReply ? 'bad' : ''}">${fs(a.noReply)}</span>`, '')}</div>${themes(a)}${badList(all.filter(x => RV.isBad(x.r)).sort((x, y) => (y.r.date || 0) - (x.r.date || 0)).slice(0, 3))}` : ''}`,
       table: { cols: [{ t: 'Товар', f: 'prod' }, { t: 'Оценка', f: 'dec' }, { t: 'Отзывов', f: 'int' }, { t: 'Плохих', f: 'int' }, { t: 'Без ответа', f: 'int' }], rows: prods.slice().sort((x, y) => (x.rating || 6) - (y.rating || 6)).map(x => { const R = RV.get(x.productId), an = R ? RV.analyze(R.list) : null; return [{ text: x.title, img: x.image }, x.rating, x.reviews, an ? an.bad : null, an ? an.noReply : null]; }) } };
