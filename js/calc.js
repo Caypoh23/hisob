@@ -267,6 +267,11 @@ export const daily = (items, from, days, payments, idx) => series(items, payment
 // Sales per SKU, keyed by it._key (a matched SKU is skuKey(skuId)). On real Uzum data a returned or cancelled
 // order is a CANCELED row with amountReturns: with dateIssued the buyer got it and gave it back (a return),
 // without it the order was cancelled before pick-up. Both are counted here; money comes from live rows only.
+// The most frequent cause; on a tie a named cause wins over «не указал причину».
+export function topCause(causes) {
+  const vague = k => /не указал|не указана|^—$/i.test(k);
+  return Object.entries(causes || {}).filter(x => x[1] > 0).sort((a, b) => b[1] - a[1] || vague(a[0]) - vague(b[0]))[0] || null;
+}
 export function perSku(items, from, to) {
   const map = new Map();
   for (const it of items || []) {

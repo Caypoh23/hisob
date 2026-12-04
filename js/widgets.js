@@ -3,10 +3,10 @@
 // «график / таблица» пересчитывают её на месте, без нового вопроса.
 // Цвета по правилам визуализации: величина — один синий, знак — синий/красный, состояние (остатки) — зелёный,
 // жёлтый, красный и всегда с подписью, изменение — стрелкой и знаком, не только цветом.
-import { S } from './app.js?v=17';
-import * as C from './calc.js?v=17';
-import { parsePeriod } from './tools.js?v=17';
-import { esc, fs, fp, thumb, ico, plural } from './ui.js?v=17';
+import { S } from './app.js?v=18';
+import * as C from './calc.js?v=18';
+import { parsePeriod } from './tools.js?v=18';
+import { esc, fs, fp, thumb, ico, plural } from './ui.js?v=18';
 
 const DAY = C.DAY;
 const pname = s => s.title + (s.variant ? ' · ' + s.variant : '');
@@ -38,7 +38,7 @@ const periodSeg = st => seg('period', PERIODS.concat(PERIODS.some(p => p[0] === 
 // нужные дни догружаются до перерисовки
 export async function prepare(st) {
   const P = parsePeriod(st.period || 'd30');
-  if (!P.error && S.loadedFrom && P.f < S.loadedFrom) { const { ensureFrom } = await import('./app.js?v=17'); await ensureFrom(P.f); }
+  if (!P.error && S.loadedFrom && P.f < S.loadedFrom) { const { ensureFrom } = await import('./app.js?v=18'); await ensureFrom(P.f); }
 }
 function per(st) { const P = parsePeriod(st.period || 'd30'); return P.error ? parsePeriod('d30') : P; }
 const prevOk = P => !!S.loadedFrom && P.pf >= S.loadedFrom;
@@ -53,11 +53,13 @@ function bars(d, val, { tip, signed = false } = {}) {
 <div class="axis muted"><span>${esc(d[0].lab)}</span>${d.length > 2 ? `<span>${esc(mid.lab)}</span>` : ''}${d.length > 1 ? `<span>${esc(d[d.length - 1].lab)}</span>` : ''}</div></div><div class="ctip" hidden></div></div>`;
 }
 // рейтинг: название, полоска от нуля, значение; отрицательное — красным
-function ranks(rows, { fmt = compact, exact = fs } = {}) {
+function ranks(rows, { fmt = compact, exact = fs, refund = false } = {}) {
+  // refund: a negative value is money back (an expense list), shown as «+N» without the red of a loss
+  const bad = v => v < 0 && !refund, show = v => (refund && v < 0 ? '+' + fmt(-v) : fmt(v));
   const max = Math.max(1, ...rows.map(r => Math.abs(r.v)));
-  return `<div class="w-ranks">${rows.map((r, i) => `<div class="w-rank${r.img !== undefined ? ' img' : ''}" title="${esc(r.name)}: ${esc(exact(r.v))}">
+  return `<div class="w-ranks">${rows.map((r, i) => `<div class="w-rank${r.img !== undefined ? ' img' : ''}" title="${esc(r.name)}: ${esc(refund && r.v < 0 ? '+' + exact(-r.v) : exact(r.v))}">
 <span class="w-n">${i + 1}</span>${r.img !== undefined ? thumb(r.img, 36) : ''}<span class="w-rn"><span class="w-name">${esc(r.name)}</span>${r.sub ? `<span class="w-sub">${r.subHtml || esc(r.sub)}</span>` : ''}</span>
-<b class="w-rv ${r.v < 0 ? 'bad' : ''}">${esc(fmt(r.v))}</b><span class="w-track"><i class="${r.v < 0 ? 'neg' : ''}" style="width:${Math.max(2, Math.abs(r.v) / max * 100).toFixed(1)}%"></i></span></div>`).join('')}</div>`;
+<b class="w-rv ${bad(r.v) ? 'bad' : refund && r.v < 0 ? 'gain' : ''}">${esc(show(r.v))}</b><span class="w-track"><i class="${bad(r.v) ? 'neg' : ''}" style="width:${Math.max(2, Math.abs(r.v) / max * 100).toFixed(1)}%"></i></span></div>`).join('')}</div>`;
 }
 // «~2,5 в день» или «~1 шт за 6 дн» — без «~0 в день» у редких товаров
 const rate = d => (d >= 1 ? `продаётся ~${d.toLocaleString('ru-RU', { maximumFractionDigits: 1 })} в день` : `продаётся ~1 шт за ${Math.round(1 / d)} дн`);
@@ -106,13 +108,15 @@ ${bars(d, val, { signed: metric === 'profit', tip: x => `${x.lab}|${metric === '
     const val = { revenue: r => r.revenue, profit: r => r.profit, units: r => r.units, margin: r => (r.revenue ? r.profit / r.revenue * 100 : null), returns: r => r.returns }[metric] || (r => r.profit);
     let list = all.filter(r => val(r) !== null);
     if (st.only === 'loss') list = list.filter(r => r.profit < 0);
-    list = list.sort((a, b) => (order === 'asc' ? val(a) - val(b) : val(b) - val(a))).slice(0, lim);
+    const isRet = metric === 'returns', ord = isRet ? 'desc' : order; // returns: the most returned first, items without returns are left out
+    if (isRet) list = list.filter(r => r.returns > 0);
+    list = list.sort((a, b) => (ord === 'asc' ? val(a) - val(b) : val(b) - val(a))).slice(0, lim);
     const fmt = metric === 'margin' ? v => fp(v, 0) : metric === 'units' || metric === 'returns' ? v => fs(v) + ' шт' : compact;
     const exact = metric === 'margin' ? v => fp(v, 1) : metric === 'units' || metric === 'returns' ? v => fs(v) + ' шт' : v => fs(v) + ' сум';
-    const title = `${order === 'asc' ? 'Худшие' : 'Лучшие'} товары · ${P.label}`;
+    const title = isRet ? `Больше всего возвратов · ${P.label}` : `${order === 'asc' ? 'Худшие' : 'Лучшие'} товары · ${P.label}`;
     const subTxt = [st.only === 'loss' ? 'только товары в минус' : '', metric === 'profit' || metric === 'margin' ? 'прибыль товара — без общих расходов Uzum' : ''].filter(Boolean).join(' · ');
-    return { title, sub: subTxt, controls: periodSeg(st) + seg('metric', [['profit', 'Прибыль'], ['revenue', 'Выручка'], ['units', 'Продажи'], ['margin', 'Маржа'], ['returns', 'Возвраты']], metric, 'Показатель') + seg('order', [['desc', 'Лучшие'], ['asc', 'Худшие']], order, 'Порядок'),
-      chart: list.length ? ranks(list.map(r => { const sub = r.sku ? r.sku.variant || r.sku.code : r.variant; const np = r.noPurchase && (metric === 'profit' || metric === 'margin'); return { name: r.sku ? r.sku.title : r.title, sub: [sub, np ? 'нет закупки — прибыль завышена' : ''].filter(Boolean).join(' · '), subHtml: np ? `${esc(sub || '')}${sub ? ' · ' : ''}<span class="bad">нет закупки — прибыль завышена</span>` : null, img: (r.sku && r.sku.image) || r.img || null, v: val(r) }; }), { fmt, exact }) : `<div class="chart-empty muted">${st.only === 'loss' ? 'Товаров в минус за этот период нет' : 'Продаж за этот период нет'}</div>`,
+    return { title, sub: subTxt, controls: periodSeg(st) + seg('metric', [['profit', 'Прибыль'], ['revenue', 'Выручка'], ['units', 'Продажи'], ['margin', 'Маржа'], ['returns', 'Возвраты']], metric, 'Показатель') + (isRet ? '' : seg('order', [['desc', 'Лучшие'], ['asc', 'Худшие']], order, 'Порядок')),
+      chart: list.length ? ranks(list.map(r => { const sub = r.sku ? r.sku.variant || r.sku.code : r.variant; const np = r.noPurchase && (metric === 'profit' || metric === 'margin'); return { name: r.sku ? r.sku.title : r.title, sub: [sub, np ? 'нет закупки — прибыль завышена' : ''].filter(Boolean).join(' · '), subHtml: np ? `${esc(sub || '')}${sub ? ' · ' : ''}<span class="bad">нет закупки — прибыль завышена</span>` : null, img: (r.sku && r.sku.image) || r.img || null, v: val(r) }; }), { fmt, exact }) : `<div class="chart-empty muted">${st.only === 'loss' ? 'Товаров в минус за этот период нет' : isRet ? 'Возвратов за этот период нет' : 'Продаж за этот период нет'}</div>`,
       table: { cols: [{ t: 'Товар', f: 'prod' }, { t: 'Продано, шт', f: 'int' }, { t: 'Выручка, сум', f: 'money' }, { t: 'Прибыль, сум', f: 'money' }, { t: 'Маржа', f: 'pct' }, { t: 'Возвраты, шт', f: 'int' }],
         rows: list.map(r => [r.sku ? { text: pname(r.sku), img: r.sku.image, sub: r.sku.code } : { text: r.title, img: r.img }, r.units, r.revenue, r.profit, r.revenue ? r.profit / r.revenue * 100 : null, r.returns]) } };
   },
@@ -138,11 +142,11 @@ ${bars(d, val, { signed: metric === 'profit', tip: x => `${x.lab}|${metric === '
   expenses(st) {
     const P = per(st), ex = C.expenseRows(S.payments, P.f, P.t, S.finIdx), total = ex.reduce((a, r) => a + r.cost, 0);
     const prevT = prevOk(P) ? C.expensesIn(S.payments, P.pf, P.pt, S.finIdx) : null;
-    const kind = r => (String(r.name || '').split(/[.,(:;]/)[0].replace(/№|#/g, '').replace(/\d+/g, '').replace(/\s+/g, ' ').trim().slice(0, 60)) || r.source || 'Прочее';
+    const kind = r => (String(r.name || '').split(/[.,(:;]/)[0].replace(/№|#/g, '').replace(/\d+/g, '').replace(/\[\s*\]|\(\s*\)/g, '').replace(/\s+/g, ' ').trim().slice(0, 60)) || r.source || 'Прочее';
     const by = {}; for (const r of ex) { const k = kind(r); by[k] = by[k] || { name: k, source: r.source, v: 0, n: 0 }; by[k].v += r.cost; by[k].n++; }
     const list = Object.values(by).sort((a, b) => b.v - a.v);
     return { title: `Расходы Uzum · ${P.label}`, controls: periodSeg(st),
-      chart: `<div class="w-tiles">${tile('Всего расходов', compact(total), delta(prevT === null ? null : chg(total, prevT), false), fs(total) + ' сум')}${tile('Платежей', fs(ex.length), '')}</div>${list.length ? ranks(list.slice(0, 8).map(x => ({ name: x.name, sub: `${x.source || ''} · ${x.n} ${plural(x.n, 'платёж', 'платежа', 'платежей')}`, v: x.v }))) : '<div class="chart-empty muted">Расходов за этот период нет</div>'}`,
+      chart: `<div class="w-tiles">${tile('Всего расходов', compact(total), delta(prevT === null ? null : chg(total, prevT), false), fs(total) + ' сум')}${tile('Платежей', fs(ex.length), '')}</div>${list.length ? ranks(list.slice(0, 8).map(x => ({ name: x.name, sub: `${x.source || ''} · ${x.n} ${plural(x.n, 'платёж', 'платежа', 'платежей')}`, v: x.v })), { refund: true }) : '<div class="chart-empty muted">Расходов за этот период нет</div>'}`,
       table: { cols: [{ t: 'Статья', f: 'text' }, { t: 'Источник', f: 'text' }, { t: 'Платежей', f: 'int' }, { t: 'Сумма, сум', f: 'money' }, { t: 'Доля', f: 'pct' }], rows: list.map(x => [x.name, x.source || '', x.n, x.v, total ? x.v / total * 100 : null]), total: ['Итого', '', ex.length, total, 100] } };
   },
 
@@ -169,7 +173,7 @@ ${top.length ? `<div class="w-sub-h">Товары с возвратами и о�
     const list = S.skus.map(s => ({ s, e: S.econ.get(s.skuId) })).filter(x => x.e && x.e.perDay >= 1 / 30 && x.e.days !== null && x.e.days <= lim)
       .sort((a, b) => (Math.round(a.e.days) <= 0 && Math.round(b.e.days) <= 0 ? b.e.perDay - a.e.perDay : a.e.days - b.e.days)).slice(0, 15);
     const order = x => Math.max(0, Math.ceil(x.e.perDay * 30 - x.e.stock));
-    return { title: `Скоро закончатся · до ${lim} дн`, controls: seg('max_days', [[7, 'до 7 дн'], [14, 'до 14 дн'], [30, 'до 30 дн']], lim, 'Срок'),
+    return { title: `Остатки · хватит до ${lim} дн`, controls: seg('max_days', [[7, 'до 7 дн'], [14, 'до 14 дн'], [30, 'до 30 дн']], lim, 'Срок'),
       chart: list.length ? `<div class="w-ranks">${list.map((x, i) => { const d = x.e.days, rd = Math.round(d), lvl = rd <= 7 ? 'crit' : rd <= 14 ? 'warn' : 'ok'; return `<div class="w-rank img"><span class="w-n">${i + 1}</span>${thumb(x.s.image, 36)}<span class="w-rn"><span class="w-name">${esc(x.s.title)}</span><span class="w-sub">${esc(x.s.variant ? x.s.variant + ' · ' : '')}остаток ${fs(x.e.stock)} шт · ${rate(x.e.perDay)} · заказать ${fs(order(x))} шт</span></span><b class="w-rv ${lvl}">${rd <= 0 ? 'закончился' : '~' + rd + ' дн'}</b><span class="w-track meter ${lvl}${rd <= 0 ? ' out' : ''}"><i style="width:${rd <= 0 ? 0 : Math.max(3, Math.min(100, d / lim * 100)).toFixed(1)}%"></i></span></div>`; }).join('')}</div><span class="w-note">Полоска — на сколько дней хватит остатка при нынешних продажах: красная — меньше недели, жёлтая — до двух. «Заказать» — чтобы хватило на 30 дней.</span>` : `<div class="chart-empty muted">Товаров, которых хватит меньше чем на ${lim} дн, нет</div>`,
       table: { cols: [{ t: 'Товар', f: 'prod' }, { t: 'Остаток, шт', f: 'int' }, { t: 'Продаж в день, шт (30 дн)', f: 'dec' }, { t: 'Хватит, дн', f: 'days' }, { t: 'Заказать на 30 дн, шт', f: 'int' }], rows: list.map(x => [{ text: pname(x.s), img: x.s.image, sub: x.s.code }, x.e.stock, x.e.perDay, x.e.days, order(x)]) } };
   },

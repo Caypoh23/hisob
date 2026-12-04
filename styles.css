@@ -60,6 +60,9 @@ a { color: inherit; }
 .chead { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 10px 16px; }
 .grid2 { display: flex; flex-wrap: wrap; gap: 24px; align-items: stretch; } .grid2 > * { flex: 1 1 420px; }
 .kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 16px; }
+/* four cards: one row, or two by two — never three plus one */
+.kpis:has(> :nth-child(4):last-child) { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+@media (max-width: 1080px) { .kpis:has(> :nth-child(4):last-child) { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 .kpi { background: var(--s1); border: 1px solid var(--line); border-radius: 24px; padding: 20px 22px; display: flex; flex-direction: column; gap: 8px; min-width: 0; }
 .kpi .l { font-size: 14px; color: var(--t3); } .kpi .v { font-size: 28px; font-weight: 800; letter-spacing: -0.02em; }
 .tbl-wrap { overflow-x: auto; margin: 0 -28px; }
@@ -78,6 +81,9 @@ table.tbl { width: 100%; border-collapse: collapse; min-width: 640px; }
 .btn.sm { min-height: 36px; padding: 0 14px; font-size: 14px; } .btn:disabled { opacity: 0.45; cursor: not-allowed; }
 .seg { display: inline-flex; gap: 2px; background: var(--gray); border-radius: 24px; padding: 3px; max-width: 100%; overflow-x: auto; scrollbar-width: none; }
 .seg::-webkit-scrollbar { display: none; }
+.seg.ov-r { -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 40px), transparent); mask-image: linear-gradient(to right, #000 calc(100% - 40px), transparent); }
+.seg.ov-l { -webkit-mask-image: linear-gradient(to left, #000 calc(100% - 40px), transparent); mask-image: linear-gradient(to left, #000 calc(100% - 40px), transparent); }
+.seg.ov-l.ov-r { -webkit-mask-image: linear-gradient(to right, transparent, #000 40px, #000 calc(100% - 40px), transparent); mask-image: linear-gradient(to right, transparent, #000 40px, #000 calc(100% - 40px), transparent); }
 .search { display: flex; align-items: center; gap: 8px; flex: 1 1 260px; max-width: 360px; background: var(--s2); border-radius: 22px; padding: 0 14px; min-height: 44px; }
 .search input { border: 0; background: transparent; outline: none; flex: 1; min-width: 0; }
 .search:focus-within { box-shadow: 0 0 0 2px var(--ai-fill); }

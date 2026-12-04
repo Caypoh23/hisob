@@ -1,13 +1,13 @@
 // «Помощник» в виде Telegram: список чатов (темы), переписка, меню бота, плавающее окно поверх кабинета.
 // Ответы даёт Claude Haiku через посредника Hisob. Цифры модель берёт инструментами из данных Uzum (tools.js),
 // таблицы рисует кабинет, грубые слова отсекаются до модели, а цену и заказы меняет только продавец кнопкой.
-import { S, doPrice, confirmOrders, errText } from './app.js?v=17';
-import * as C from './calc.js?v=17';
-import { api, auth } from './api.js?v=17';
-import { esc, fs, fp, timeHM, dateLong, ico, orb, toast, ask, plural, thumb } from './ui.js?v=17';
-import { TOOLS, STATUS, runTool, searchProducts, parsePeriod } from './tools.js?v=17';
-import { widgetHtml, widgetTable, widgetTitle, prepare } from './widgets.js?v=17';
-import { hasMat, maskMat, MAT_REPLY } from './moderation.js?v=17';
+import { S, doPrice, confirmOrders, errText } from './app.js?v=18';
+import * as C from './calc.js?v=18';
+import { api, auth } from './api.js?v=18';
+import { esc, fs, fp, timeHM, dateLong, ico, orb, toast, ask, plural, thumb } from './ui.js?v=18';
+import { TOOLS, STATUS, runTool, searchProducts, parsePeriod } from './tools.js?v=18';
+import { widgetHtml, widgetTable, widgetTitle, prepare } from './widgets.js?v=18';
+import { hasMat, maskMat, MAT_REPLY } from './moderation.js?v=18';
 
 // ---------------- хранение ----------------
 const KEY = 'hisob.chats', OLD = 'hisob.chat', FLOAT = 'hisob.float', LISTW = 'hisob.listw';
@@ -134,7 +134,7 @@ function msgHtml(c, m, i) {
   const acts = (m.actions || []).map((a, j) => ({ a, j, l: actionLabel(a) })).filter(x => x.l && !m.done);
   const kb = acts.length ? `<div class="kb">${acts.map(x => `<button class="pri" data-tg="run" data-m="${i}" data-j="${x.j}">${esc(x.l)}</button>`).join('')}<button data-tg="run" data-m="${i}" data-j="no">Не сейчас</button></div>` : '';
   const tables = (m.tables || []).map((t, k) => tableHtml(t, i, k)).join('') + (m.widgets || []).map((w, k) => widgetHtml(w, `${i}:${k}`, t => tableHtml(t, i, k))).join('');
-  return `${pill}<div class="b-in${tail}${tables ? ' wide' : ''}${m.err ? ' err' : ''}" data-mi="${i}">${m.text ? `<span class="b-txt">${md(m.text)}</span>` : ''}${tables}<span class="b-time">${timeHM(m.t)}</span></div>${kb}`;
+  return `${pill}<div class="b-in${tail}${tables ? ' wide' : ''}${m.err ? ' err' : ''}" data-mi="${i}">${m.text ? `<span class="b-txt">${md(cleanIds(m.text))}</span>` : ''}${tables}<span class="b-time">${timeHM(m.t)}</span></div>${kb}`;
 }
 const HELLO = `<div class="b-in tail hello"><span class="b-txt"><b>Новый чат с Hisob AI</b>\nОтвечаю цифрами из данных вашего магазина в Uzum. В «Меню» — итоги, тренды, рейтинги и остатки: покажу сразу, с фильтрами. Или напишите вопрос своими словами.</span></div>`;
 function msgsHtml(c) {
@@ -189,9 +189,9 @@ const LOCAL = {
   },
   '/возвраты'() {
     const P = p30(), all = [...C.perSku(S.fin, P.f, P.t).values()], u = all.reduce((a, r) => a + r.units, 0), r = all.reduce((a, x) => a + x.returns, 0), c = all.reduce((a, x) => a + x.cancels, 0);
-    const causes = {}; all.forEach(x => [x.causes, x.cancelCauses].forEach(o => Object.entries(o).forEach(([k, n]) => { causes[k] = (causes[k] || 0) + n; })));
-    const top = Object.entries(causes).sort((a, b) => b[1] - a[1])[0];
-    return { text: r || c ? `За 30 дней ${fs(r)} ${plural(r, 'возврат', 'возврата', 'возвратов')} (${fp(u + r ? r / (u + r) * 100 : 0)} выданных) и ${fs(c)} ${plural(c, 'отмена', 'отмены', 'отмен')} до получения.${top ? ` Чаще всего — «${top[0]}» (${top[1]}).` : ''}` : 'Возвратов и отмен за 30 дней нет.', widgets: [{ kind: 'returns', state: { period: 'd30' } }] };
+    const causes = {}; all.forEach(x => Object.entries(x.causes).forEach(([k, n]) => { causes[k] = (causes[k] || 0) + n; }));
+    const top = C.topCause(causes);
+    return { text: r || c ? `За 30 дней ${fs(r)} ${plural(r, 'возврат', 'возврата', 'возвратов')} (${fp(u + r ? r / (u + r) * 100 : 0)} выданных) и ${fs(c)} ${plural(c, 'отмена', 'отмены', 'отмен')} до получения.${top ? ` Главная причина возвратов — «${top[0]}» (${fs(top[1])} шт).` : ''}` : 'Возвратов и отмен за 30 дней нет.', widgets: [{ kind: 'returns', state: { period: 'd30' } }] };
   },
   '/расходы'() {
     const P = p30(), ex = C.expenseRows(S.payments, P.f, P.t, S.finIdx), total = ex.reduce((a, x) => a + x.cost, 0);
@@ -265,12 +265,14 @@ const SYSTEM = `Ты — Hisob AI, помощник продавца Uzum Market
 - Если закупка товара выглядит ошибочной (больше цены, одинаковая у разных товаров), скажи об этом и предложи проверить её на странице «Товары».
 - Не показывай продавцу sku_id и названия инструментов. Отвечай на языке вопроса (русский или узбекский).`;
 
+// Internal ids mean nothing to the seller: «(skuId 680703)», «sku_id: 680703» are cut from answers.
+export const cleanIds = t => t.replace(/\s*\((?:sku[ _-]?id|id sku|productId|product_id)\s*[:=—-]?\s*\d+\)/gi, '').replace(/,?\s*\b(?:sku[ _-]?id|productId|product_id)\s*[:=—-]?\s*\d+/gi, '').replace(/^[,\s]+/, '');
 async function dataBlock(question) {
   const r0 = v => (v === null || v === undefined || !Number.isFinite(v) ? null : Math.round(v));
   const [rf, rt] = C.rangeOf(S.range), d = t => new Date(t).toLocaleDateString('ru-RU', { timeZone: 'Asia/Tashkent' });
   const R = S.sumR || {};
   const neg = S.skus.map(s => ({ s, e: S.econ.get(s.skuId), st: S.stats30.get(C.skuKey(s.skuId)) })).filter(x => x.e && x.e.unit !== null && x.e.unit < 0 && x.st && x.st.units).sort((a, b) => a.e.unit - b.e.unit).slice(0, 5).map(x => `${x.s.title}${x.s.variant ? ' · ' + x.s.variant : ''}: ${r0(x.e.unit)} сум с продажи`);
-  const low = S.skus.map(s => ({ s, e: S.econ.get(s.skuId) })).filter(x => x.e && x.e.days !== null && x.e.days <= 7).sort((a, b) => a.e.days - b.e.days).slice(0, 5).map(x => `${x.s.title}${x.s.variant ? ' · ' + x.s.variant : ''}: ~${Math.round(x.e.days)} дн.`);
+  const low = S.skus.map(s => ({ s, e: S.econ.get(s.skuId) })).filter(x => x.e && x.e.days !== null && x.e.days <= 7).sort((a, b) => a.e.days - b.e.days).slice(0, 5).map(x => `${x.s.title}${x.s.variant ? ' · ' + x.s.variant : ''}: ${x.e.stock <= 0 ? 'уже закончился' : '~' + Math.max(1, Math.round(x.e.days)) + ' дн.'}`);
   const data = {
     сейчас: new Date().toLocaleString('ru-RU', { timeZone: 'Asia/Tashkent' }), магазин: S.shopSel === 'all' ? S.shops.map(s => s.name) : (S.shops.find(s => String(s.id) === String(S.shopSel)) || {}).name,
     данные_uzum_на: S.loadedAt ? new Date(S.loadedAt).toLocaleString('ru-RU', { timeZone: 'Asia/Tashkent' }) : null, продажи_загружены_с: S.loadedFrom ? d(S.loadedFrom) : null,
@@ -331,6 +333,7 @@ async function answer(c, question) {
   }
   // служебные пометки из истории модель иногда повторяет — в ответ они не попадают
   text = text.replace(/^\s*\[(?:под ответом показана (?:таблица|карточка)|цифры этого ответа)[^\]]*\]\s*$/gim, '').trim();
+  text = cleanIds(text);
   const legacy = parse(text); // старый формат «ACTION {...}» в тексте
   return { text: maskMat(legacy.text), tables: ctx.tables, widgets: ctx.widgets, actions: [...ctx.actions, ...legacy.actions], used: [...new Set(ctx.used)] };
 }
@@ -414,7 +417,7 @@ function closeMenu() { document.querySelectorAll('.tg-ctx').forEach(e => e.remov
 function promptText(title, value) {
   return new Promise(res => {
     const d = document.createElement('dialog');
-    d.innerHTML = `<form method="dialog" class="col" style="gap:14px"><h2 class="h2">${esc(title)}</h2><input class="input" name="v" maxlength="60" value="${esc(value)}" autocomplete="off" aria-label="${esc(title)}"><div class="row" style="justify-content:flex-end;gap:10px"><button class="btn ghost" value="">Отмена</button><button class="btn pri" value="ok">Сохранить</button></div></form>`;
+    d.innerHTML = `<form method="dialog" class="col" style="gap:14px"><h2 class="h2">${esc(title)}</h2><input class="input" name="v" maxlength="60" value="${esc(value)}" autocomplete="off" aria-label="${esc(title)}"><div class="row" style="justify-content:flex-end;gap:10px"><button type="button" class="btn ghost" data-x="cancel">Отмена</button><button class="btn pri" value="ok">Сохранить</button></div></form>`;
     document.body.appendChild(d); d.showModal();
     const inp = d.querySelector('input'); inp.focus(); inp.select();
     d.addEventListener('close', () => { const v = d.returnValue === 'ok' ? inp.value.trim() : null; d.remove(); res(v); });
