@@ -1,9 +1,9 @@
-import { api, auth, ApiError, LOCAL, cancelPending, setProgress, limits } from './api.js?v=27';
-import * as C from './calc.js?v=27';
-import { esc, fs, fp, plural, timeHM, dateDM, dateLong, ico, orb, wordmark, thumb, delta, table, sortTable, toast, ask, fmtMoney, moneyFields } from './ui.js?v=27';
-import { renderChat, bindChat, clearChat, syncFloat, refreshChat } from './chat.js?v=27';
-import { cache, keyFor } from './cache.js?v=27';
-import * as RV from './reviews.js?v=27';
+import { api, auth, ApiError, LOCAL, cancelPending, setProgress, limits } from './api.js?v=28';
+import * as C from './calc.js?v=28';
+import { esc, fs, fp, plural, timeHM, dateDM, dateLong, ico, orb, wordmark, thumb, delta, table, sortTable, toast, ask, fmtMoney, moneyFields } from './ui.js?v=28';
+import { renderChat, bindChat, clearChat, syncFloat, refreshChat } from './chat.js?v=28';
+import { cache, keyFor } from './cache.js?v=28';
+import * as RV from './reviews.js?v=28';
 
 const DAY = C.DAY;
 export const S = {
@@ -507,7 +507,9 @@ function pageProducts() {
   const rows = shown.map(({ s, e, sr }) => [
     plink(s, `${thumb(s.image)}<span class="col" style="min-width:0"><b class="ellipsis" style="max-width:210px" title="${esc(s.title)}">${esc(s.title)}</b><span class="muted" style="font-size:13px">${esc(s.variant ? s.variant + ' · ' : '')}${esc(s.code)}${s.rating ? ` · ★ ${fr(s.rating)}${s.reviews ? ` (${fs(s.reviews)})` : ''}` : ''}${s.blocked ? ' · <span class="apr">заблокирован</span>' : ''}</span></span>`),
     `${fs(e.price)}${e.listPrice && e.price && Math.abs(e.listPrice - e.price) / e.price > 0.03 ? `<br><span class="muted" style="font-size:12px" title="Цена в карточке Uzum">в карточке ${fs(e.listPrice)}</span>` : ''}`,
-    `<button class="btn ghost sm" data-act="purchase" data-sku="${esc(s.skuId)}" style="min-width:96px;justify-content:flex-end">${e.purchase === null ? '<span class="apr">указать</span>' : fs(e.purchase)}</button>`,
+    e.purchase === null
+      ? `<button class="ecell need" data-act="purchase" data-sku="${esc(s.skuId)}" title="Указать закупку за 1 шт">${ico('plus', 14, 'currentColor', 2.4)}указать</button>`
+      : `<button class="ecell" data-act="purchase" data-sku="${esc(s.skuId)}" title="Изменить закупку" aria-label="Закупка ${fs(e.purchase)} сум, изменить">${fs(e.purchase)}${ico('pencil', 14)}</button>`,
     fs(e.comm), e.logi === null ? '<span class="muted">—</span>' : fs(e.logi),
     e.unit === null ? '<span class="muted">—</span>' : `<b class="${e.unit < 0 ? 'apr' : 'gain'}">${e.unit > 0 ? '+' : ''}${fs(e.unit)}</b>`,
     e.margin === null ? '—' : `<span class="${e.margin < 0 ? 'apr' : ''}">${fp(e.margin, 0)}</span>`,

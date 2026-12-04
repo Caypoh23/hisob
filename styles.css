@@ -347,6 +347,14 @@ table.sortable th[aria-sort]::after { content: " ↓"; } table.sortable th[aria-
 /* product page */
 .plink { text-decoration: none; color: inherit; border-radius: 10px; }
 .plink:hover b, .plink:focus-visible b { text-decoration: underline; text-underline-offset: 3px; }
+/* an editable value in a table: the number, a quiet pencil; the whole pill reacts. «указать» is a call to action */
+.ecell { display: inline-flex; align-items: center; gap: 6px; min-height: 34px; padding: 0 9px 0 11px; border-radius: 10px; border: 1px solid var(--line); background: transparent; color: var(--t1); font: inherit; font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap; cursor: pointer; transition: background .12s, border-color .12s; }
+.ecell svg { color: var(--t3); flex: none; transition: color .12s; }
+.ecell:hover, .ecell:focus-visible { background: var(--s3); border-color: var(--line2); }
+.ecell:hover svg, .ecell:focus-visible svg { color: var(--t1); }
+.ecell.need { color: var(--apr); background: var(--apr-soft); border-color: transparent; padding: 0 11px 0 9px; }
+.ecell.need svg { color: currentColor; }
+.ecell.need:hover, .ecell.need:focus-visible { background: color-mix(in srgb, var(--apr) 22%, transparent); }
 /* a product row opens the product as a whole, not only by its name */
 .tbl tbody tr:has(a.plink), .w-rank:has(a.plink), .w-prod:has(a.plink), .wh-item:has(a.plink) { cursor: pointer; }
 .tbl tbody tr:has(a.plink):not(.hl):hover td { background: var(--tg-hover); }
