@@ -117,10 +117,12 @@ export function purchaseOf(sku, item) {
   return null;
 }
 
-// One finance row → money. Assumption (check on «Подключения → Данные из Uzum»): sellerPrice is per unit;
-// commission, logisticDeliveryFee and sellerProfit are totals for the row; cancelled units are not sold.
+// One finance row → money. Checked on real Uzum data (Dec 2026): the price per unit comes as sellPrice (the docs
+// say sellerPrice); commission, logisticDeliveryFee and sellerProfit are totals for the row
+// (2 × 9 900: commission 4 950, logistics 10 500, sellerProfit 4 350). Cancelled units are not sold.
+export const unitPrice = it => num(it.sellPrice) ?? num(it.sellerPrice) ?? 0;
 export function itemMoney(it) {
-  const qty = Math.max(0, (num(it.amount) || 0) - (num(it.cancelled) || 0)), ret = Math.min(qty, num(it.amountReturns) || 0), price = num(it.sellerPrice) || 0;
+  const qty = Math.max(0, (num(it.amount) || 0) - (num(it.cancelled) || 0)), ret = Math.min(qty, num(it.amountReturns) || 0), price = unitPrice(it);
   const revenue = price * qty, commission = num(it.commission) || 0, logistics = num(it.logisticDeliveryFee) || 0;
   const payout = num(it.sellerProfit) ?? (revenue - commission - logistics - price * ret);
   const p = purchaseOf(it._sku || null, it);
@@ -146,12 +148,29 @@ export function aggregate(items, from, to) {
   return a;
 }
 
-// Uzum expenses: storage, fines and other services. Cancelled and refunded payments do not count;
-// an INCOME payment is money back to the seller.
-export function expenseRows(payments, from, to) {
+// Finance rows by row id and by order id: expenses use it to tell which logistics payments are already
+// inside the payout of a sale.
+export function finIndex(items) {
+  const byId = new Map(), byOrder = new Map();
+  for (const it of items || []) { byId.set(String(it.id), it); if (it.orderId !== undefined && it.orderId !== null) byOrder.set(String(it.orderId), it); }
+  return { byId, byOrder };
+}
+// A logistics payment («logistics-volume», «return-logistics-volume») is tied to an order. For a sale the same
+// fee is already taken out of sellerProfit, so counting it again would halve the profit. Only logistics of
+// orders that ended cancelled or returned (sellerProfit 0) is a cost of its own.
+export function logisticsTwice(p, idx) {
+  if (!idx || !(p.source === 'Логистика' || /logistics/i.test(p.code || ''))) return false;
+  const m = String(p.name || '').match(/№\s*(\d+)/);
+  const row = idx.byId.get(String(p.externalId)) || (m && idx.byOrder.get(m[1]));
+  return !row || row.status !== 'CANCELED'; // no row: an order from before the window, its fee is in that sale
+}
+
+// Uzum expenses: storage, ads, withdrawal fees and other services. Cancelled and refunded payments do not
+// count; an INCOME payment is money back to the seller.
+export function expenseRows(payments, from, to, idx) {
   const out = [];
   for (const p of payments || []) {
-    if (p.status === 'CANCELED' || p.status === 'REFUNDED') continue;
+    if (p.status === 'CANCELED' || p.status === 'REFUNDED' || logisticsTwice(p, idx)) continue;
     const t = toMs(p.dateService ?? p.dateCreated);
     if (t === null || t < from || t >= to) continue;
     const v = Math.abs(num(p.paymentPrice) ?? 0);
@@ -159,11 +178,11 @@ export function expenseRows(payments, from, to) {
   }
   return out.sort((a, b) => b.t - a.t);
 }
-export const expensesIn = (payments, from, to) => expenseRows(payments, from, to).reduce((s, r) => s + r.cost, 0);
+export const expensesIn = (payments, from, to, idx) => expenseRows(payments, from, to, idx).reduce((s, r) => s + r.cost, 0);
 
-export function periods(items, payments, now) {
+export function periods(items, payments, now, idx) {
   const sod = startOfDay(now), ms = monthStart(now), lms = monthStart(now, -1);
-  const withExp = (a, f, t) => { a.expenses = expensesIn(payments, f, t); a.net = a.profit - a.expenses; return a; };
+  const withExp = (a, f, t) => { a.expenses = expensesIn(payments, f, t, idx); a.net = a.profit - a.expenses; return a; };
   const today = withExp(aggregate(items, sod, now + 1), sod, now + 1);
   const yesterday = withExp(aggregate(items, sod - DAY, sod), sod - DAY, sod);
   const mtd = withExp(aggregate(items, ms, now + 1), ms, now + 1);
@@ -195,19 +214,27 @@ export function daily(items, from, days) {
   return out;
 }
 
-// Sales per SKU, keyed by it._key (a matched SKU is skuKey(skuId)).
+// Sales per SKU, keyed by it._key (a matched SKU is skuKey(skuId)). On real Uzum data a returned or cancelled
+// order is a CANCELED row with amountReturns: with dateIssued the buyer got it and gave it back (a return),
+// without it the order was cancelled before pick-up. Both are counted here; money comes from live rows only.
 export function perSku(items, from, to) {
   const map = new Map();
   for (const it of items || []) {
-    if (!live(it)) continue;
-    const m = itemMoney(it);
-    if (m.date === null || m.date < from || m.date >= to) continue;
+    const date = toMs(it.date ?? it.dateIssued);
+    if (date === null || date < from || date >= to) continue;
     const k = it._key || 'p' + it.productId;
-    if (!map.has(k)) map.set(k, { key: k, sku: it._sku || null, title: (it._sku && it._sku.title) || it.productTitle || 'Товар', variant: it._sku ? it._sku.variant : (it.skuCharValue || it.skuTitle || ''), units: 0, revenue: 0, commission: 0, logistics: 0, payout: 0, purchase: 0, profit: 0, returns: 0, causes: {}, noPurchase: false });
-    const s = map.get(k);
+    if (!map.has(k)) map.set(k, { key: k, sku: it._sku || null, title: (it._sku && it._sku.title) || it.productTitle || 'Товар', variant: it._sku ? it._sku.variant : (it.skuCharValue || it.skuTitle || ''), units: 0, revenue: 0, commission: 0, logistics: 0, payout: 0, purchase: 0, profit: 0, returns: 0, returnsValue: 0, cancels: 0, causes: {}, cancelCauses: {}, noPurchase: false });
+    const s = map.get(k), cause = it.returnCause || 'Причина не указана';
+    if (!live(it)) {
+      const n = num(it.amountReturns) || 0; if (!n) continue;
+      if (it.dateIssued) { s.returns += n; s.returnsValue += unitPrice(it) * n; s.causes[cause] = (s.causes[cause] || 0) + n; }
+      else { s.cancels += n; s.cancelCauses[cause] = (s.cancelCauses[cause] || 0) + n; }
+      continue;
+    }
+    const m = itemMoney(it);
     s.units += m.qty; s.revenue += m.revenue; s.commission += m.commission; s.logistics += m.logistics; s.payout += m.payout;
-    s.purchase += m.purchase; s.profit += m.profit; s.returns += m.ret; s.noPurchase = s.noPurchase || m.noPurchase;
-    if (m.ret && it.returnCause) s.causes[it.returnCause] = (s.causes[it.returnCause] || 0) + m.ret;
+    s.purchase += m.purchase; s.profit += m.profit; s.returns += m.ret; s.returnsValue += m.returnsValue; s.noPurchase = s.noPurchase || m.noPurchase;
+    if (m.ret) s.causes[cause] = (s.causes[cause] || 0) + m.ret;
   }
   return map;
 }
