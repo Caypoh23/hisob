@@ -17,20 +17,23 @@ function loadStore() {
   if (!st || !Array.isArray(st.chats)) {
     st = { v: 2, cur: null, chats: [] };
     try { const old = JSON.parse(localStorage.getItem(OLD) || '[]'); if (Array.isArray(old) && old.length) st.chats.push({ id: uid(), title: 'Hisob AI', auto: false, pinned: false, created: old[0].t || Date.now(), t: old[old.length - 1].t || Date.now(), unread: 0, msgs: old }); } catch { /* nothing to move */ }
-    if (!st.chats.length) st.chats.push(blank());
-    st.cur = st.chats[0].id;
-    // the old history moves into the first chat; the old key goes only after the new one is written
-    try { localStorage.setItem(KEY, JSON.stringify(st)); localStorage.removeItem(OLD); } catch { /* storage full: keep the old key */ }
+    if (st.chats.length) { // the old history moves into the first chat; the old key goes only after the new one is written
+      st.cur = st.chats[0].id;
+      try { localStorage.setItem(KEY, JSON.stringify(st)); localStorage.removeItem(OLD); } catch { /* storage full: keep the old key */ }
+    }
   }
+  // a chat without messages is only a draft: on load extra empty chats are dropped
+  st.chats = st.chats.filter(c => c.msgs && c.msgs.length);
   if (!st.chats.length) st.chats.push(blank());
-  if (!st.chats.some(c => c.id === st.cur)) st.cur = st.chats[0].id;
+  if (!st.chats.some(c => c.id === st.cur)) st.cur = [...st.chats].sort((a, b) => (b.pinned - a.pinned) || b.t - a.t)[0].id;
   return st;
 }
 const blank = () => ({ id: uid(), title: 'Новый чат', auto: true, pinned: false, created: Date.now(), t: Date.now(), unread: 0, msgs: [] });
 let store = loadStore();
 function save() {
+  const keep = { ...store, chats: store.chats.filter(c => c.msgs.length || c.id === store.cur) };
   for (let tries = 0; tries < 5; tries++) {
-    try { localStorage.setItem(KEY, JSON.stringify(store)); return; } catch {
+    try { localStorage.setItem(KEY, JSON.stringify(keep)); return; } catch {
       // места нет: старые сообщения самых длинных чатов уходят первыми
       const big = [...store.chats].sort((a, b) => b.msgs.length - a.msgs.length)[0];
       if (!big || big.msgs.length < 4) return; big.msgs.splice(0, Math.ceil(big.msgs.length / 3));
@@ -41,7 +44,10 @@ const chat = id => store.chats.find(c => c.id === id) || null;
 const cur = () => chat(store.cur) || store.chats[0];
 const ordered = () => [...store.chats].sort((a, b) => (b.pinned - a.pinned) || b.t - a.t);
 export function clearChat() { localStorage.removeItem(KEY); localStorage.removeItem(OLD); localStorage.removeItem(FLOAT); store = loadStore(); closeFloat(); }
-function newChat() { const c = blank(); store.chats.unshift(c); if (store.chats.length > 60) { const drop = ordered().filter(x => !x.pinned).pop(); store.chats = store.chats.filter(x => x !== drop); } store.cur = c.id; save(); return c; }
+function newChat() {
+  const empty = store.chats.find(x => !x.msgs.length);
+  if (empty) { store.cur = empty.id; save(); return empty; }
+  const c = blank(); store.chats.unshift(c); if (store.chats.length > 60) { const drop = ordered().filter(x => !x.pinned).pop(); store.chats = store.chats.filter(x => x !== drop); } store.cur = c.id; save(); return c; }
 function titleFrom(text) { const t = text.replace(/\s+/g, ' ').trim(); if (t.length <= 42) return t; const cut = t.slice(0, 42); return cut.slice(0, cut.lastIndexOf(' ') > 24 ? cut.lastIndexOf(' ') : 42) + '…'; }
 
 let busy = null; // { id, status }
@@ -58,10 +64,9 @@ const preview = c => { const m = c.msgs[c.msgs.length - 1]; if (busy && busy.id 
 let search = '';
 function listItems() {
   const q = search.trim().toLowerCase();
-  const list = ordered().filter(c => !q || c.title.toLowerCase().includes(q) || c.msgs.some(m => (m.text || '').toLowerCase().includes(q)));
-  const orders = S.orders.length ? `<a class="tg-item svc" href="#orders"><span class="tg-av" style="background:var(--lime);color:#0B0B0D">${ico('bag', 24, '#0B0B0D')}</span><span class="tg-it"><span class="tg-l1"><b class="ellipsis">Новые заказы</b></span><span class="tg-l2"><span class="ellipsis">${S.orders.length} ${plural(S.orders.length, 'ждёт', 'ждут', 'ждут')} подтверждения</span><span class="tg-badge">${S.orders.length}</span></span></span></a>` : '';
+  const list = ordered().filter(c => (c.msgs.length || c.id === store.cur) && (!q || c.title.toLowerCase().includes(q) || c.msgs.some(m => (m.text || '').toLowerCase().includes(q))));
   const items = list.map(c => `<a class="tg-item" href="#ai/${esc(c.id)}" data-chat="${esc(c.id)}" ${c.id === store.cur ? 'aria-current="true"' : ''}>${avatar(c)}<span class="tg-it"><span class="tg-l1"><b class="ellipsis">${esc(c.title)}</b><span class="tg-when">${c.msgs.length ? ago(c.t) : ''}</span></span><span class="tg-l2"><span class="ellipsis">${preview(c)}</span>${c.unread ? `<span class="tg-badge">${c.unread}</span>` : c.pinned ? `<span class="tg-pin">${ico('pin', 14)}</span>` : ''}</span></span></a>`).join('');
-  return orders + (items || '<div class="tg-empty">Ничего не нашли</div>');
+  return items || '<div class="tg-empty">Ничего не нашли</div>';
 }
 
 // Простая разметка ответа: жирный, курсив, код, списки, заголовки, таблицы Markdown.
@@ -103,7 +108,7 @@ function tableHtml(t, mi, ti) {
   const head = t.cols.map(c => `<th class="${isNum(c.f) ? 'r' : ''}">${esc(c.t)}</th>`).join('');
   const rows = t.rows.map(r => `<tr>${r.map((v, j) => { const raw = plain(v); return `<td class="${isNum(t.cols[j].f) ? 'r num' : ''}" ${typeof raw === 'number' ? `data-v="${raw}"` : ''}>${cell(v, t.cols[j].f)}</td>`; }).join('')}</tr>`).join('');
   const tot = t.total ? `<tfoot><tr class="tot">${t.total.map((v, j) => `<td class="${isNum(t.cols[j].f) ? 'r num' : ''}">${j === 0 ? esc(v) : cell(v, t.cols[j].f === 'prod' ? 'text' : t.cols[j].f)}</td>`).join('')}</tr></tfoot>` : '';
-  return `<div class="ct"><div class="ct-head"><b>${esc(t.title)}</b><button class="tg-ico sm" data-tg="copytable" data-m="${mi}" data-k="${ti}" title="Скопировать таблицу для Excel" aria-label="Скопировать таблицу">${ico('copy', 16)}</button></div>
+  return `<div class="ct"><b class="ct-title">${esc(t.title)}</b>
 <div class="ct-wrap"><table class="ct-tbl sortable"><thead><tr>${head}</tr></thead><tbody>${rows}</tbody>${tot}</table></div>${t.note ? `<span class="ct-note">${esc(t.note)}</span>` : ''}</div>`;
 }
 
@@ -125,10 +130,9 @@ function msgHtml(c, m, i) {
   const acts = (m.actions || []).map((a, j) => ({ a, j, l: actionLabel(a) })).filter(x => x.l && !m.done);
   const kb = acts.length ? `<div class="kb">${acts.map(x => `<button class="pri" data-tg="run" data-m="${i}" data-j="${x.j}">${esc(x.l)}</button>`).join('')}<button data-tg="run" data-m="${i}" data-j="no">Не сейчас</button></div>` : '';
   const tables = (m.tables || []).map((t, k) => tableHtml(t, i, k)).join('');
-  const src = m.used && m.used.length ? `<span class="b-src" title="Цифры посчитаны кабинетом по данным Uzum">${ico('table', 13)} по данным Uzum${m.at ? ' на ' + timeHM(m.at) : ''}</span>` : '';
-  return `${pill}<div class="b-in${tail}${tables ? ' wide' : ''}${m.err ? ' err' : ''}" data-mi="${i}">${m.text ? `<span class="b-txt">${md(m.text)}</span>` : ''}${tables}<span class="b-time">${src}${timeHM(m.t)}</span></div>${kb}`;
+  return `${pill}<div class="b-in${tail}${tables ? ' wide' : ''}${m.err ? ' err' : ''}" data-mi="${i}">${m.text ? `<span class="b-txt">${md(m.text)}</span>` : ''}${tables}<span class="b-time">${timeHM(m.t)}</span></div>${kb}`;
 }
-const HELLO = `<div class="b-in tail hello"><span class="b-txt"><b>Привет! Я Hisob AI.</b>\nЗнаю продажи, прибыль, остатки и возвраты вашего магазина в Uzum и отвечаю цифрами из ваших данных. Могу показать таблицу, найти товар по названию или артикулу, предложить новую цену — меняется она только после вашего «да».\nНажмите «Меню» или спросите своими словами.</span><span class="b-time">${timeHM(Date.now())}</span></div>`;
+const HELLO = `<div class="b-in tail hello"><span class="b-txt"><b>Привет! Я Hisob AI.</b>\nОтвечаю цифрами из данных вашего магазина в Uzum. Спросите своими словами или нажмите «Меню».</span></div>`;
 function msgsHtml(c) {
   const typing = busy && busy.id === c.id ? `<div class="b-in tail typing-b"><span class="typing"><i></i><i></i><i></i></span><span class="muted" style="font-size:13px">${esc(busy.status)}</span></div>` : '';
   return (c.msgs.length ? c.msgs.map((m, i) => msgHtml(c, m, i)).join('') : `<div class="datepill"><span>Сегодня</span></div>${HELLO}`) + typing;
@@ -146,21 +150,19 @@ export const COMMANDS = [
   ['/дни', 'Продажи по дням', 'Покажи продажи и прибыль по дням за последние 14 дней таблицей.'],
   ['/заказы', 'Новые заказы', 'Есть ли новые заказы и до какого времени их подтвердить?'],
 ];
-const CHIPS = ['/итоги', '/топ', '/остатки', '/минус'];
 
 function convHtml(c, mode) {
   const float = mode === 'float';
   const btns = float
-    ? `<button class="tg-ico" data-tg="new" title="Новый чат" aria-label="Новый чат">${ico('pencil', 19)}</button><a class="tg-ico" href="#ai/${esc(c.id)}" data-tg="expand" title="Развернуть" aria-label="Развернуть">${ico('expand', 18)}</a><button class="tg-ico" data-tg="close" title="Свернуть" aria-label="Свернуть">${ico('x', 20)}</button>`
+    ? `<a class="tg-ico" href="#ai/${esc(c.id)}" data-tg="expand" title="Развернуть" aria-label="Развернуть">${ico('expand', 18)}</a><button class="tg-ico" data-tg="close" title="Свернуть" aria-label="Свернуть">${ico('x', 20)}</button>`
     : `<button class="tg-ico" data-tg="chatmenu" data-chat="${esc(c.id)}" title="Ещё" aria-label="Меню чата">${ico('more', 22, 'currentColor', 3)}</button>`;
   return `<section class="tg-conv" data-conv="${esc(c.id)}" data-mode="${mode}" aria-label="Чат «${esc(c.title)}»">
 <header class="tg-head" ${float ? 'data-tg="drag"' : ''}>${!float ? `<a class="tg-ico tg-back" href="#ai" aria-label="К списку чатов">${ico('back', 22)}</a>` : ''}
 ${float ? `<button class="tg-pick" data-tg="pick" title="Другой чат">${avatar(c, 36)}<span class="col" style="min-width:0;text-align:left"><b class="ellipsis tg-title">${esc(c.title)}</b><span class="tg-status ellipsis">${statusOf(c)}</span></span>${ico('chevd', 16)}</button>`
     : `${avatar(c, 42)}<span class="col grow" style="min-width:0;gap:1px"><b class="ellipsis tg-title">${esc(c.title)}</b><span class="tg-status ellipsis">${statusOf(c)}</span></span>`}
 <span class="row" style="gap:2px;margin-left:auto">${btns}</span></header>
-<div class="tg-body"><div class="tg-msgs" aria-live="polite">${msgsHtml(c)}</div><button class="tg-down" data-tg="down" hidden aria-label="Вниз">${ico('chevd', 24)}</button></div>
-<div class="tg-foot">${!c.msgs.length ? `<div class="chips">${CHIPS.map(k => { const cm = COMMANDS.find(x => x[0] === k); return `<button data-tg="cmd" data-q="${esc(cm[2])}">${esc(cm[1])}</button>`; }).join('')}</div>` : ''}
-<form class="tg-comp" data-tg-form="${esc(c.id)}"><div class="tg-input"><button type="button" class="tg-menu-btn" data-tg="cmds" aria-label="Меню команд">${ico('menu', 18)}<span>Меню</span></button><textarea rows="1" maxlength="2000" placeholder="Сообщение" aria-label="Сообщение помощнику" data-tg-text></textarea></div>
+<div class="tg-body"><div class="tg-msgs" aria-live="polite">${msgsHtml(c)}</div></div>
+<div class="tg-foot"><form class="tg-comp" data-tg-form="${esc(c.id)}"><div class="tg-input"><button type="button" class="tg-menu-btn" data-tg="cmds" aria-label="Меню команд">${ico('menu', 18)}<span>Меню</span></button><textarea rows="1" maxlength="2000" placeholder="Сообщение" aria-label="Сообщение помощнику" data-tg-text></textarea></div>
 <button class="tg-send" type="submit" aria-label="Отправить">${sendIco(24)}</button></form></div></section>`;
 }
 
@@ -168,10 +170,8 @@ export function renderChat(sub) {
   if (sub && chat(sub)) { store.cur = sub; chat(sub).unread = 0; save(); }
   const c = cur(), w = Math.max(240, Math.min(520, Number(localStorage.getItem(LISTW)) || 340));
   return `<div class="tg" style="--tg-list:${w}px" data-view="${sub ? 'chat' : 'list'}"><aside class="tg-list" aria-label="Чаты">
-<div class="tg-lhead"><label class="tg-search">${ico('search', 18)}<input data-tg-search value="${esc(search)}" placeholder="Поиск" aria-label="Поиск по чатам"></label></div>
-<nav class="tg-items">${listItems()}</nav>
-<button class="tg-fab" data-tg="new" title="Новый чат" aria-label="Новый чат">${ico('pencil', 24, '#fff')}</button>
-<span class="tg-note">Помощник видит только цифры вашего магазина из Uzum — без данных покупателей. Чаты хранятся в этом браузере.</span></aside>
+<div class="tg-lhead"><label class="tg-search">${ico('search', 18)}<input data-tg-search value="${esc(search)}" placeholder="Поиск" aria-label="Поиск по чатам"></label><button class="tg-ico" data-tg="new" title="Новый чат" aria-label="Новый чат">${ico('pencil', 20)}</button></div>
+<nav class="tg-items">${listItems()}</nav></aside>
 <div class="tg-split" data-tg="split" role="separator" aria-orientation="vertical" aria-label="Ширина списка чатов" tabindex="0"></div>
 ${convHtml(c, 'page')}</div>`;
 }
@@ -187,13 +187,10 @@ function refresh() {
     conv.querySelectorAll('.tg-status').forEach(e => { e.innerHTML = statusOf(c); });
     conv.querySelectorAll('.tg-title').forEach(e => { e.textContent = c.title; });
     conv.querySelectorAll('.tg-head .tg-av').forEach(e => { const n = parseInt(e.style.width) || 42; e.outerHTML = avatar(c, n); });
-    const chips = conv.querySelector('.chips'); if (chips && c.msgs.length) chips.remove();
     if (near) body.scrollTop = body.scrollHeight;
-    downBtn(body);
   });
 }
 const visible = id => !!document.querySelector(`.tg-conv[data-conv="${CSS.escape(id)}"]`);
-function downBtn(body) { const b = body.querySelector('.tg-down'); if (b) b.hidden = body.scrollHeight - body.scrollTop - body.clientHeight < 160; }
 
 // ---------------- данные для модели ----------------
 const SYSTEM = `Ты — Hisob AI, помощник продавца Uzum Market в чате кабинета Hisob (как бот в Telegram).
@@ -364,7 +361,6 @@ async function clearHistory(c) {
   if (!c.msgs.length) return;
   if (await ask('Очистить историю?', 'Сообщения этого чата удалятся из этого браузера, сам чат останется.', [{ t: 'Отмена', v: '' }, { t: 'Очистить', v: 'ok', kind: 'pri' }]) !== 'ok') return;
   c.msgs = []; c.unread = 0; save(); refresh();
-  document.querySelectorAll(`.tg-conv[data-conv="${CSS.escape(c.id)}"] .tg-foot`).forEach(f => { if (!f.querySelector('.chips')) f.insertAdjacentHTML('afterbegin', `<div class="chips">${CHIPS.map(k => { const cm = COMMANDS.find(x => x[0] === k); return `<button data-tg="cmd" data-q="${esc(cm[2])}">${esc(cm[1])}</button>`; }).join('')}</div>`); });
 }
 function chatMenu(c, x, y) {
   openMenu(x, y, [
@@ -394,6 +390,7 @@ function cmdMenu(form) {
 // ---------------- плавающее окно ----------------
 const fgeo = () => { let g = null; try { g = JSON.parse(localStorage.getItem(FLOAT)); } catch { /* default */ } return g && typeof g === 'object' ? g : { open: false }; };
 const fsave = g => localStorage.setItem(FLOAT, JSON.stringify(g));
+const g0open = () => !!fgeo().open;
 function clampGeo(g) {
   const w = Math.max(320, Math.min(g.w || 400, innerWidth - 16)), h = Math.max(380, Math.min(g.h || 600, innerHeight - 16));
   const x = Math.max(8, Math.min(g.x ?? innerWidth - w - 24, innerWidth - w - 8)), y = Math.max(8, Math.min(g.y ?? innerHeight - h - 24, innerHeight - h - 8));
@@ -405,13 +402,8 @@ function closeFloat() { const g = fgeo(); if (g.open) fsave({ ...g, open: false 
 export function syncFloat(force = false) {
   const page = (location.hash.slice(1) || 'home').split('/')[0];
   const can = !!auth.token && !!S.shops.length && page !== 'ai' && !mobile();
+  document.querySelectorAll('[data-tg="float"]').forEach(b => b.classList.toggle('on', can && g0open()));
   const g = fgeo(), open = can && g.open;
-  let fab = document.querySelector('.tg-fabchat');
-  if (can && !open) {
-    if (!fab) { document.body.insertAdjacentHTML('beforeend', `<button class="tg-fabchat" data-tg="float" title="Чат с помощником" aria-label="Открыть чат с помощником">${orb(56)}</button>`); fab = document.querySelector('.tg-fabchat'); }
-    const unread = store.chats.reduce((a, c) => a + (c.unread || 0), 0);
-    fab.dataset.unread = unread || ''; fab.hidden = false;
-  } else if (fab) fab.hidden = true;
   let fl = document.querySelector('.tg-float');
   if (!open) { if (fl) fl.remove(); return; }
   const c = cur(), geo = clampGeo(g);
@@ -430,7 +422,7 @@ export function syncFloat(force = false) {
 // ---------------- события ----------------
 function grow(ta) { ta.style.height = 'auto'; ta.style.height = Math.min(ta.scrollHeight, 180) + 'px'; }
 export function bindChat() {
-  document.querySelectorAll('.tg .tg-body').forEach(b => { b.scrollTop = b.scrollHeight; downBtn(b); });
+  document.querySelectorAll('.tg .tg-body').forEach(b => { b.scrollTop = b.scrollHeight; });
   const ta = document.querySelector('.tg [data-tg-text]');
   if (ta && !mobile() && document.activeElement === document.body) ta.focus({ preventScroll: true });
   const q = sessionStorage.getItem('hisob.q');
@@ -440,26 +432,31 @@ export function bindChat() {
     send(c.id, q);
   }
 }
-let longPress = null;
+let longPress = null, moved = false;
 const convOf = el => { const v = el.closest('.tg-conv'); return v ? chat(v.dataset.conv) : null; };
 document.addEventListener('click', e => {
   if (!e.target.closest('.tg-ctx')) closeMenu();
+  const q = e.target.closest('[data-q]:not([data-tg])');
+  if (q && !mobile() && S.periods && !location.hash.startsWith('#ai')) {
+    e.preventDefault(); e.stopImmediatePropagation();
+    let c = cur(); if (c.msgs.length) c = newChat();
+    openFloat(); send(c.id, q.dataset.q); return;
+  }
   const b = e.target.closest('[data-tg]'); if (!b) return;
   const act = b.dataset.tg, c = convOf(b);
   if (act === 'new') { e.preventDefault(); const n = newChat(); if (b.closest('.tg-float')) syncFloat(true); else location.hash = '#ai/' + n.id; }
-  else if (act === 'float') openFloat();
+  else if (act === 'float') { if (mobile() || !S.shops.length) return; e.preventDefault(); if (fgeo().open && document.querySelector('.tg-float')) closeFloat(); else openFloat(); }
   else if (act === 'close') closeFloat();
   else if (act === 'expand') { const g = fgeo(); fsave({ ...g, open: false }); }
   else if (act === 'chatmenu') { const r = b.getBoundingClientRect(); const ch = chat(b.dataset.chat); if (ch) chatMenu(ch, r.right - 230, r.bottom + 6); }
   else if (act === 'pick') {
+    if (moved) { moved = false; return; }
     const r = b.getBoundingClientRect();
     openMenu(r.left, r.bottom + 6, [{ icon: 'pencil', label: 'Новый чат', run: () => { newChat(); syncFloat(true); } }, '-', ...ordered().slice(0, 12).map(ch => ({ icon: ch.pinned ? 'pin' : 'bolt', label: ch.title, hint: ch.id === store.cur ? 'открыт' : (ch.unread ? String(ch.unread) : ''), run: () => { store.cur = ch.id; save(); syncFloat(true); } }))]);
   }
   else if (act === 'cmds') cmdMenu(b.closest('form'));
   else if (act === 'cmd' && c) send(c.id, b.dataset.q);
   else if (act === 'run' && c) run(c, Number(b.dataset.m), b.dataset.j);
-  else if (act === 'down') { const body = b.closest('.tg-body'); body.scrollTo({ top: body.scrollHeight, behavior: 'smooth' }); }
-  else if (act === 'copytable' && c) { const t = ((c.msgs[Number(b.dataset.m)] || {}).tables || [])[Number(b.dataset.k)]; if (t) copy(tsv(t), 'Таблица'); }
 });
 document.addEventListener('submit', e => {
   const f = e.target.closest('[data-tg-form]'); if (!f) return;
@@ -479,7 +476,6 @@ document.addEventListener('input', e => {
   if (e.target.matches('[data-tg-text]')) { grow(e.target); if (e.target.value === '/') cmdMenu(e.target.closest('form')); }
   if (e.target.matches('[data-tg-search]')) { search = e.target.value; const items = document.querySelector('.tg-items'); if (items) items.innerHTML = listItems(); }
 });
-document.addEventListener('scroll', e => { if (e.target.classList && e.target.classList.contains('tg-body')) downBtn(e.target); }, true);
 document.addEventListener('contextmenu', e => {
   const m = e.target.closest('.tg-conv [data-mi]'), it = e.target.closest('.tg-item[data-chat]');
   if (m) { e.preventDefault(); const c = convOf(m); if (c) msgMenu(c, Number(m.dataset.mi), e.clientX, e.clientY); }
@@ -497,13 +493,16 @@ document.addEventListener('touchstart', e => {
 function setListW(tg, w) { w = Math.max(240, Math.min(520, Math.round(w))); tg.style.setProperty('--tg-list', w + 'px'); localStorage.setItem(LISTW, w); }
 document.addEventListener('pointerdown', e => {
   const sp = e.target.closest('.tg-split'), drag = e.target.closest('[data-tg="drag"]'), rs = e.target.closest('[data-tg="resize"]');
-  if (!sp && !rs && !(drag && !e.target.closest('button, a, input'))) return;
-  e.preventDefault();
+  // the window moves by its header, the chat title included (a click on it without moving still opens the list)
+  if (!sp && !rs && !(drag && !e.target.closest('.tg-ico, input'))) return;
+  if (!e.target.closest('.tg-pick')) e.preventDefault();
+  moved = false;
   const x0 = e.clientX, y0 = e.clientY, fl = document.querySelector('.tg-float'), g0 = clampGeo(fgeo());
   const tg = sp && sp.closest('.tg'), w0 = tg ? tg.querySelector('.tg-list').getBoundingClientRect().width : 0;
   document.body.classList.add('tg-dragging');
   const move = ev => {
     const dx = ev.clientX - x0, dy = ev.clientY - y0;
+    if (Math.abs(dx) + Math.abs(dy) > 3) moved = true; else if (!sp && !rs) return;
     if (sp) setListW(tg, w0 + dx);
     else if (fl) { const g = clampGeo(rs ? { ...g0, w: g0.w + dx, h: g0.h + dy } : { ...g0, x: g0.x + dx, y: g0.y + dy }); Object.assign(fl.style, { left: g.x + 'px', top: g.y + 'px', width: g.w + 'px', height: g.h + 'px' }); fl._g = g; }
   };

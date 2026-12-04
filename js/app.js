@@ -286,7 +286,7 @@ function rail() {
 function head(title, sub, right = '') {
   const busy = S.refreshing || S.extending;
   return `<header class="phead"><div class="col" style="gap:6px;min-width:0"><h1>${title}</h1><span class="sub">${sub}</span></div><div class="row wrap" style="gap:10px">${right}
-<a class="btn ghost askbtn" href="#ai" style="border:1px solid var(--ai-line)">${orb(28)}<span>Спросить помощника</span></a>
+<a class="btn ghost askbtn" href="#ai" data-tg="float" title="Чат с помощником поверх страницы" style="border:1px solid var(--ai-line)">${orb(28)}<span>Спросить помощника</span></a>
 <button class="btn ghost ${busy ? 'busy' : ''}" data-act="reload" title="${S.refreshing ? 'Обновляем данные…' : 'Обновить данные'}" aria-label="Обновить данные">${ico('refresh', 18)}</button></div></header>`;
 }
 const updatedText = () => `${shopLabel()}${S.refreshing ? ' · обновляем…' : S.loadedAt ? ' · данные Uzum на ' + (C.startOfDay(S.loadedAt) === C.startOfDay(Date.now()) ? timeHM(S.loadedAt) : dateDM(S.loadedAt) + ', ' + timeHM(S.loadedAt)) : ''}`;
