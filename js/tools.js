@@ -1,7 +1,7 @@
 // Инструменты помощника. Модель просит данные — браузер считает их по загруженным данным Uzum теми же функциями,
 // что и страницы кабинета. Поэтому цифры в ответе совпадают с кабинетом, а таблицы в чате строит код, не модель.
-import { S, ensureFrom, rangeLabel } from './app.js?v=18';
-import * as C from './calc.js?v=18';
+import { S, ensureFrom, rangeLabel } from './app.js?v=19';
+import * as C from './calc.js?v=19';
 
 const DAY = C.DAY;
 const r0 = v => (v === null || v === undefined || !Number.isFinite(v) ? null : Math.round(v));

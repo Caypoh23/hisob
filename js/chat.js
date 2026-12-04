@@ -1,13 +1,13 @@
 // «Помощник» в виде Telegram: список чатов (темы), переписка, меню бота, плавающее окно поверх кабинета.
 // Ответы даёт Claude Haiku через посредника Hisob. Цифры модель берёт инструментами из данных Uzum (tools.js),
 // таблицы рисует кабинет, грубые слова отсекаются до модели, а цену и заказы меняет только продавец кнопкой.
-import { S, doPrice, confirmOrders, errText } from './app.js?v=18';
-import * as C from './calc.js?v=18';
-import { api, auth } from './api.js?v=18';
-import { esc, fs, fp, timeHM, dateLong, ico, orb, toast, ask, plural, thumb } from './ui.js?v=18';
-import { TOOLS, STATUS, runTool, searchProducts, parsePeriod } from './tools.js?v=18';
-import { widgetHtml, widgetTable, widgetTitle, prepare } from './widgets.js?v=18';
-import { hasMat, maskMat, MAT_REPLY } from './moderation.js?v=18';
+import { S, doPrice, confirmOrders, errText } from './app.js?v=19';
+import * as C from './calc.js?v=19';
+import { api, auth } from './api.js?v=19';
+import { esc, fs, fp, timeHM, dateLong, ico, orb, toast, ask, plural, thumb } from './ui.js?v=19';
+import { TOOLS, STATUS, runTool, searchProducts, parsePeriod } from './tools.js?v=19';
+import { widgetHtml, widgetTable, widgetTitle, prepare } from './widgets.js?v=19';
+import { hasMat, maskMat, MAT_REPLY } from './moderation.js?v=19';
 
 // ---------------- хранение ----------------
 const KEY = 'hisob.chats', OLD = 'hisob.chat', FLOAT = 'hisob.float', LISTW = 'hisob.listw';
@@ -271,7 +271,7 @@ async function dataBlock(question) {
   const r0 = v => (v === null || v === undefined || !Number.isFinite(v) ? null : Math.round(v));
   const [rf, rt] = C.rangeOf(S.range), d = t => new Date(t).toLocaleDateString('ru-RU', { timeZone: 'Asia/Tashkent' });
   const R = S.sumR || {};
-  const neg = S.skus.map(s => ({ s, e: S.econ.get(s.skuId), st: S.stats30.get(C.skuKey(s.skuId)) })).filter(x => x.e && x.e.unit !== null && x.e.unit < 0 && x.st && x.st.units).sort((a, b) => a.e.unit - b.e.unit).slice(0, 5).map(x => `${x.s.title}${x.s.variant ? ' · ' + x.s.variant : ''}: ${r0(x.e.unit)} сум с продажи`);
+  const neg = S.skus.map(s => ({ s, e: S.econ.get(s.skuId), st: S.stats30.get(C.skuKey(s.skuId)) })).filter(x => x.e && x.e.unit !== null && x.e.unit < 0 && x.st && x.st.units).sort((a, b) => a.e.unit - b.e.unit).slice(0, 5).map(x => `${x.s.title}${x.s.variant ? ' · ' + x.s.variant : ''}: ${r0(x.e.unit)} сум с продажи при цене ${r0(x.e.price)}${x.s.price && Math.abs(x.s.price - x.e.price) > x.e.price * 0.01 ? ` (в карточке сейчас ${r0(x.s.price)})` : ''}`);
   const low = S.skus.map(s => ({ s, e: S.econ.get(s.skuId) })).filter(x => x.e && x.e.days !== null && x.e.days <= 7).sort((a, b) => a.e.days - b.e.days).slice(0, 5).map(x => `${x.s.title}${x.s.variant ? ' · ' + x.s.variant : ''}: ${x.e.stock <= 0 ? 'уже закончился' : '~' + Math.max(1, Math.round(x.e.days)) + ' дн.'}`);
   const data = {
     сейчас: new Date().toLocaleString('ru-RU', { timeZone: 'Asia/Tashkent' }), магазин: S.shopSel === 'all' ? S.shops.map(s => s.name) : (S.shops.find(s => String(s.id) === String(S.shopSel)) || {}).name,

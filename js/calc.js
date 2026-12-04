@@ -297,9 +297,12 @@ export function perSku(items, from, to) {
 // The price a sale actually happens at. The card price in Uzum is often the crossed-out one, and promotions move
 // the real price a lot (one ring: 90 000 in the card, sold at 90 000, 39 000 and 9 900 within a week). So the
 // economics of one sale use the average real price of the last 30 days, then the last sale's price, then the card.
-// A price the seller set in Hisob wins until new sales come.
-export function priceNow(sku, stats) {
+// Two things are surer than the average: a price the seller set in Hisob (until new sales come), and a recent sale
+// at the very price the card shows now — then the price has changed and the old promo sales no longer apply.
+export function priceNow(sku, stats, now = Date.now()) {
   if (sku.setPrice) return sku.setPrice;
+  const recent = sku.salePrice > 0 && sku._sDate && now - sku._sDate <= 14 * DAY;
+  if (recent && sku.price > 0 && Math.abs(sku.price - sku.salePrice) <= sku.salePrice * 0.01) return sku.salePrice;
   if (stats && stats.units > 0 && stats.revenue > 0) return stats.revenue / stats.units;
   return sku.salePrice || sku.price;
 }

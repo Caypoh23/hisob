@@ -1,8 +1,8 @@
-import { api, auth, ApiError, LOCAL, cancelPending, setProgress, limits } from './api.js?v=18';
-import * as C from './calc.js?v=18';
-import { esc, fs, fp, plural, timeHM, dateDM, dateLong, ico, orb, wordmark, thumb, delta, table, sortTable, toast, ask } from './ui.js?v=18';
-import { renderChat, bindChat, clearChat, syncFloat, refreshChat } from './chat.js?v=18';
-import { cache, keyFor } from './cache.js?v=18';
+import { api, auth, ApiError, LOCAL, cancelPending, setProgress, limits } from './api.js?v=19';
+import * as C from './calc.js?v=19';
+import { esc, fs, fp, plural, timeHM, dateDM, dateLong, ico, orb, wordmark, thumb, delta, table, sortTable, toast, ask } from './ui.js?v=19';
+import { renderChat, bindChat, clearChat, syncFloat, refreshChat } from './chat.js?v=19';
+import { cache, keyFor } from './cache.js?v=19';
 
 const DAY = C.DAY;
 export const S = {
@@ -148,7 +148,7 @@ export async function loadAll({ background = false, recheck = false } = {}) {
   if (!opened.length) {
     if (background && failed.length) { failRefresh(errText(failed[0].e)); return; }
     S.loading = false; S.refreshing = false; S.shops = []; S.periods = null;
-    S.err = { shops: closed.length && !failed.length ? `Ключ не открывает ни один из ${shops.length} магазинов. В кабинете Uzum → Настройки → Ключи API выберите магазины для этого ключа.` : errText(failed[0].e) };
+    S.err = { shops: closed.length && !failed.length ? `${shops.length === 1 ? 'Ключ не открывает ваш магазин.' : `Ключ не открывает ни один из ${shops.length} ${plural(shops.length, 'магазина', 'магазинов', 'магазинов')}.`} В кабинете Uzum → Настройки → Ключи API выберите магазины для этого ключа.` : errText(failed[0].e) };
     if (closed.length && !failed.length) closedStore.set([]);
     render(); return;
   }
@@ -310,7 +310,7 @@ const dayWord = n => plural(n, 'день', 'дня', 'дней');
 // ---------------- pages ----------------
 function insight() {
   const neg = S.skus.map(s => ({ s, e: S.econ.get(s.skuId), st: statsOf(s) })).filter(x => x.e.unit !== null && x.e.unit < 0 && x.st && x.st.units > 0).sort((a, b) => a.e.unit - b.e.unit)[0];
-  if (neg) return note(`«${esc(pn(neg.s))}» продаётся в минус: ${fs(neg.e.unit)} сум с каждой продажи (продано ${fs(neg.st.units)} шт за 30 дней).`, `<button class="btn pri sm" data-act="price" data-sku="${esc(neg.s.skuId)}">Изменить цену</button>${askBtn(`Что делать с товаром «${pn(neg.s)}»? Он продаётся в минус.`)}`);
+  if (neg) return note(`«${esc(pn(neg.s))}» продаётся в минус: ${fs(neg.e.unit)} сум с каждой продажи по ${fs(neg.e.price)} сум${neg.s.price && Math.abs(neg.s.price - neg.e.price) > neg.e.price * 0.01 ? ` (в карточке сейчас ${fs(neg.s.price)})` : ''}, продано ${fs(neg.st.units)} шт за 30 дней.`, `<button class="btn pri sm" data-act="price" data-sku="${esc(neg.s.skuId)}">Изменить цену</button>${askBtn(`Что делать с товаром «${pn(neg.s)}»? Он продаётся в минус.`)}`);
   const [, , mtd, , last] = S.periods;
   if (mtd.v.revenue && last.v.revenue && mtd.v.margin !== null && last.v.margin !== null && mtd.v.margin < last.v.margin - 1) return note(`маржа в этом месяце ${fp(mtd.v.margin)} — ниже, чем в прошлом (${fp(last.v.margin)}).`, askBtn('Почему упала маржа?'));
   const { out, soon } = stockAlerts();
@@ -370,7 +370,7 @@ function sumCard() {
   const a = S.sumR, p = S.sumPrev, prev = PREV[S.range.key] || PREV.custom;
   const mDelta = p && a.netMargin !== null && p.netMargin !== null && a.revenue && p.revenue ? delta(a.netMargin - p.netMargin, true, ' п.п.') : '';
   const items = [['Выручка', fs(a.revenue), change(a.revenue, p && p.revenue), 'сум'], ['Чистая прибыль', `<span class="${a.net < 0 ? 'apr' : 'gain'}">${fs(a.net)}</span>`, change(a.net, p && p.net), 'сум'],
-    ['Маржа', fp(a.netMargin), mDelta, ''], [`Заказы · товаров ${fs(a.units)} шт`, fs(a.orderCount), change(a.orderCount, p && p.orderCount), '']];
+    ['Маржа', fp(a.netMargin), mDelta, ''], [a.units ? `Заказы · товаров ${fs(a.units)} шт` : 'Заказы', fs(a.orderCount), change(a.orderCount, p && p.orderCount), '']];
   return `<div class="kpis">${items.map(([l, v, d, u]) => `<div class="kpi"><span class="l">${l}</span><span class="v num">${v}${u ? ` <small class="muted">${u}</small>` : ''}</span><span class="kd">${d ? `${d}<span class="muted">${prev}</span>` : '<span class="muted">&nbsp;</span>'}</span></div>`).join('')}</div>`;
 }
 
