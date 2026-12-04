@@ -70,19 +70,32 @@ export async function loadAll() {
     if (S.authFailed) { S.loginErr = LOGIN_ERR; auth.token = ''; }
     render(); return;
   }
-  const ids = allShopIds(), now = Date.now(), from = Math.min(C.monthStart(now, -1), C.startOfDay(now) - 31 * DAY);
+  const now = Date.now(), from = Math.min(C.monthStart(now, -1), C.startOfDay(now) - 31 * DAY);
   const base = limits.done;
   setProgress(done => { if (my !== gen) return; S.progress = done - base; const el = document.getElementById('loadProgress'); if (el) el.textContent = `Загружаем данные Uzum… ${S.progress} ${plural(S.progress, 'запрос', 'запроса', 'запросов')}`; });
-  // Sales, new orders and expenses first: they make the summary. Products of each shop come after.
-  const [fin, orders, pays, cards] = await Promise.allSettled([
-    api.finance(ids, from, now),
-    api.fbsOrders(ids, 'CREATED'),
-    api.expenses(ids, from, now),
-    (async () => { const a = []; for (const id of ids) a.push(await api.products(id)); const out = a.flat(); out.truncated = a.some(x => x.truncated); return out; })(),
-  ]);
+  // /v1/shops lists every shop of the seller, but a key may open only some of them, and a request naming a
+  // closed shop fails whole («Shop is not available»). Products are asked per shop, so they show which shops
+  // the key opens; sales, orders and expenses are then asked for those shops only.
+  const per = await Promise.all(S.shops.map(sh => api.products(sh.id).then(cards => ({ sh, cards }), e => ({ sh, e }))));
+  if (my !== gen) return;
+  const closed = per.filter(x => x.e && x.e instanceof ApiError && x.e.status === 403).map(x => x.sh);
+  const failed = per.filter(x => x.e && !closed.includes(x.sh));
+  const opened = per.filter(x => !x.e).map(x => x.sh);
+  S.closedShops = closed;
+  if (!opened.length) {
+    S.loading = false; S.shops = [];
+    S.err.shops = closed.length === per.length ? `Ключ не открывает ни один из ${per.length} магазинов. В кабинете Uzum → Настройки → Ключи API выберите магазины для этого ключа.` : errText(failed[0].e);
+    render(); return;
+  }
+  S.shops = opened.concat(failed.map(x => x.sh));
+  if (S.shopSel !== 'all' && !S.shops.some(s => String(s.id) === String(S.shopSel))) S.shopSel = 'all';
+  if (failed.length) S.warn.products = `Товары не загрузились: ${failed.map(x => x.sh.name || x.sh.id).join(', ')} — ${errText(failed[0].e)}`;
+  const ids = opened.map(s => s.id);
+  const [fin, orders, pays] = await Promise.allSettled([api.finance(ids, from, now), api.fbsOrders(ids, 'CREATED'), api.expenses(ids, from, now)]);
   if (my !== gen) return;
   const val = (r, key) => { if (r.status === 'fulfilled') return r.value; S.err[key] = errText(r.reason); return []; };
-  S.all = { cards: val(cards, 'products'), fin: val(fin, 'finance'), orders: val(orders, 'orders'), payments: val(pays, 'expenses') };
+  const cards = per.filter(x => !x.e).flatMap(x => x.cards); cards.truncated = per.some(x => x.cards && x.cards.truncated);
+  S.all = { cards, fin: val(fin, 'finance'), orders: val(orders, 'orders'), payments: val(pays, 'expenses') };
   if (S.all.cards.truncated) S.warn.products = 'У одного из магазинов больше 5000 товаров — показаны первые 5000.';
   if (S.all.fin.truncated) S.warn.finance = 'Продаж за два месяца больше 20 000 строк — посчитаны первые 20 000.';
   S.allSkus = C.normSkus(S.all.cards); S.idx = C.skuIndex(S.allSkus);
@@ -217,6 +230,7 @@ function pageHome() {
     html.push(WIDGETS[k][1]());
   }
   if (!html.length) html.push('<div class="empty">Все блоки скрыты. Нажмите «Настроить», чтобы вернуть нужные.</div>');
+  if (S.closedShops && S.closedShops.length) html.unshift(`<div class="banner" style="border-color:var(--line2);background:var(--s1)">Ключ открывает ${S.shops.length} ${plural(S.shops.length, 'магазин', 'магазина', 'магазинов')} из ${S.shops.length + S.closedShops.length} — здесь только ${S.shops.length === 1 ? 'он' : 'они'}. <a href="#settings">Подробнее</a></div>`);
   return `${head('Сводка', updated(), `<button class="btn ghost" data-act="widgets">${ico('grid', 18)}Настроить</button>`)}${errBanner(['finance', 'products', 'orders', 'expenses'])}${html.join('')}`;
 }
 
@@ -348,6 +362,7 @@ function pageSettings() {
 <section class="card"><div class="chead"><h2>Ключ Uzum Seller API</h2><span class="row wrap" style="gap:10px"><span class="pill ${S.shops.length ? 'ok' : 'bad'}">${S.shops.length ? 'Подключено' : 'Нет доступа'}</span><button class="btn ghost sm" data-act="check">Проверить</button><button class="btn ghost sm" data-act="logout">Сменить ключ</button></span></div>
 <span class="muted">Ключ хранится только в этом браузере: ${esc(auth.token.slice(0, 4))}…${esc(auth.token.slice(-4))}</span>
 ${checks.length ? table([{ t: 'Что проверили' }, { t: 'Ответ Uzum' }, { t: 'Для чего' }], checks.map(c => [`<b>${c.name}</b>`, `<span class="pill ${c.ok === null ? 'idle' : c.ok ? 'ok' : 'bad'}">${c.ok === null ? 'проверяем…' : c.ok ? 'Работает' : esc(c.err)}</span>`, `<span class="t2">${c.why}</span>`])) : ''}
+${S.closedShops && S.closedShops.length ? `<div class="banner" style="border-color:var(--line2);background:var(--s2)">Ключ открывает ${S.shops.length} ${plural(S.shops.length, 'магазин', 'магазина', 'магазинов')} из ${S.shops.length + S.closedShops.length}. Закрыты: ${esc(S.closedShops.map(s => s.name || s.id).join(', '))}. Чтобы видеть их в Hisob, в кабинете Uzum → Настройки → Ключи API откройте ключу эти магазины или создайте ключ для них.</div>` : ''}
 <span class="foot">Право менять цены и подтверждать заказы проверится при первом действии — Hisob ничего не меняет без вашего «да».</span></section>
 <section class="card"><div class="chead"><h2>Магазин и вид</h2></div>
 <div class="row wrap" style="gap:12px"><label class="col grow" style="gap:6px;min-width:220px"><span class="muted" style="font-size:13px">Магазин</span>${shopSelect('height:44px;border-radius:14px;border:1px solid var(--line2);background:var(--s1);padding:0 12px;font-weight:600')}</label>
@@ -523,7 +538,7 @@ async function importPurchase(file) {
 
 function logout() {
   gen++; cancelPending(); auth.token = '';
-  Object.assign(S, { all: { cards: [], fin: [], orders: [], payments: [] }, allSkus: [], shops: [], cards: [], skus: [], skuMap: new Map(), idx: null, fin: [], orders: [], payments: [], ordersCache: {}, periods: null, stats30: new Map(), econ: new Map(), abc: new Map(), checks: null, sample: {}, diag: {}, err: {}, warn: {}, loading: false, loginErr: '', importMsg: '', shopSel: 'all', loadedAt: null });
+  Object.assign(S, { all: { cards: [], fin: [], orders: [], payments: [] }, allSkus: [], shops: [], cards: [], skus: [], skuMap: new Map(), idx: null, fin: [], orders: [], payments: [], ordersCache: {}, periods: null, stats30: new Map(), econ: new Map(), abc: new Map(), checks: null, sample: {}, diag: {}, err: {}, warn: {}, loading: false, loginErr: '', importMsg: '', shopSel: 'all', loadedAt: null, closedShops: [] });
   clearChat(); localStorage.removeItem('hisob.shop'); sessionStorage.removeItem('hisob.q');
   history.replaceState(null, '', location.pathname + location.search);
   render();
