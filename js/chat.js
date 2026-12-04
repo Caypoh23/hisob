@@ -1,13 +1,13 @@
 // «Помощник» в виде Telegram: список чатов (темы), переписка, меню бота, плавающее окно поверх кабинета.
 // Ответы даёт Claude Haiku через посредника Hisob. Цифры модель берёт инструментами из данных Uzum (tools.js),
 // таблицы рисует кабинет, грубые слова отсекаются до модели, а цену и заказы меняет только продавец кнопкой.
-import { S, doPrice, confirmOrders, errText } from './app.js?v=19';
-import * as C from './calc.js?v=19';
-import { api, auth } from './api.js?v=19';
-import { esc, fs, fp, timeHM, dateLong, ico, orb, toast, ask, plural, thumb } from './ui.js?v=19';
-import { TOOLS, STATUS, runTool, searchProducts, parsePeriod } from './tools.js?v=19';
-import { widgetHtml, widgetTable, widgetTitle, prepare } from './widgets.js?v=19';
-import { hasMat, maskMat, MAT_REPLY } from './moderation.js?v=19';
+import { S, doPrice, confirmOrders, errText } from './app.js?v=20';
+import * as C from './calc.js?v=20';
+import { api, auth } from './api.js?v=20';
+import { esc, fs, fp, timeHM, dateLong, ico, orb, toast, ask, plural, thumb } from './ui.js?v=20';
+import { TOOLS, STATUS, runTool, searchProducts, parsePeriod } from './tools.js?v=20';
+import { widgetHtml, widgetTable, widgetTitle, prepare } from './widgets.js?v=20';
+import { hasMat, maskMat, MAT_REPLY } from './moderation.js?v=20';
 
 // ---------------- хранение ----------------
 const KEY = 'hisob.chats', OLD = 'hisob.chat', FLOAT = 'hisob.float', LISTW = 'hisob.listw';
