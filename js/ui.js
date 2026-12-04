@@ -95,3 +95,23 @@ export function ask(title, body, buttons) {
     const inp = d.querySelector('input'); if (inp) inp.focus();
   });
 }
+
+// Money fields (input[data-money]): digits only, grouped by thousands while typing — «95909» reads «95 909».
+// The caret stays after the same digit, so editing in the middle works as usual.
+export function fmtMoney(el) {
+  const before = el.value.slice(0, el.selectionStart ?? el.value.length).replace(/\D/g, '').length;
+  const digits = el.value.replace(/\D/g, '').replace(/^0+(?=\d)/, '').slice(0, 13);
+  const out = digits.replace(/\B(?=(\d{3})+(?!\d))/g, '\u00a0');
+  if (out === el.value) return;
+  el.value = out;
+  if (document.activeElement === el) { let pos = 0, seen = 0; while (pos < out.length && seen < before) { if (/\d/.test(out[pos])) seen++; pos++; } el.setSelectionRange(pos, pos); }
+}
+export const moneyFields = root => root.querySelectorAll('input[data-money]').forEach(fmtMoney);
+document.addEventListener('input', e => { if (e.target.matches && e.target.matches('input[data-money]')) fmtMoney(e.target); }, true);
+// Backspace right after a space (or Delete right before one) removes the digit next to it, not just the space.
+document.addEventListener('keydown', e => {
+  const el = e.target; if (!el.matches || !el.matches('input[data-money]') || el.selectionStart !== el.selectionEnd) return;
+  const i = el.selectionStart, sep = c => c === '\u00a0' || c === ' ';
+  if (e.key === 'Backspace' && i > 0 && sep(el.value[i - 1])) el.setSelectionRange(i - 1, i - 1);
+  else if (e.key === 'Delete' && sep(el.value[i])) el.setSelectionRange(i + 1, i + 1);
+}, true);

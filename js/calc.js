@@ -48,7 +48,8 @@ export const toMs = v => {
 };
 
 // Uzum gives SKU photos as a bare folder URL; the file name picks the size.
-export const imgUrl = (u, size = 80) => { if (!u) return ''; const s = String(u); return /\.(jpe?g|png|webp|gif)(\?|$)/i.test(s) ? s : s.replace(/\/+$/, '') + `/t_product_${size}_high.jpg`; };
+// Uzum photos: «…/<id>» or «…/<id>/t_product_80_low» → «…/<id>/t_product_<size>_high.jpg» (540 is the big one, 3:4)
+export const imgUrl = (u, size = 80) => { if (!u) return ''; const s = String(u); return /\.(jpe?g|png|webp|gif)(\?|$)/i.test(s) ? s : s.replace(/\/+$/, '').replace(/\/t_product_\d+_[a-z]+$/i, '') + `/t_product_${size}_high.jpg`; };
 export const imgOf = p => { const ph = p && p.photo; if (!ph) return ''; const v = ph['80'] || ph['120'] || ph['240'] || Object.values(ph)[0]; return (v && (v.high || v.low)) || ''; };
 
 export const num = v => (typeof v === 'number' && Number.isFinite(v) ? v : (v !== null && v !== undefined && v !== '' && typeof v !== 'boolean' && Number.isFinite(Number(v)) ? Number(v) : null));
@@ -82,6 +83,9 @@ export function normSkus(cards) {
         code: s.sellerItemCode || s.article || (s.barcode ? String(s.barcode) : '') || String(s.skuId),
         article: s.article || '', sellerItemCode: s.sellerItemCode || '', barcode: s.barcode ? String(s.barcode) : '',
         image: imgUrl(s.previewImage) || imgUrl(c.previewImg) || imgUrl(c.image),
+        imageBig: imgUrl(s.previewImage, 540) || imgUrl(c.previewImg, 540) || imgUrl(c.image, 540),
+        category: c.category || '', rating: num(c.rating), reviews: num(c.feedbackQuantity),
+        status: (s.status && s.status.title) || (c.status && c.status.title) || '',
         price: num(s.price), purchaseUzum: num(s.purchasePrice) || null, commissionRaw,
         stockFbo: num(s.quantityActive) || 0, stockFbs: num(s.quantityFbs) || 0,
         sold: num(s.quantitySold) || 0, returned: num(s.quantityReturned) || 0, retPct: num(s.returnedPercentage),

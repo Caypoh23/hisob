@@ -1,8 +1,8 @@
-import { api, auth, ApiError, LOCAL, cancelPending, setProgress, limits } from './api.js?v=20';
-import * as C from './calc.js?v=20';
-import { esc, fs, fp, plural, timeHM, dateDM, dateLong, ico, orb, wordmark, thumb, delta, table, sortTable, toast, ask } from './ui.js?v=20';
-import { renderChat, bindChat, clearChat, syncFloat, refreshChat } from './chat.js?v=20';
-import { cache, keyFor } from './cache.js?v=20';
+import { api, auth, ApiError, LOCAL, cancelPending, setProgress, limits } from './api.js?v=21';
+import * as C from './calc.js?v=21';
+import { esc, fs, fp, plural, timeHM, dateDM, dateLong, ico, orb, wordmark, thumb, delta, table, sortTable, toast, ask, fmtMoney, moneyFields } from './ui.js?v=21';
+import { renderChat, bindChat, clearChat, syncFloat, refreshChat } from './chat.js?v=21';
+import { cache, keyFor } from './cache.js?v=21';
 
 const DAY = C.DAY;
 export const S = {
@@ -28,6 +28,8 @@ function applyShop() {
   S.skus = S.allSkus.filter(s => inShop(s.shopId)); S.skuMap = new Map(S.skus.map(s => [String(s.skuId), s]));
 }
 const shopLabel = () => S.shopSel === 'all' ? (S.shops.length > 1 ? `Все магазины (${S.shops.length})` : (S.shops[0] && S.shops[0].name) || '') : ((S.shops.find(s => String(s.id) === String(S.shopSel)) || {}).name || '');
+// A product's photo and name lead to its page; without a matched SKU they stay plain text.
+const plink = (s, inner) => s ? `<a class="pname plink" href="#product/${esc(s.skuId)}" title="Открыть карточку товара">${inner}</a>` : `<span class="pname">${inner}</span>`;
 const skuById = id => S.skuMap.get(String(id)) || S.allSkus.find(s => String(s.skuId) === String(id));
 const statsOf = s => S.stats30.get(C.skuKey(s.skuId));
 const pn = s => s.title + (s.variant ? ' · ' + s.variant : '');
@@ -280,7 +282,7 @@ function shopSelect(style = '') {
   return `<select data-act="shop" aria-label="Магазин" style="${style}">${all}${S.shops.map(s => `<option value="${esc(s.id)}" ${String(S.shopSel) === String(s.id) ? 'selected' : ''}>${esc(s.name || 'Магазин ' + s.id)}</option>`).join('')}</select>`;
 }
 function rail() {
-  const items = PAGES.map(([k, i, t]) => `<a class="ritem" href="#${k}" ${S.page === k ? 'aria-current="page"' : ''} title="${t}">${ico(i, 20)}<span class="lbl">${t}</span>${k === 'orders' && S.orders.length ? `<span class="badge">${S.orders.length}</span>` : ''}</a>`).join('');
+  const items = PAGES.map(([k, i, t]) => `<a class="ritem" href="#${k}" ${S.page === k || (S.page === 'product' && k === 'products') ? 'aria-current="page"' : ''} title="${t}">${ico(i, 20)}<span class="lbl">${t}</span>${k === 'orders' && S.orders.length ? `<span class="badge">${S.orders.length}</span>` : ''}</a>`).join('');
   return `<aside class="rail"><div class="brand" style="padding:0 10px">${wordmark()}</div>
 <nav aria-label="Разделы">${items}<a class="ritem ai" href="#ai" ${S.page === 'ai' ? 'aria-current="page"' : ''} title="Помощник">${ico('bolt', 20)}<span class="lbl">Помощник</span></a>
 <span class="sep"></span><a class="ritem" href="#settings" ${S.page === 'settings' ? 'aria-current="page"' : ''} title="Подключения">${ico('plug', 20)}<span class="lbl">Подключения</span></a></nav>
@@ -289,9 +291,9 @@ function rail() {
 <div class="row" style="gap:6px"><button class="ritem grow" data-act="theme" style="justify-content:center">${ico(theme.get() === 'dark' ? 'sun' : 'moon', 18)}<span class="lbl">${theme.get() === 'dark' ? 'Светлая' : 'Тёмная'}</span></button><button class="ritem" data-act="logout" title="Выйти" aria-label="Выйти">${ico('logout', 18)}</button></div></div></aside>`;
 }
 
-function head(title, sub, right = '') {
+function head(title, sub, right = '', pre = '') {
   const busy = S.refreshing || S.extending;
-  return `<header class="phead"><div class="col" style="gap:6px;min-width:0"><h1>${title}</h1><span class="sub">${sub}</span></div><div class="row wrap" style="gap:10px">${right}
+  return `<header class="phead"><div class="col" style="gap:6px;min-width:0">${pre}<h1>${title}</h1><span class="sub">${sub}</span></div><div class="row wrap" style="gap:10px">${right}
 <a class="btn ghost askbtn" href="#ai" data-tg="float" title="Чат с помощником поверх страницы" style="border:1px solid var(--ai-line)">${orb(28)}<span>Спросить помощника</span></a>
 <button class="btn ghost ${busy ? 'busy' : ''}" data-act="reload" title="${S.refreshing ? 'Обновляем данные…' : 'Обновить данные'}" aria-label="Обновить данные">${ico('refresh', 18)}</button></div></header>`;
 }
@@ -334,8 +336,8 @@ function periodsTable() {
 // Bars of net profit for a period: by hour for a day or two, by day up to two months, by week beyond.
 // Losses go below the zero line. Only past time is drawn.
 const stepFor = (from, to) => { const days = (to - from) / DAY; return days <= 2 ? C.HOUR : days > 62 ? 7 * DAY : DAY; };
-function bars(from, to) {
-  const step = stepFor(from, to), d = C.series(S.fin, S.payments, from, to, step, S.finIdx);
+function bars(from, to, items = S.fin, payments = S.payments) {
+  const step = stepFor(from, to), d = C.series(items, payments, from, to, step, S.finIdx);
   if (!d.some(x => x.profit || x.revenue)) return { step, d, html: `<div class="chart-empty muted">Продаж за ${esc(rangeLabel().toLowerCase())} нет</div>` };
   const maxP = Math.max(0, ...d.map(x => x.profit)), maxN = Math.max(0, ...d.map(x => -x.profit)), tot = (maxP + maxN) || 1, zero = maxN / tot * 100;
   const best = d.reduce((b, x, i) => (x.profit > 0 && (b < 0 || x.profit > d[b].profit) ? i : b), -1);
@@ -343,7 +345,7 @@ function bars(from, to) {
   const cols = d.map((x, i) => {
     const h = Math.abs(x.profit) / tot * 100;
     const bar = x.profit ? `<i class="${x.profit < 0 ? 'neg' : i === best ? 'peak' : ''}" style="${x.profit < 0 ? `top:${(100 - zero).toFixed(2)}%` : `bottom:${zero.toFixed(2)}%`};height:max(2px, ${h.toFixed(2)}%)"></i>` : '';
-    return `<span class="c" data-tip="${esc(lab(x))}|${esc(fs(x.profit))} сум прибыли|${esc(fs(x.revenue))} сум выручки">${bar}</span>`;
+    return `<span class="c" data-tip="${esc(lab(x))}|${esc(fs(x.profit))} сум прибыли|${esc(fs(x.revenue))} сум выручки${x.units ? ` · ${esc(fs(x.units))} шт` : ''}">${bar}</span>`;
   }).join('');
   const tick = x => step === C.HOUR ? (d.length > 24 ? `${shortDate(x.t)} ${timeHM(x.t)}` : timeHM(x.t)) : shortDate(x.t);
   const mid = d[Math.floor((d.length - 1) / 2)];
@@ -397,7 +399,7 @@ function todoCard() {
 function topCard() {
   const rows = [...S.statsR.values()].filter(r => r.units > 0).sort((a, b) => b.revenue - a.revenue).slice(0, 10), lbl = esc(rangeLabel().toLowerCase());
   if (!rows.length) return `<section class="card"><h2>Лучшие товары · ${lbl}</h2><div class="empty">Продаж за период нет</div></section>`;
-  const t = rows.map(r => { const s = r.sku; return [`<span class="pname">${thumb((s && s.image) || r.img)}<span class="col" style="min-width:0"><b class="ellipsis">${esc(s ? s.title : r.title)}</b><span class="muted" style="font-size:13px">${esc(s ? s.variant || s.code : r.variant)}</span></span></span>`, fs(r.units), fs(r.revenue), `<span class="${r.profit < 0 ? 'apr' : 'gain'}" style="font-weight:700">${fs(r.profit)}</span>`, `<span class="${r.profit < 0 ? 'apr' : ''}">${fp(r.revenue ? r.profit / r.revenue * 100 : null, 0)}</span>`, S.abcR.get(r.key) || '']; });
+  const t = rows.map(r => { const s = r.sku; return [plink(s, `${thumb((s && s.image) || r.img)}<span class="col" style="min-width:0"><b class="ellipsis">${esc(s ? s.title : r.title)}</b><span class="muted" style="font-size:13px">${esc(s ? s.variant || s.code : r.variant)}</span></span>`), fs(r.units), fs(r.revenue), `<span class="${r.profit < 0 ? 'apr' : 'gain'}" style="font-weight:700">${fs(r.profit)}</span>`, `<span class="${r.profit < 0 ? 'apr' : ''}">${fp(r.revenue ? r.profit / r.revenue * 100 : null, 0)}</span>`, S.abcR.get(r.key) || '']; });
   return `<section class="card"><div class="chead"><h2>Лучшие товары · ${lbl}</h2><a href="#products" class="btn ghost sm" data-filter="all">Все товары</a></div>${table([{ t: 'Товар' }, { t: 'Продано', r: 1 }, { t: 'Выручка, сум', r: 1 }, { t: 'Прибыль, сум', r: 1 }, { t: 'Маржа', r: 1 }, { t: 'ABC', r: 1 }], t, { hl: i => rows[i].profit < 0 })}</section>`;
 }
 
@@ -458,7 +460,7 @@ function pageOrders() {
   else {
     const now = Date.now();
     const rows = list.map(o => {
-      const items = (o.orderItems || []).map(it => { const s = it._sku; return `<span class="pname">${thumb(s && s.image, 36)}<span class="col" style="min-width:0"><b class="ellipsis" style="max-width:340px">${esc(it.productTitle || (s && s.title) || it.skuTitle || it.title || 'Товар')}</b><span class="muted" style="font-size:13px">${esc([it.skuCharValue || (s && s.variant) || it.skuTitle || '', (C.num(it.amount) || 1) + ' шт'].filter(Boolean).join(' · '))}</span></span></span>`; }).join('<span style="height:8px;display:block"></span>');
+      const items = (o.orderItems || []).map(it => { const s = it._sku; return plink(s, `${thumb(s && s.image, 36)}<span class="col" style="min-width:0"><b class="ellipsis" style="max-width:340px">${esc(it.productTitle || (s && s.title) || it.skuTitle || it.title || 'Товар')}</b><span class="muted" style="font-size:13px">${esc([it.skuCharValue || (s && s.variant) || it.skuTitle || '', (C.num(it.amount) || 1) + ' шт'].filter(Boolean).join(' · '))}</span></span>`); }).join('<span style="height:8px;display:block"></span>');
       const created = C.toMs(o.dateCreated), au = C.toMs(o.acceptUntil), du = C.toMs(o.deliverUntil);
       let when;
       if (key === 'new' && au) { const left = Math.round((au - now) / 60000); when = `<span class="${left < 60 ? 'apr' : ''}" style="font-weight:700">${left <= 0 ? 'срок вышел' : minutes(left)}</span>`; }
@@ -490,7 +492,7 @@ function pageProducts() {
   const seg = `<div class="seg" role="group" aria-label="Фильтр">${[['all', 'Все'], ['neg', 'В минусе'], ['low', 'Кончаются'], ['nopurchase', 'Без закупки']].map(([k, t]) => `<button data-act="pfilter" data-v="${k}" aria-pressed="${S.prodFilter === k}">${t} · ${counts[k]}</button>`).join('')}</div>`;
   const shown = list.slice(0, S.prodLimit);
   const rows = shown.map(({ s, e, sr }) => [
-    `<span class="pname">${thumb(s.image)}<span class="col" style="min-width:0"><b class="ellipsis" style="max-width:210px" title="${esc(s.title)}">${esc(s.title)}</b><span class="muted" style="font-size:13px">${esc(s.variant ? s.variant + ' · ' : '')}${esc(s.code)}${s.blocked ? ' · <span class="apr">заблокирован</span>' : ''}</span></span></span>`,
+    plink(s, `${thumb(s.image)}<span class="col" style="min-width:0"><b class="ellipsis" style="max-width:210px" title="${esc(s.title)}">${esc(s.title)}</b><span class="muted" style="font-size:13px">${esc(s.variant ? s.variant + ' · ' : '')}${esc(s.code)}${s.blocked ? ' · <span class="apr">заблокирован</span>' : ''}</span></span>`),
     `${fs(e.price)}${e.listPrice && e.price && Math.abs(e.listPrice - e.price) / e.price > 0.03 ? `<br><span class="muted" style="font-size:12px" title="Цена в карточке Uzum">в карточке ${fs(e.listPrice)}</span>` : ''}`,
     `<button class="btn ghost sm" data-act="purchase" data-sku="${esc(s.skuId)}" style="min-width:96px;justify-content:flex-end">${e.purchase === null ? '<span class="apr">указать</span>' : fs(e.purchase)}</button>`,
     fs(e.comm), e.logi === null ? '<span class="muted">—</span>' : fs(e.logi),
@@ -501,10 +503,91 @@ function pageProducts() {
     S.abcR.get(C.skuKey(s.skuId)) || '<span class="muted">—</span>',
     `<button class="btn ghost sm" data-act="price" data-sku="${esc(s.skuId)}">Цена</button>`]);
   const more = list.length > shown.length ? `<div class="row" style="justify-content:center"><button class="btn ghost" data-act="pmore">Показать ещё ${Math.min(200, list.length - shown.length)} из ${list.length - shown.length}</button></div>` : '';
-  const body = S.skus.length ? (rows.length ? table([{ t: 'Товар', title: 'По названию' }, { t: 'Цена, сум', r: 1, title: 'Средняя цена, по которой товар продавался последние 30 дней (с учётом скидок и акций). Если продаж не было — цена последней продажи или из карточки' }, { t: 'Закупка, сум', r: 1, title: 'Сколько вы платите за 1 шт. Нажмите на цифру, чтобы изменить' }, { t: 'Комиссия, сум', r: 1, title: 'Комиссия Uzum с одной продажи по этой цене' }, { t: 'Логистика, сум', r: 1, title: 'Доставка Uzum на одну продажу, в среднем за 30 дней' }, { t: 'С продажи, сум', r: 1, title: 'Цена − закупка − комиссия − логистика' }, { t: 'Маржа', r: 1, title: '«С продажи» в процентах от цены' }, { t: `Продано, шт · ${esc(rangeLabel())}`, r: 1, title: 'Продано за выбранный период' }, { t: 'Остаток, шт', r: 1, title: 'FBO + FBS на складах' }, { t: 'Хватит, дн', r: 1, title: 'Остаток ÷ продажи в день за последние 30 дней' }, { t: 'ABC', r: 1, title: 'A — 80% выручки периода, B — следующие 15%, C — остальное' }, { t: '', r: 1 }], rows, { hl: i => shown[i].e.unit !== null && shown[i].e.unit < 0, cls: 'wide', state: 'products', sort: S.prodSort }) + more : '<div class="empty">Ничего не нашли</div>') : '<div class="empty">Товаров нет</div>';
+  const body = S.skus.length ? (rows.length ? table([{ t: 'Товар', title: 'По названию' }, { t: 'Цена, сум', r: 1, title: 'Цена, по которой товар продаётся сейчас: средняя цена продаж за 30 дней с учётом скидок и акций. Если недавняя продажа прошла по цене из карточки — эта цена. Без продаж — цена из карточки' }, { t: 'Закупка, сум', r: 1, title: 'Сколько вы платите за 1 шт. Нажмите на цифру, чтобы изменить' }, { t: 'Комиссия, сум', r: 1, title: 'Комиссия Uzum с одной продажи по этой цене' }, { t: 'Логистика, сум', r: 1, title: 'Доставка Uzum на одну продажу, в среднем за 30 дней' }, { t: 'С продажи, сум', r: 1, title: 'Цена − закупка − комиссия − логистика' }, { t: 'Маржа', r: 1, title: '«С продажи» в процентах от цены' }, { t: `Продано, шт · ${esc(rangeLabel())}`, r: 1, title: 'Продано за выбранный период' }, { t: 'Остаток, шт', r: 1, title: 'FBO + FBS на складах' }, { t: 'Хватит, дн', r: 1, title: 'Остаток ÷ продажи в день за последние 30 дней' }, { t: 'ABC', r: 1, title: 'A — 80% выручки периода, B — следующие 15%, C — остальное' }, { t: '', r: 1 }], rows, { hl: i => shown[i].e.unit !== null && shown[i].e.unit < 0, cls: 'wide', state: 'products', sort: S.prodSort }) + more : '<div class="empty">Ничего не нашли</div>') : '<div class="empty">Товаров нет</div>';
   return `${head('Товары', `${S.skus.length} SKU · ${updated()}`)}${toolbar()}${errBanner(['products'])}
 <section class="card"><div class="chead">${seg}<label class="search">${ico('search', 18, 'var(--t3)')}<input data-act="pquery" value="${esc(S.prodQuery)}" placeholder="Название, артикул или штрихкод" aria-label="Поиск товара"></label></div>${body}
-<span class="foot">«Цена» — средняя цена реальных продаж за 30 дней: в карточке Uzum часто стоит цена до скидки. «Продано» и ABC — за выбранный период. «С продажи» = цена − закупка − комиссия − логистика; комиссия и логистика — по последним 30 дням. «Хватит» = остаток FBO + FBS ÷ продажи в день за 30 дней.</span></section>`;
+<span class="foot">«Цена» — по ней товар продаётся сейчас: средняя цена продаж за 30 дней или, если цену недавно поменяли, новая цена из карточки. Нажмите на товар — откроется его страница со всеми цифрами и ссылкой на Uzum. «Продано» и ABC — за выбранный период. «С продажи» = цена − закупка − комиссия − логистика; комиссия и логистика — по последним 30 дням. «Хватит» = остаток FBO + FBS ÷ продажи в день за 30 дней.</span></section>`;
+}
+
+// Prices worth knowing for a SKU: without a loss, and with 20% or 30% margin — at the commission share and logistics
+// of the last 30 days, rounded up to 100 sum. Null when the purchase or the commission is unknown.
+export function priceMarks(e) {
+  const share = e && e.price && e.comm !== null && e.comm !== undefined ? e.comm / e.price : null;
+  const fixed = e && e.purchase !== null && e.purchase !== undefined ? e.purchase + (e.logi || 0) : null;
+  if (share === null || fixed === null) return null;
+  const at = m => (share + m < 1 ? Math.ceil(fixed / (1 - share - m) / 100) * 100 : null);
+  return { share, even: at(0), m20: at(0.2), m30: at(0.3) };
+}
+const unitAt = (e, p) => p - e.purchase - (e.price ? e.comm / e.price * p : e.comm) - (e.logi || 0);
+
+// ---------------- product page ----------------
+// Everything about one SKU in one place: photo, codes and a link to Uzum, the economics of a sale, stock, sales of the
+// chosen period with a chart, the other variants of the product, the latest sales and why they came back.
+const uzumUrl = s => `https://uzum.uz/ru/product/${encodeURIComponent(s.productId)}?skuId=${encodeURIComponent(s.skuId)}`;
+const copyChip = (label, v) => v ? `<button class="chip" data-act="copy" data-v="${esc(v)}" title="Скопировать">${esc(label)} <b>${esc(v)}</b>${ico('copy', 14)}</button>` : '';
+const ROW_STATUS = it => (it.status !== 'CANCELED' && C.num(it.amountReturns) > 0) ? '<span class="apr">Возврат</span>' : it.status === 'CANCELED' ? (it.dateIssued ? `<span class="apr">Возврат</span>` : '<span class="muted">Отменён</span>') : it.status === 'TO_WITHDRAW' ? '<span class="gain">Выдан</span>' : 'В пути';
+function pageProduct(id) {
+  const s = skuById(id);
+  const back = S.backHash && !S.backHash.startsWith('#product') ? S.backHash : '#products';
+  const backName = ({ home: 'Сводка', orders: 'Заказы', products: 'Товары', finance: 'Финансы', returns: 'Возвраты', ai: 'Помощник' })[back.slice(1).split('/')[0]] || 'Товары';
+  const backLink = `<a class="backlink" href="${esc(back)}">${ico('back', 18)}${esc(backName)}</a>`;
+  if (!s) return `${head('Товар', updated(), '', backLink)}<section class="card"><div class="empty">Товар не найден: его нет среди товаров ${esc(shopLabel())}. <a href="#products">Все товары</a></div></section>`;
+  const e = S.econ.get(s.skuId) || C.unitEconomics(s, statsOf(s)), [from, to] = C.rangeOf(S.range), [pf, pt] = C.prevRange(S.range), key = C.skuKey(s.skuId);
+  const rows = S.fin.filter(r => r._sku === s);
+  const zero = { units: 0, revenue: 0, profit: 0, returns: 0, cancels: 0, causes: {}, cancelCauses: {} };
+  const cur = C.perSku(rows, from, to).get(key) || zero, prev = S.loadedFrom && pf >= S.loadedFrom ? C.perSku(rows, pf, pt).get(key) || zero : null;
+  const ch = (v, pv) => (prev && pv ? delta((v - pv) / Math.abs(pv) * 100) : '');
+  const prevTxt = PREV[S.range.key] || PREV.custom;
+  const retShare = cur.units + cur.returns ? cur.returns / (cur.units + cur.returns) * 100 : null;
+  const kpi = (l, v, d, u = '') => `<div class="kpi"><span class="l">${l}</span><span class="v num">${v}${u ? ` <small class="muted">${u}</small>` : ''}</span><span class="kd">${d ? `${d}<span class="muted">${prevTxt}</span>` : '<span class="muted">&nbsp;</span>'}</span></div>`;
+  const kpis = `<div class="kpis">${kpi('Продано', fs(cur.units), ch(cur.units, prev && prev.units), 'шт')}${kpi('Выручка', fs(cur.revenue), ch(cur.revenue, prev && prev.revenue), 'сум')}${kpi('Прибыль', `<span class="${cur.profit < 0 ? 'apr' : cur.profit > 0 ? 'gain' : ''}">${fs(cur.profit)}</span>`, ch(cur.profit, prev && prev.profit), 'сум')}${kpi('Возвраты', fs(cur.returns), '', retShare === null || !cur.returns ? 'шт' : `шт · ${fp(retShare, 0)}`)}</div>`;
+
+  // the hero: photo, name, codes, actions
+  const meta = [s.category, s.rating ? `★ ${String(s.rating).replace('.', ',')}${s.reviews ? ` · ${fs(s.reviews)} ${plural(s.reviews, 'отзыв', 'отзыва', 'отзывов')}` : ''}` : '', s.status, s.blocked ? '<span class="apr">заблокирован</span>' : ''].filter(Boolean);
+  const hero = `<section class="card phero"><a class="pphoto" href="${esc(uzumUrl(s))}" target="_blank" rel="noopener" title="Открыть на Uzum">${s.imageBig ? `<img src="${esc(s.imageBig)}" alt="" onerror="this.remove()">` : ico('box', 40, 'var(--t3)')}</a>
+<div class="ptt col" style="gap:6px;min-width:0"><h2 class="ptitle">${esc(s.title)}</h2>${s.variant ? `<span class="pvar">${esc(s.variant)}</span>` : ''}${meta.length ? `<span class="muted" style="font-size:14px">${meta.map(m => m.startsWith('<') ? m : esc(m)).join(' · ')}</span>` : ''}</div>
+<div class="pcodes row wrap" style="gap:8px">${copyChip('Артикул на Uzum', s.productId ? 'UM' + s.productId : '')}${copyChip('Код продавца', s.sellerItemCode || s.article || s.skuFullTitle)}${copyChip('Штрихкод', s.barcode)}</div>
+<div class="pacts row wrap" style="gap:10px"><a class="btn pri" href="${esc(uzumUrl(s))}" target="_blank" rel="noopener">Открыть на Uzum ${ico('expand', 16)}</a><button class="btn ghost" data-act="price" data-sku="${esc(s.skuId)}">Изменить цену</button><button class="btn ghost" data-act="purchase" data-sku="${esc(s.skuId)}">${e.purchase === null ? 'Указать закупку' : 'Закупка ' + fs(e.purchase)}</button>${askBtn(`Расскажи про товар «${pn(s)}»: как он продаётся и что улучшить?`).replace('>Спросить<', '>Спросить помощника<')}</div></section>`;
+
+  // one sale at today's price
+  const pm = priceMarks(e), share = e.price && e.comm !== null ? e.comm / e.price : null, even = pm && pm.even, m20 = pm && pm.m20;
+  const basis = s.setPrice ? 'цена, которую вы поставили' : e.price === s.salePrice && s.price && Math.abs(s.price - e.price) <= e.price * 0.01 ? 'цена в карточке, по ней прошла последняя продажа' : statsOf(s) && statsOf(s).units ? 'средняя цена продаж за 30 дней' : 'цена в карточке';
+  const line = (l, v, cls = '', note = '') => `<div class="eline ${cls}"><span>${l}${note ? `<span class="muted"> · ${note}</span>` : ''}</span><b class="num">${v}</b></div>`;
+  const econ = `<section class="card"><div class="chead"><h2>Одна продажа</h2><span class="muted" style="font-size:13px">по последним 30 дням</span></div><div class="elines">
+${line('Цена продажи', e.price ? fs(e.price) + ' сум' : '—', '', basis)}${e.listPrice && e.price && Math.abs(e.listPrice - e.price) > e.price * 0.01 ? line('<span class="muted">В карточке сейчас</span>', `<span class="muted">${fs(e.listPrice)} сум</span>`) : ''}
+${line('− Закупка', e.purchase === null ? `<button class="btn ghost sm" data-act="purchase" data-sku="${esc(s.skuId)}"><span class="apr">указать</span></button>` : fs(-e.purchase) + ' сум')}
+${line('− Комиссия Uzum', e.comm === null ? '—' : fs(-e.comm) + ' сум', '', share !== null ? fp(share * 100, 0) : '')}${line('− Логистика', e.logi === null ? '—' : fs(-e.logi) + ' сум')}
+${line('= Остаётся вам', e.unit === null ? '—' : `<span class="${e.unit < 0 ? 'apr' : 'gain'}">${e.unit > 0 ? '+' : ''}${fs(e.unit)} сум</span>`, 'tot', e.margin === null ? '' : 'маржа ' + fp(e.margin, 0))}</div>
+${even ? `<span class="foot">Без убытка — от <b>${fs(even)} сум</b>${m20 ? ` · маржа 20% — от <b>${fs(m20)} сум</b>` : ''}.</span>` : e.purchase === null ? '<span class="foot">Укажите закупку — посчитаем прибыль и безубыточную цену.</span>' : ''}</section>`;
+
+  // stock
+  const days = e.days, lvl = days === null ? '' : days <= 7 ? 'crit' : days <= 14 ? 'warn' : 'ok', need = e.perDay > 0 ? Math.max(0, Math.ceil(e.perDay * 30 - e.stock)) : 0;
+  const stock = `<section class="card"><div class="chead"><h2>Склад</h2><span class="muted" style="font-size:13px">${fs(e.stock)} шт</span></div><div class="elines">
+${line('На складе Uzum (FBO)', fs(s.stockFbo) + ' шт')}${line('На своём складе (FBS)', fs(s.stockFbs) + ' шт')}
+${line('Хватит', e.stock <= 0 ? (e.perDay > 0 ? '<span class="apr">закончился</span>' : '0 шт') : days === null ? '<span class="muted">нет продаж — не посчитать</span>' : `<span class="${lvl === 'crit' ? 'apr' : ''}">~${fs(Math.round(days))} ${dayWord(Math.round(days))}</span>`)}
+${e.perDay > 0 ? line('Продаётся', e.perDay >= 1 ? `~${String(Math.round(e.perDay * 10) / 10).replace('.', ',')} шт в день` : `~1 шт за ${Math.round(1 / e.perDay)} дн`) : ''}${need ? line('Чтобы хватило на 30 дней', `<b class="apr">заказать ${fs(need)} шт</b>`) : ''}
+${s.defected || s.missing ? line('Брак / недостача', `<span class="apr">${fs(s.defected)} / ${fs(s.missing)} шт</span>`) : ''}</div>
+${days !== null && e.stock > 0 ? `<span class="w-track meter ${lvl}" style="margin-top:4px"><i style="width:${Math.max(3, Math.min(100, days / 30 * 100)).toFixed(0)}%"></i></span>` : ''}</section>`;
+
+  // sales of the period, by day
+  const b = bars(from, to, rows, []);
+  const chart = `<section class="card"><div class="chead"><h2>Прибыль товара ${byWord(b.step)}</h2><span class="muted">${esc(rangeDates())}</span></div>${b.html}<span class="foot">Прибыль товара = выплата Uzum − закупка, без общих расходов магазина (хранение, реклама).</span></section>`;
+
+  // the other variants of the same product
+  const sib = S.skus.filter(x => String(x.productId) === String(s.productId));
+  const variants = sib.length > 1 ? `<section class="card"><div class="chead"><h2>Варианты товара</h2><span class="muted">${sib.length}</span></div>${table([{ t: 'Вариант' }, { t: 'Цена, сум', r: 1 }, { t: 'С продажи, сум', r: 1 }, { t: 'Продано, шт', r: 1 }, { t: 'Остаток, шт', r: 1 }],
+    sib.map(x => { const ex = S.econ.get(x.skuId), sr = S.statsR.get(C.skuKey(x.skuId)); return [x === s ? `<b>${esc(x.variant || x.code)}</b> <span class="muted">· открыт</span>` : `<a class="plink" href="#product/${esc(x.skuId)}"><b>${esc(x.variant || x.code)}</b></a>`, fs(ex.price), ex.unit === null ? '—' : `<span class="${ex.unit < 0 ? 'apr' : 'gain'}">${ex.unit > 0 ? '+' : ''}${fs(ex.unit)}</span>`, fs(sr ? sr.units : 0), `<span class="${ex.stock <= 0 && ex.perDay > 0 ? 'apr' : ''}">${fs(ex.stock)}</span>`]; }), { hl: i => sib[i] === s })}</section>` : '';
+
+  // the latest sales, whatever the period
+  const last = rows.slice().sort((a, b2) => (C.toMs(b2.date) || 0) - (C.toMs(a.date) || 0)).slice(0, 12);
+  const sales = `<section class="card"><div class="chead"><h2>Последние продажи</h2><span class="muted">${last.length ? 'из ' + fs(rows.length) : ''}</span></div>${last.length ? table([{ t: 'Дата' }, { t: 'Цена, сум', r: 1 }, { t: 'Шт', r: 1 }, { t: 'Статус' }, { t: 'Выплата, сум', r: 1 }],
+    last.map(it => { const t = C.toMs(it.date); return [`${dateDM(t)}, ${timeHM(t)}`, fs(C.unitPrice(it)), fs(C.num(it.amount) || 0), `${ROW_STATUS(it)}${it.status === 'CANCELED' && it.returnCause ? `<br><span class="muted" style="font-size:12px">${esc(it.returnCause)}</span>` : ''}`, it.status === 'CANCELED' ? '<span class="muted">—</span>' : fs(C.num(it.sellerProfit))]; })) : '<div class="empty">Продаж этого товара в загруженных данных нет</div>'}</section>`;
+
+  // why it comes back
+  const causes = C.topCause(cur.causes) ? Object.entries(cur.causes).sort((a, b2) => b2[1] - a[1]) : [];
+  const ret = cur.returns || cur.cancels ? `<section class="card"><div class="chead"><h2>Возвраты и отмены</h2><span class="muted">${esc(rangeLabel().toLowerCase())}</span></div><div class="elines">${line('Возвраты после получения', fs(cur.returns) + ' шт', '', retShare === null || !cur.returns ? '' : fp(retShare, 1) + ' выданных')}${line('Отмены до получения', fs(cur.cancels) + ' шт')}${causes.length ? `<span class="muted" style="font-size:13px;font-weight:700;padding:12px 0 2px">Причины возвратов</span>${causes.map(([c, n]) => line(esc(c), fs(n) + ' шт')).join('')}` : ''}</div></section>` : '';
+
+  return `${head('Товар', updated(), '', backLink)}${toolbar()}${hero}${kpis}<div class="grid2">${econ}${stock}</div>${chart}${variants}${ret}${sales}`;
 }
 
 function pageFinance() {
@@ -533,9 +616,9 @@ function pageReturns() {
   const merge = key => { const m = {}; all.forEach(r => Object.entries(r[key]).forEach(([c, n]) => { m[c] = (m[c] || 0) + n; })); return Object.entries(m).sort((a, b) => b[1] - a[1]); };
   const ce = merge('causes'), cc = merge('cancelCauses'), cp = C.pctRound(ce.map(x => x[1])), ccp = C.pctRound(cc.map(x => x[1]));
   const def = S.skus.filter(s => s.defected + s.missing > 0);
-  const t1 = rows.length ? table([{ t: 'Товар' }, { t: 'Продано', r: 1 }, { t: 'Возвраты', r: 1 }, { t: 'Доля возвратов', r: 1 }, { t: 'Отмены', r: 1 }, { t: 'Главная причина' }], rows.map(r => { const s = r.sku; const top = C.topCause(r.returns > 0 ? r.causes : r.cancelCauses); const p = share(r); return [`<span class="pname">${thumb((s && s.image) || r.img)}<span class="col" style="min-width:0"><b class="ellipsis" style="max-width:300px">${esc(s ? s.title : r.title)}</b><span class="muted" style="font-size:13px">${esc(s ? s.variant || s.code : r.variant)}</span></span></span>`, fs(r.units), fs(r.returns), p === null || !r.returns ? '—' : `<b class="${p > 0.05 ? 'apr' : ''}">${fp(p * 100)}</b>`, fs(r.cancels), top ? esc(top[0]) : '<span class="muted">не указана</span>']; }), { hl: i => (share(rows[i]) ?? 0) > 0.05 }) : '<div class="empty">Возвратов и отмен за период нет</div>';
+  const t1 = rows.length ? table([{ t: 'Товар' }, { t: 'Продано', r: 1 }, { t: 'Возвраты', r: 1 }, { t: 'Доля возвратов', r: 1 }, { t: 'Отмены', r: 1 }, { t: 'Главная причина' }], rows.map(r => { const s = r.sku; const top = C.topCause(r.returns > 0 ? r.causes : r.cancelCauses); const p = share(r); return [plink(s, `${thumb((s && s.image) || r.img)}<span class="col" style="min-width:0"><b class="ellipsis" style="max-width:300px">${esc(s ? s.title : r.title)}</b><span class="muted" style="font-size:13px">${esc(s ? s.variant || s.code : r.variant)}</span></span>`), fs(r.units), fs(r.returns), p === null || !r.returns ? '—' : `<b class="${p > 0.05 ? 'apr' : ''}">${fp(p * 100)}</b>`, fs(r.cancels), top ? esc(top[0]) : '<span class="muted">не указана</span>']; }), { hl: i => (share(rows[i]) ?? 0) > 0.05 }) : '<div class="empty">Возвратов и отмен за период нет</div>';
   const causeList = (list, pct) => `<div class="col" style="gap:12px">${list.map(([c, n], i) => `<div class="row" style="gap:12px"><span style="flex:0 1 240px;min-width:0" class="ellipsis" title="${esc(c)}">${esc(c)}</span><span class="hbar grow"><i style="width:${pct[i]}%"></i></span><b class="num" style="width:40px;text-align:right">${fs(n)}</b><span class="muted" style="width:44px;text-align:right">${pct[i]}%</span></div>`).join('')}</div>`;
-  const t2 = def.length ? table([{ t: 'Товар' }, { t: 'Брак', r: 1 }, { t: 'Недостача', r: 1 }, { t: 'Закупка, сум', r: 1 }, { t: 'Потеряно, сум', r: 1 }], def.map(s => { const p = C.purchaseOf(s, null); return [`<span class="pname">${thumb(s.image)}<b class="ellipsis" style="max-width:300px">${esc(s.title)}</b></span>`, fs(s.defected), fs(s.missing), fs(p), p === null ? '—' : `<b class="apr">${fs(-(s.defected + s.missing) * p)}</b>`]; })) : '<div class="empty">Брака и недостачи нет</div>';
+  const t2 = def.length ? table([{ t: 'Товар' }, { t: 'Брак', r: 1 }, { t: 'Недостача', r: 1 }, { t: 'Закупка, сум', r: 1 }, { t: 'Потеряно, сум', r: 1 }], def.map(s => { const p = C.purchaseOf(s, null); return [plink(s, `${thumb(s.image)}<span class="col" style="min-width:0"><b class="ellipsis" style="max-width:300px">${esc(s.title)}</b><span class="muted" style="font-size:13px">${esc(s.variant || s.code)}</span></span>`), fs(s.defected), fs(s.missing), fs(p), p === null ? '—' : `<b class="apr">${fs(-(s.defected + s.missing) * p)}</b>`]; })) : '<div class="empty">Брака и недостачи нет</div>';
   return `${head('Возвраты и потери', updated())}${toolbar()}${errBanner(['finance', 'products'])}
 <div class="kpis">${[['Возвраты после получения', `${fs(rets)} шт`, units + rets ? fp(rets / (units + rets) * 100) + ' выданных' : ''], ['Отмены до получения', `${fs(cancels)} шт`, 'покупатель не забрал или отменил'], ['Стоимость возвратов', fs(retVal), 'сум по цене продажи'], ['Брак и недостача', `${fs(def.reduce((s, x) => s + x.defected + x.missing, 0))} шт`, 'на складе Uzum']].map(([l, v, s]) => `<div class="kpi"><span class="l">${l}</span><span class="v" style="font-size:24px">${v}</span><span class="muted" style="font-size:14px">${s}</span></div>`).join('')}</div>
 <section class="card"><h2>Возвраты и отмены по товарам</h2>${t1}</section>
@@ -572,7 +655,7 @@ ${S.closedShops && S.closedShops.length ? `<div class="banner" style="border-col
 
 // ---------------- render ----------------
 // Shown until the first data arrives: the page's own shape in grey, so nothing jumps when the numbers come.
-const TITLES = { home: 'Сводка', orders: 'Заказы', products: 'Товары', finance: 'Финансы', returns: 'Возвраты и потери', settings: 'Подключения' };
+const TITLES = { home: 'Сводка', orders: 'Заказы', products: 'Товары', product: 'Товар', finance: 'Финансы', returns: 'Возвраты и потери', settings: 'Подключения' };
 function skeleton() {
   const sk = (w, h = 14, r = 8) => `<span class="sk" style="width:${w};height:${h}px;border-radius:${r}px"></span>`;
   const kpi = '<div class="kpi">' + sk('45%') + sk('70%', 30) + sk('55%', 12) + '</div>', kpis = `<div class="kpis">${kpi.repeat(4)}</div>`;
@@ -612,7 +695,7 @@ export function render() {
     return;
   }
   const main = !S.periods ? skeleton()
-    : ({ home: pageHome, orders: pageOrders, products: pageProducts, finance: pageFinance, returns: pageReturns, settings: pageSettings }[page] || pageHome)();
+    : ({ home: pageHome, orders: pageOrders, products: pageProducts, product: () => pageProduct(sub), finance: pageFinance, returns: pageReturns, settings: pageSettings }[page] || pageHome)();
   const y = window.scrollY, fe = document.activeElement, fk = fe && fe.dataset && fe.dataset.act, sel = fk && 'selectionStart' in fe ? [fe.selectionStart, fe.selectionEnd] : null;
   app.innerHTML = `<div class="app">${rail()}<main class="main"><div class="page">${main}</div></main></div>`;
   window.scrollTo(0, y);
@@ -649,9 +732,10 @@ export async function doPrice(skuId, preset) {
   const e = S.econ.get(s.skuId) || {};
   const vals = await new Promise(res => {
     const d = document.createElement('dialog');
-    d.innerHTML = `<form method="dialog" class="col" style="gap:12px"><h2 class="h2">Новая цена</h2><span class="t2">${esc(s.title)}${s.variant ? ' · ' + esc(s.variant) : ''}<br>Продаётся в среднем по ${fs(e.price)} сум${e.listPrice && e.price && Math.abs(e.listPrice - e.price) / e.price > 0.03 ? ` (в карточке ${fs(e.listPrice)})` : ''}${e.unit !== null && e.unit !== undefined ? `, с продажи ${fs(e.unit)} сум` : ''}</span>
-<label class="col" style="gap:6px"><span class="muted" style="font-size:13px">Цена продажи, сум</span><input class="input" name="p" inputmode="numeric" autocomplete="off" value="${esc(preset || (e.price ? Math.round(e.price) : '') || s.price || '')}"></label>
-<label class="col" style="gap:6px"><span class="muted" style="font-size:13px">Зачёркнутая цена, сум — необязательно</span><input class="input" name="f" inputmode="numeric" autocomplete="off" placeholder="без скидки"></label>
+    d.innerHTML = `<form method="dialog" class="col" style="gap:12px"><h2 class="h2">Новая цена</h2><span class="t2">${esc(pn(s))}<br>Сейчас продаётся по ${fs(e.price)} сум${e.listPrice && e.price && Math.abs(e.listPrice - e.price) / e.price > 0.03 ? ` (в карточке ${fs(e.listPrice)})` : ''}${e.unit !== null && e.unit !== undefined ? `, с продажи ${e.unit > 0 ? '+' : ''}${fs(e.unit)} сум` : ''}</span>
+<label class="col" style="gap:6px"><span class="muted" style="font-size:13px">Цена продажи, сум</span><input class="input num-in" name="p" inputmode="numeric" autocomplete="off" data-money value="${esc(preset || (e.price ? Math.round(e.price) : '') || s.price || '')}"></label>
+${(() => { const pm = priceMarks(e); const opts = pm ? [['Без убытка', pm.even], ['Маржа 20%', pm.m20], ['Маржа 30%', pm.m30]].filter(x => x[1]) : []; return opts.length ? `<div class="row wrap" style="gap:6px">${opts.map(([l, v]) => `<button type="button" class="chip" data-setp="${v}">${l} <b>${fs(v)}</b></button>`).join('')}</div>` : ''; })()}
+<label class="col" style="gap:6px"><span class="muted" style="font-size:13px">Зачёркнутая цена, сум — необязательно</span><input class="input num-in" name="f" inputmode="numeric" autocomplete="off" data-money placeholder="без скидки"></label>
 <span id="pv" style="min-height:20px;font-size:14px"></span>
 <div class="row" style="justify-content:flex-end;gap:10px"><button type="button" class="btn ghost" data-x="cancel">Отмена</button><button class="btn pri" value="ok">Дальше</button></div></form>`;
     document.body.appendChild(d);
@@ -659,14 +743,16 @@ export async function doPrice(skuId, preset) {
     const read = () => [Math.round(C.money(ip.value) || 0), Math.round(C.money(ifull.value) || 0)];
     const upd = () => {
       const [p, f] = read();
+      d.querySelectorAll('[data-setp]').forEach(c => c.setAttribute('aria-pressed', String(+c.dataset.setp === p)));
       if (f && p && f < p) { pv.innerHTML = '<span class="apr">Зачёркнутая цена не может быть меньше цены продажи.</span>'; return false; }
       if (p && e.purchase !== null && e.purchase !== undefined && e.comm !== null && e.comm !== undefined) {
-        const c = e.price ? e.comm / e.price * p : e.comm, u = p - e.purchase - c - (e.logi || 0);
-        pv.innerHTML = `С продажи будет <b class="${u < 0 ? 'apr' : 'gain'}">${fs(u)} сум</b>${f > p ? ` · скидка ${Math.round((1 - p / f) * 100)}%` : ''}`;
+        const u = unitAt(e, p);
+        pv.innerHTML = `С продажи будет <b class="${u < 0 ? 'apr' : 'gain'}">${u > 0 ? '+' : ''}${fs(u)} сум</b> · маржа ${fp(u / p * 100, 0)}${f > p ? ` · скидка ${Math.round((1 - p / f) * 100)}%` : ''}`;
       } else pv.textContent = f > p && p ? `Скидка ${Math.round((1 - p / f) * 100)}%` : '';
       return true;
     };
-    ip.addEventListener('input', upd); ifull.addEventListener('input', upd); upd();
+    ip.addEventListener('input', upd); ifull.addEventListener('input', upd); moneyFields(d); upd();
+    d.addEventListener('click', ev => { const c = ev.target.closest('[data-setp]'); if (!c) return; ip.value = c.dataset.setp; fmtMoney(ip); upd(); ip.focus(); });
     form.addEventListener('submit', ev => { if (ev.submitter && ev.submitter.value === 'ok' && (!upd() || !read()[0])) { ev.preventDefault(); if (!read()[0]) pv.innerHTML = '<span class="apr">Введите цену.</span>'; } });
     d.addEventListener('close', () => { const ok = d.returnValue === 'ok'; const v = read(); d.remove(); res(ok ? v : null); });
     d.showModal(); ip.select();
@@ -690,7 +776,7 @@ function doPurchase(skuId) {
   const s = skuById(skuId); if (!s) return;
   const cur = C.purchaseOf(s, null), own = C.purchaseOverrides.get(s.skuId) !== null;
   const d = document.createElement('dialog');
-  d.innerHTML = `<form method="dialog" class="col" style="gap:14px"><h2 class="h2">Закупочная цена</h2><span class="t2">${esc(s.title)}${s.variant ? ' · ' + esc(s.variant) : ''}</span><input class="input" name="p" inputmode="numeric" autocomplete="off" value="${esc(cur ?? '')}" placeholder="сум за 1 шт" aria-label="Закупка, сум"><span class="muted" style="font-size:13px">Хранится в Hisob, в Uzum не отправляется.${own && s.purchaseUzum ? ` Очистите поле, чтобы вернуть цену из Uzum (${fs(s.purchaseUzum)} сум).` : own ? ' Очистите поле, чтобы удалить.' : ''}</span><div class="row" style="justify-content:flex-end;gap:10px"><button type="button" class="btn ghost" data-x="cancel">Отмена</button><button class="btn pri" value="ok">Сохранить</button></div></form>`;
+  d.innerHTML = `<form method="dialog" class="col" style="gap:14px"><h2 class="h2">Закупочная цена</h2><span class="t2">${esc(s.title)}${s.variant ? ' · ' + esc(s.variant) : ''}</span><input class="input num-in" name="p" inputmode="numeric" autocomplete="off" data-money value="${esc(cur ?? '')}" placeholder="сум за 1 шт" aria-label="Закупка, сум"><span class="muted" style="font-size:13px">Хранится в Hisob, в Uzum не отправляется.${own && s.purchaseUzum ? ` Очистите поле, чтобы вернуть цену из Uzum (${fs(s.purchaseUzum)} сум).` : own ? ' Очистите поле, чтобы удалить.' : ''}</span><div class="row" style="justify-content:flex-end;gap:10px"><button type="button" class="btn ghost" data-x="cancel">Отмена</button><button class="btn pri" value="ok">Сохранить</button></div></form>`;
   document.body.appendChild(d);
   d.addEventListener('close', () => {
     if (d.returnValue === 'ok') {
@@ -700,7 +786,7 @@ function doPurchase(skuId) {
     }
     d.remove();
   });
-  d.showModal(); d.querySelector('input').select();
+  moneyFields(d); d.showModal(); d.querySelector('input').select();
 }
 
 export async function confirmOrders(ids) {
@@ -811,6 +897,7 @@ document.addEventListener('click', async e => {
   }
   else if (act === 'pfilter') { S.prodFilter = b.dataset.v; S.prodLimit = 100; render(); }
   else if (act === 'pmore') { S.prodLimit += 200; render(); }
+  else if (act === 'copy') { const v = b.dataset.v; (navigator.clipboard ? navigator.clipboard.writeText(v) : Promise.reject()).then(() => toast('Скопировано: ' + v), () => toast('Не получилось скопировать — выделите текст вручную')); }
   else if (act === 'price') doPrice(b.dataset.sku);
   else if (act === 'purchase') doPurchase(b.dataset.sku);
   else if (act === 'check') runChecks();
@@ -826,7 +913,16 @@ let qTimer; document.addEventListener('input', e => {
   S.prodQuery = e.target.value; S.prodLimit = 100; clearTimeout(qTimer);
   qTimer = setTimeout(() => { const pos = e.target.selectionStart; render(); const i = document.querySelector('[data-act="pquery"]'); if (i) { i.focus(); i.setSelectionRange(pos, pos); } }, 250);
 });
-window.addEventListener('hashchange', () => { window.scrollTo(0, 0); render(); });
+// Going to a product remembers the page and its scroll; coming back from the product returns to the same place.
+const scrollMem = {};
+window.addEventListener('hashchange', ev => {
+  const from = new URL(ev.oldURL).hash || '#home', to = location.hash || '#home';
+  scrollMem[from] = window.scrollY;
+  if (to.startsWith('#product/') && !from.startsWith('#product/')) S.backHash = from;
+  const back = from.startsWith('#product/') && to === S.backHash && scrollMem[to] !== undefined;
+  window.scrollTo(0, 0); render();
+  if (back) window.scrollTo(0, scrollMem[to]);
+});
 
 // a click on a table header sorts the table; the product list sorts all products, not only the shown ones
 document.addEventListener('click', e => {
