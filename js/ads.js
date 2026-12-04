@@ -6,10 +6,10 @@
 // чистую прибыль — здесь они ничего не вычитают второй раз, только показывают, из чего состоят.
 // Второе: подбор ключевых фраз и минус-слов для рекламы в поиске (ответ модели через api.ai) — чистые списки,
 // готовые для вставки в кабинет Uzum.
-import { S } from './app.js?v=31';
-import * as C from './calc.js?v=31';
-import { api } from './api.js?v=31';
-import { esc, fs, fp, plural, thumb, ico, toast } from './ui.js?v=31';
+import { S } from './app.js?v=32';
+import * as C from './calc.js?v=32';
+import { api } from './api.js?v=32';
+import { esc, fs, fp, plural, thumb, ico, toast } from './ui.js?v=32';
 
 const pname = s => s.title + (s.variant ? ' · ' + s.variant : '');
 const r0 = v => (v === null || v === undefined || !Number.isFinite(v) ? null : Math.round(v));

@@ -2,9 +2,9 @@
 // that ran out, sales at a loss, returns at Uzum's warehouse, a morning summary), so the server keeps the Uzum key,
 // encrypted; «Отключить» erases it. Linking: the server gives a one-time code, the seller presses «Старт» in Telegram,
 // this card asks the server every 3 seconds until the chat is linked.
-import { tgApi, auth, LOCAL } from './api.js?v=31';
-import { esc, ico, timeHM, dateDM } from './ui.js?v=31';
-import { purchaseOverrides, startOfDay } from './calc.js?v=31';
+import { tgApi, auth, LOCAL } from './api.js?v=32';
+import { esc, ico, timeHM, dateDM } from './ui.js?v=32';
+import { purchaseOverrides, startOfDay } from './calc.js?v=32';
 
 const PREFS = [['morning', 'Утренняя сводка в 9:00'], ['orders', 'Новые заказы FBS'], ['reviews', 'Плохие отзывы 1–3★'], ['stock', 'Товар закончился / заканчивается'], ['loss', 'Продажа в минус'], ['warehouse', 'Возврат ждёт на складе Uzum']];
 const WAIT_MS = 15 * 60000, POLL_MS = 3000, FRESH_MS = 60000, SENT = 'hisob.tgSent';
@@ -26,9 +26,8 @@ const head = pill => `<div class="chead"><h2>Telegram-бот</h2>${pill}</div>`;
 export function tgCard() {
   sync();
   const s = T.status;
-  if (!s && T.err) return `<section class="card">${head('')}<div class="banner">Не получилось узнать, подключён ли бот: ${esc(T.err)}</div><div class="row"><button class="btn ghost sm" data-act="tgRetry">Повторить</button></div></section>`;
-  if (!s) return `<section class="card">${head('')}<span class="muted">Проверяем…</span></section>`;
-  if (!s.configured) return `<section class="card">${head('<span class="pill idle">Недоступен</span>')}<span class="muted">${LOCAL ? 'Telegram-бот работает в онлайн-версии Hisob: ему нужен сервер, который проверяет магазин, когда кабинет закрыт.' : 'Бот ещё не настроен на сервере Hisob.'}</span></section>`;
+  // The card appears only where the bot is set up (HISOB_TG_TOKEN on the server): no half-finished feature, no «Проверяем…» flash.
+  if (!s || !s.configured) return '';
   if (s.linked) {
     const p = s.prefs || {}, any = PREFS.some(([k]) => p[k] !== false);
     return `<section class="card">${head('<span class="pill ok">Подключён</span>')}
