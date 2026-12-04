@@ -336,7 +336,7 @@ class H(BaseHTTPRequestHandler):
             return self.send(401, "application/json", json.dumps({"error": {"message": "Нужен рабочий ключ Uzum"}}).encode())
         try:
             b = json.loads(self.body() or b"{}")
-            max_tokens = max(1, min(int(b.get("max_tokens") or 1024), 1500))
+            max_tokens = max(1, min(int(b.get("max_tokens") or 1024), 4000))
         except Exception:
             return self.send(400, "application/json", b'{"error":{"message":"bad json"}}')
         messages, tools = clean_messages(b.get("messages")), clean_tools(b.get("tools"))

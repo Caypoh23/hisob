@@ -232,7 +232,7 @@ Deno.serve(async (req) => {
       const page = typeof b.system === "string" ? b.system.slice(0, 40_000) : "";
       // deno-lint-ignore no-explicit-any
       const payload: Record<string, any> = {
-        model: MODEL, max_tokens: Math.max(1, Math.min(Number(b.max_tokens) || 1024, 1500)), messages,
+        model: MODEL, max_tokens: Math.max(1, Math.min(Number(b.max_tokens) || 1024, 4000)), messages,
         // the long part (page rules and data) is cached between the rounds of one answer
         system: [{ type: "text", text: RULES }, ...(page.trim() ? [{ type: "text", text: page, cache_control: { type: "ephemeral" } }] : [])],
       };

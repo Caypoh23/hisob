@@ -1,12 +1,12 @@
 // «Помощник» в виде Telegram: список чатов (темы), переписка, меню бота, плавающее окно поверх кабинета.
 // Ответы даёт Claude Haiku через посредника Hisob. Цифры модель берёт инструментами из данных Uzum (tools.js),
 // таблицы рисует кабинет, грубые слова отсекаются до модели, а цену и заказы меняет только продавец кнопкой.
-import { S, doPrice, confirmOrders, errText } from './app.js?v=10';
-import * as C from './calc.js?v=10';
-import { api, auth } from './api.js?v=10';
-import { esc, fs, fp, timeHM, dateLong, ico, orb, toast, ask, plural, thumb } from './ui.js?v=10';
-import { TOOLS, STATUS, runTool, searchProducts } from './tools.js?v=10';
-import { hasMat, maskMat, MAT_REPLY } from './moderation.js?v=10';
+import { S, doPrice, confirmOrders, errText } from './app.js?v=11';
+import * as C from './calc.js?v=11';
+import { api, auth } from './api.js?v=11';
+import { esc, fs, fp, timeHM, dateLong, ico, orb, toast, ask, plural, thumb } from './ui.js?v=11';
+import { TOOLS, STATUS, runTool, searchProducts } from './tools.js?v=11';
+import { hasMat, maskMat, MAT_REPLY } from './moderation.js?v=11';
 
 // ---------------- хранение ----------------
 const KEY = 'hisob.chats', OLD = 'hisob.chat', FLOAT = 'hisob.float', LISTW = 'hisob.listw';
@@ -259,6 +259,7 @@ async function answer(c, question) {
     const blocks = Array.isArray(res.content) ? res.content : [];
     const uses = blocks.filter(b => b.type === 'tool_use');
     text = blocks.filter(b => b.type === 'text').map(b => b.text).join('\n').trim();
+    if (res.stop_reason === 'max_tokens' && text) text += '…';
     if (!uses.length) break;
     messages.push({ role: 'assistant', content: blocks.filter(b => b.type === 'text' ? b.text.trim() : true) });
     const results = [];
