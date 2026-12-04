@@ -191,6 +191,13 @@ def clean_block(b, role):
     if b.get("type") == "text":
         t = _str(b.get("text"), 40000)
         return {"type": "text", "text": t} if t and t.strip() else None
+    # the model's own thinking goes back exactly as it came (the API checks its signature)
+    if role == "assistant" and b.get("type") == "thinking":
+        t, sig = _str(b.get("thinking"), 60000), _str(b.get("signature"), 20000)
+        return {"type": "thinking", "thinking": t, "signature": sig} if t is not None and sig is not None else None
+    if role == "assistant" and b.get("type") == "redacted_thinking":
+        d = _str(b.get("data"), 60000)
+        return {"type": "redacted_thinking", "data": d} if d else None
     if role == "assistant" and b.get("type") == "tool_use":
         inp = b.get("input") if isinstance(b.get("input"), dict) else {}
         if b.get("name") not in TOOL_NAMES or not isinstance(b.get("id"), str) or len(b["id"]) > 100 or len(json.dumps(inp)) > 4000:

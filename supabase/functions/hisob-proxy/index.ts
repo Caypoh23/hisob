@@ -113,6 +113,12 @@ const str = (v: unknown, max: number) => (typeof v === "string" ? v.slice(0, max
 function cleanBlock(b: Block, role: string): Block | null {
   if (!b || typeof b !== "object") return null;
   if (b.type === "text") { const t = str(b.text, 40_000); return t && t.trim() ? { type: "text", text: t } : null; }
+  // the model's own thinking goes back exactly as it came (the API checks its signature)
+  if (role === "assistant" && b.type === "thinking") {
+    const t = str(b.thinking, 60_000), sig = str(b.signature, 20_000);
+    return t !== null && sig !== null ? { type: "thinking", thinking: t, signature: sig } : null;
+  }
+  if (role === "assistant" && b.type === "redacted_thinking") { const d = str(b.data, 60_000); return d ? { type: "redacted_thinking", data: d } : null; }
   if (role === "assistant" && b.type === "tool_use") {
     if (!TOOL_NAMES.has(b.name) || typeof b.id !== "string" || b.id.length > 100) return null;
     const input = b.input && typeof b.input === "object" ? b.input : {};
