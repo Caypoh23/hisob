@@ -1,12 +1,12 @@
 // «Помощник» в виде Telegram: список чатов (темы), переписка, меню бота, плавающее окно поверх кабинета.
 // Ответы даёт Claude Haiku через посредника Hisob. Цифры модель берёт инструментами из данных Uzum (tools.js),
 // таблицы рисует кабинет, грубые слова отсекаются до модели, а цену и заказы меняет только продавец кнопкой.
-import { S, doPrice, confirmOrders, errText } from './app.js?v=8';
-import * as C from './calc.js?v=8';
-import { api, auth } from './api.js?v=8';
-import { esc, fs, fp, timeHM, dateLong, ico, orb, toast, ask, plural, thumb } from './ui.js?v=8';
-import { TOOLS, STATUS, runTool, searchProducts } from './tools.js?v=8';
-import { hasMat, maskMat, MAT_REPLY } from './moderation.js?v=8';
+import { S, doPrice, confirmOrders, errText } from './app.js?v=9';
+import * as C from './calc.js?v=9';
+import { api, auth } from './api.js?v=9';
+import { esc, fs, fp, timeHM, dateLong, ico, orb, toast, ask, plural, thumb } from './ui.js?v=9';
+import { TOOLS, STATUS, runTool, searchProducts } from './tools.js?v=9';
+import { hasMat, maskMat, MAT_REPLY } from './moderation.js?v=9';
 
 // ---------------- хранение ----------------
 const KEY = 'hisob.chats', OLD = 'hisob.chat', FLOAT = 'hisob.float', LISTW = 'hisob.listw';
@@ -204,7 +204,8 @@ const SYSTEM = `Ты — Hisob AI, помощник продавца Uzum Market
 - Коротко: 2–6 предложений. Сначала главный вывод с цифрой, потом причина, потом что сделать.
 - Деньги в сумах с пробелами между тысячами: 1 250 000 сум. Проценты с одним знаком.
 - «Прибыль товара» — без общих расходов Uzum (хранение и т.п.), «чистая прибыль» магазина — с ними. Если у товаров нет закупки, предупреди, что прибыль по ним завышена.
-- Цену предлагай через propose_price, подтверждение заказов — через propose_confirm_orders: продавец нажмёт кнопку сам. Не пиши, что цена изменена или заказы подтверждены.
+- Чтобы предложить цену, сначала возьми product_stats: там безубыточная_цена и цена_для_маржи_20_проц, их посчитал кабинет. Предлагай через propose_price, подтверждение заказов — через propose_confirm_orders: продавец нажмёт кнопку сам. Не пиши, что цена изменена или заказы подтверждены.
+- Если закупка товара выглядит ошибочной (больше цены, одинаковая у разных товаров), скажи об этом и предложи проверить её на странице «Товары».
 - Не показывай продавцу sku_id и названия инструментов. Отвечай на языке вопроса (русский или узбекский).`;
 
 async function dataBlock(question) {
@@ -269,6 +270,8 @@ async function answer(c, question) {
     messages.push({ role: 'user', content: results });
     if (busy) { busy.status = 'печатает…'; refresh(); }
   }
+  // служебные пометки из истории модель иногда повторяет — в ответ они не попадают
+  text = text.replace(/^\s*\[(?:под ответом показана таблица|цифры этого ответа)[^\]]*\]\s*$/gim, '').trim();
   const legacy = parse(text); // старый формат «ACTION {...}» в тексте
   return { text: maskMat(legacy.text), tables: ctx.tables, actions: [...ctx.actions, ...legacy.actions], used: [...new Set(ctx.used)] };
 }

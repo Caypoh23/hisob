@@ -1,7 +1,7 @@
 // Инструменты помощника. Модель просит данные — браузер считает их по загруженным данным Uzum теми же функциями,
 // что и страницы кабинета. Поэтому цифры в ответе совпадают с кабинетом, а таблицы в чате строит код, не модель.
-import { S, ensureFrom, rangeLabel } from './app.js?v=8';
-import * as C from './calc.js?v=8';
+import { S, ensureFrom, rangeLabel } from './app.js?v=9';
+import * as C from './calc.js?v=9';
 
 const DAY = C.DAY;
 const r0 = v => (v === null || v === undefined || !Number.isFinite(v) ? null : Math.round(v));
@@ -132,7 +132,7 @@ const RUN = {
         за_период: periodStats(st, days),
         прошлый_такой_же_период: prev ? { продано_шт: ps ? ps.units : 0, выручка: ps ? r0(ps.revenue) : 0, прибыль_товара: ps ? r0(ps.profit) : 0 } : 'не загружен',
         изменение_выручки_проц: prev ? change(st ? st.revenue : 0, ps ? ps.revenue : 0) : null,
-        одна_продажа_по_30_дням: { цена: r0(s.price), закупка: r0(e.purchase), комиссия: r0(e.comm), логистика: r0(e.logi), прибыль: r0(e.unit), маржа_проц: r1(e.margin) },
+        одна_продажа_по_30_дням: { цена: r0(s.price), закупка: r0(e.purchase), комиссия: r0(e.comm), логистика: r0(e.logi), прибыль: r0(e.unit), маржа_проц: r1(e.margin), ...priceHints(s, e) },
         склад: { fbo_шт: s.stockFbo, fbs_шт: s.stockFbs, хватит_дней: e.days === null ? null : Math.round(e.days), брак_шт: s.defected || 0, недостача_шт: s.missing || 0 },
         abc_за_30_дней: S.abc.get(k) || null,
       });
@@ -251,6 +251,13 @@ const RUN = {
     return { кнопка: `показана продавцу: подтвердить ${S.orders.length}`, новых_заказов: S.orders.length };
   },
 };
+// Цены, которые считает код, а не модель: при какой цене продажа в ноль и при какой даёт 20% маржи.
+// Комиссия Uzum — доля от цены, закупка и логистика — сумма на штуку.
+function priceHints(s, e) {
+  if (!s.price || e.purchase === null || e.purchase === undefined || e.comm === null || e.comm === undefined) return { безубыточная_цена: 'не посчитать: нет закупки или комиссии' };
+  const rate = e.comm / s.price, fixed = e.purchase + (e.logi || 0), up = v => (v > 0 && Number.isFinite(v) ? Math.ceil(v / 100) * 100 : null);
+  return { доля_комиссии_проц: r1(rate * 100), безубыточная_цена: up(fixed / (1 - rate)), цена_для_маржи_20_проц: rate < 0.8 ? up(fixed / (1 - rate - 0.2)) : null };
+}
 const sum = (rows, j) => rows.reduce((a, r) => a + (Number.isFinite(r[j]) ? r[j] : 0), 0);
 
 export const STATUS = { find_products: 'ищет товары…', product_stats: 'считает по товарам…', sales_summary: 'считает итоги…', top_products: 'сравнивает товары…', sales_by_day: 'смотрит по дням…', expenses: 'смотрит расходы…', returns_report: 'смотрит возвраты…', stock: 'смотрит остатки…', orders: 'смотрит заказы…', propose_price: 'готовит кнопку…', propose_confirm_orders: 'готовит кнопку…' };
