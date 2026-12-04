@@ -177,6 +177,8 @@ dialog::backdrop { background: rgba(0,0,0,0.45); }
 .tg-item[aria-current="true"] .tg-badge { background: #fff; color: var(--tg-active); }
 .tg-pin { flex: none; color: var(--tg-muted); display: inline-flex; transform: rotate(45deg); }
 .tg-empty { padding: 30px 10px; text-align: center; color: var(--tg-muted); }
+.tg-av-new { background: var(--tg-accent) !important; }
+.tg-new .tg-l1 b { color: var(--tg-accent); } .tg-new[aria-current="true"] .tg-l1 b { color: #fff; } .tg-new[aria-current="true"] .tg-av-new { background: rgba(255,255,255,0.22) !important; }
 .tg-av { width: 50px; height: 50px; flex: none; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center; font-weight: 700; color: #fff; background-image: linear-gradient(180deg, rgba(255,255,255,0.18), rgba(0,0,0,0.08)); }
 .tg-split { flex: none; width: 6px; margin: 0 -3px; z-index: 2; cursor: col-resize; position: relative; }
 .tg-split::after { content: ""; position: absolute; top: 0; bottom: 0; left: 2px; width: 1px; background: var(--tg-line); }

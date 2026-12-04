@@ -1,12 +1,12 @@
 // «Помощник» в виде Telegram: список чатов (темы), переписка, меню бота, плавающее окно поверх кабинета.
 // Ответы даёт Claude Haiku через посредника Hisob. Цифры модель берёт инструментами из данных Uzum (tools.js),
 // таблицы рисует кабинет, грубые слова отсекаются до модели, а цену и заказы меняет только продавец кнопкой.
-import { S, doPrice, confirmOrders, errText } from './app.js?v=11';
-import * as C from './calc.js?v=11';
-import { api, auth } from './api.js?v=11';
-import { esc, fs, fp, timeHM, dateLong, ico, orb, toast, ask, plural, thumb } from './ui.js?v=11';
-import { TOOLS, STATUS, runTool, searchProducts } from './tools.js?v=11';
-import { hasMat, maskMat, MAT_REPLY } from './moderation.js?v=11';
+import { S, doPrice, confirmOrders, errText } from './app.js?v=12';
+import * as C from './calc.js?v=12';
+import { api, auth } from './api.js?v=12';
+import { esc, fs, fp, timeHM, dateLong, ico, orb, toast, ask, plural, thumb } from './ui.js?v=12';
+import { TOOLS, STATUS, runTool, searchProducts } from './tools.js?v=12';
+import { hasMat, maskMat, MAT_REPLY } from './moderation.js?v=12';
 
 // ---------------- хранение ----------------
 const KEY = 'hisob.chats', OLD = 'hisob.chat', FLOAT = 'hisob.float', LISTW = 'hisob.listw';
@@ -46,7 +46,7 @@ const ordered = () => [...store.chats].sort((a, b) => (b.pinned - a.pinned) || b
 export function clearChat() { localStorage.removeItem(KEY); localStorage.removeItem(OLD); localStorage.removeItem(FLOAT); store = loadStore(); closeFloat(); }
 function newChat() {
   const empty = store.chats.find(x => !x.msgs.length);
-  if (empty) { store.cur = empty.id; save(); return empty; }
+  if (empty) { empty.t = Date.now(); empty.title = 'Новый чат'; empty.auto = true; store.cur = empty.id; save(); return empty; }
   const c = blank(); store.chats.unshift(c); if (store.chats.length > 60) { const drop = ordered().filter(x => !x.pinned).pop(); store.chats = store.chats.filter(x => x !== drop); } store.cur = c.id; save(); return c; }
 function titleFrom(text) { const t = text.replace(/\s+/g, ' ').trim(); if (t.length <= 42) return t; const cut = t.slice(0, 42); return cut.slice(0, cut.lastIndexOf(' ') > 24 ? cut.lastIndexOf(' ') : 42) + '…'; }
 
@@ -64,9 +64,11 @@ const preview = c => { const m = c.msgs[c.msgs.length - 1]; if (busy && busy.id 
 let search = '';
 function listItems() {
   const q = search.trim().toLowerCase();
-  const list = ordered().filter(c => (c.msgs.length || c.id === store.cur) && (!q || c.title.toLowerCase().includes(q) || c.msgs.some(m => (m.text || '').toLowerCase().includes(q))));
+  const list = ordered().filter(c => c.msgs.length && (!q || c.title.toLowerCase().includes(q) || c.msgs.some(m => (m.text || '').toLowerCase().includes(q))));
   const items = list.map(c => `<a class="tg-item" href="#ai/${esc(c.id)}" data-chat="${esc(c.id)}" ${c.id === store.cur ? 'aria-current="true"' : ''}>${avatar(c)}<span class="tg-it"><span class="tg-l1"><b class="ellipsis">${esc(c.title)}</b><span class="tg-when">${c.msgs.length ? ago(c.t) : ''}</span></span><span class="tg-l2"><span class="ellipsis">${preview(c)}</span>${c.unread ? `<span class="tg-badge">${c.unread}</span>` : c.pinned ? `<span class="tg-pin">${ico('pin', 14)}</span>` : ''}</span></span></a>`).join('');
-  return items || '<div class="tg-empty">Ничего не нашли</div>';
+  const fresh = !cur().msgs.length;
+  const add = `<a class="tg-item tg-new" href="#ai" data-tg="new" ${fresh ? 'aria-current="true"' : ''}><span class="tg-av tg-av-new">${ico('pencil', 22, '#fff')}</span><span class="tg-it"><span class="tg-l1"><b class="ellipsis">Новый чат</b></span><span class="tg-l2"><span class="ellipsis">Отдельная тема для нового вопроса</span></span></span></a>`;
+  return add + (items || (q ? '<div class="tg-empty">Ничего не нашли</div>' : ''));
 }
 
 // Простая разметка ответа: жирный, курсив, код, списки, заголовки, таблицы Markdown.
@@ -132,7 +134,7 @@ function msgHtml(c, m, i) {
   const tables = (m.tables || []).map((t, k) => tableHtml(t, i, k)).join('');
   return `${pill}<div class="b-in${tail}${tables ? ' wide' : ''}${m.err ? ' err' : ''}" data-mi="${i}">${m.text ? `<span class="b-txt">${md(m.text)}</span>` : ''}${tables}<span class="b-time">${timeHM(m.t)}</span></div>${kb}`;
 }
-const HELLO = `<div class="b-in tail hello"><span class="b-txt"><b>Привет! Я Hisob AI.</b>\nОтвечаю цифрами из данных вашего магазина в Uzum. Спросите своими словами или нажмите «Меню».</span></div>`;
+const HELLO = `<div class="b-in tail hello"><span class="b-txt"><b>Новый чат с Hisob AI</b>\nОтвечаю цифрами из данных вашего магазина в Uzum. Напишите вопрос или нажмите «Меню» — чат назовётся по первому вопросу.</span></div>`;
 function msgsHtml(c) {
   const typing = busy && busy.id === c.id ? `<div class="b-in tail typing-b"><span class="typing"><i></i><i></i><i></i></span><span class="muted" style="font-size:13px">${esc(busy.status)}</span></div>` : '';
   return (c.msgs.length ? c.msgs.map((m, i) => msgHtml(c, m, i)).join('') : `<div class="datepill"><span>Сегодня</span></div>${HELLO}`) + typing;
@@ -154,7 +156,7 @@ export const COMMANDS = [
 function convHtml(c, mode) {
   const float = mode === 'float';
   const btns = float
-    ? `<a class="tg-ico" href="#ai/${esc(c.id)}" data-tg="expand" title="Развернуть" aria-label="Развернуть">${ico('expand', 18)}</a><button class="tg-ico" data-tg="close" title="Свернуть" aria-label="Свернуть">${ico('x', 20)}</button>`
+    ? `<button class="tg-ico" data-tg="new" title="Новый чат" aria-label="Новый чат">${ico('pencil', 19)}</button><a class="tg-ico" href="#ai/${esc(c.id)}" data-tg="expand" title="Развернуть" aria-label="Развернуть">${ico('expand', 18)}</a><button class="tg-ico" data-tg="close" title="Свернуть" aria-label="Свернуть">${ico('x', 20)}</button>`
     : `<button class="tg-ico" data-tg="chatmenu" data-chat="${esc(c.id)}" title="Ещё" aria-label="Меню чата">${ico('more', 22, 'currentColor', 3)}</button>`;
   return `<section class="tg-conv" data-conv="${esc(c.id)}" data-mode="${mode}" aria-label="Чат «${esc(c.title)}»">
 <header class="tg-head" ${float ? 'data-tg="drag"' : ''}>${!float ? `<a class="tg-ico tg-back" href="#ai" aria-label="К списку чатов">${ico('back', 22)}</a>` : ''}
@@ -170,7 +172,7 @@ export function renderChat(sub) {
   if (sub && chat(sub)) { store.cur = sub; chat(sub).unread = 0; save(); }
   const c = cur(), w = Math.max(240, Math.min(520, Number(localStorage.getItem(LISTW)) || 340));
   return `<div class="tg" style="--tg-list:${w}px" data-view="${sub ? 'chat' : 'list'}"><aside class="tg-list" aria-label="Чаты">
-<div class="tg-lhead"><label class="tg-search">${ico('search', 18)}<input data-tg-search value="${esc(search)}" placeholder="Поиск" aria-label="Поиск по чатам"></label><button class="tg-ico" data-tg="new" title="Новый чат" aria-label="Новый чат">${ico('pencil', 20)}</button></div>
+<div class="tg-lhead"><label class="tg-search">${ico('search', 18)}<input data-tg-search value="${esc(search)}" placeholder="Поиск по чатам" aria-label="Поиск по чатам"></label></div>
 <nav class="tg-items">${listItems()}</nav></aside>
 <div class="tg-split" data-tg="split" role="separator" aria-orientation="vertical" aria-label="Ширина списка чатов" tabindex="0"></div>
 ${convHtml(c, 'page')}</div>`;
@@ -370,6 +372,8 @@ async function clearHistory(c) {
 }
 function chatMenu(c, x, y) {
   openMenu(x, y, [
+    { icon: 'pencil', label: 'Новый чат', run: () => startNew() },
+    '-',
     { icon: c.pinned ? 'unpin' : 'pin', label: c.pinned ? 'Открепить' : 'Закрепить', run: () => { c.pinned = !c.pinned; save(); refresh(); } },
     { icon: 'pencil', label: 'Переименовать', run: () => renameChat(c) },
     { icon: 'window', label: 'Открыть в окне', hint: 'поверх кабинета', run: () => { store.cur = c.id; save(); openFloat(); location.hash = '#home'; } },
@@ -439,6 +443,19 @@ export function bindChat() {
   }
 }
 let longPress = null, moved = false;
+// «Новый чат»: a clean chat at the top of the list, opened, with the cursor in the field
+function startNew(where = location.hash.startsWith('#ai') ? 'page' : 'float') {
+  const n = newChat(); search = '';
+  if (where === 'float') { syncFloat(true); focusField('.tg-float'); return; }
+  const target = '#ai/' + n.id;
+  if (location.hash !== target) { location.hash = target; setTimeout(() => focusField('.tg-conv[data-mode=page]'), 0); return; }
+  // the same address: draw the chat in place
+  const conv = document.querySelector('.tg-conv[data-mode=page]');
+  if (conv) conv.outerHTML = convHtml(n, 'page');
+  const inp = document.querySelector('[data-tg-search]'); if (inp) inp.value = '';
+  refresh(); focusField('.tg-conv[data-mode=page]');
+}
+function focusField(root) { const t = document.querySelector(`${root} [data-tg-text]`); if (t && !mobile()) t.focus(); }
 const convOf = el => { const v = el.closest('.tg-conv'); return v ? chat(v.dataset.conv) : null; };
 document.addEventListener('click', e => {
   if (!e.target.closest('.tg-ctx')) closeMenu();
@@ -450,7 +467,7 @@ document.addEventListener('click', e => {
   }
   const b = e.target.closest('[data-tg]'); if (!b) return;
   const act = b.dataset.tg, c = convOf(b);
-  if (act === 'new') { e.preventDefault(); const n = newChat(); if (b.closest('.tg-float')) syncFloat(true); else location.hash = '#ai/' + n.id; }
+  if (act === 'new') { e.preventDefault(); startNew(b.closest('.tg-float') ? 'float' : 'page'); }
   else if (act === 'float') { if (mobile() || !S.shops.length) return; e.preventDefault(); if (fgeo().open && document.querySelector('.tg-float')) closeFloat(); else openFloat(); }
   else if (act === 'close') closeFloat();
   else if (act === 'expand') { const g = fgeo(); fsave({ ...g, open: false }); }
@@ -458,7 +475,7 @@ document.addEventListener('click', e => {
   else if (act === 'pick') {
     if (moved) { moved = false; return; }
     const r = b.getBoundingClientRect();
-    openMenu(r.left, r.bottom + 6, [{ icon: 'pencil', label: 'Новый чат', run: () => { newChat(); syncFloat(true); } }, '-', ...ordered().slice(0, 12).map(ch => ({ icon: ch.pinned ? 'pin' : 'bolt', label: ch.title, hint: ch.id === store.cur ? 'открыт' : (ch.unread ? String(ch.unread) : ''), run: () => { store.cur = ch.id; save(); syncFloat(true); } }))]);
+    openMenu(r.left, r.bottom + 6, [{ icon: 'pencil', label: 'Новый чат', run: () => startNew('float') }, '-', ...ordered().filter(ch => ch.msgs.length).slice(0, 12).map(ch => ({ icon: ch.pinned ? 'pin' : 'bolt', label: ch.title, hint: ch.id === store.cur ? 'открыт' : (ch.unread ? String(ch.unread) : ''), run: () => { store.cur = ch.id; save(); syncFloat(true); } }))]);
   }
   else if (act === 'cmds') cmdMenu(b.closest('form'));
   else if (act === 'cmd' && c) send(c.id, b.dataset.q);
