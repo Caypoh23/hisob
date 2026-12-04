@@ -1,9 +1,9 @@
-import { api, auth, ApiError, LOCAL, cancelPending, setProgress, limits } from './api.js?v=25';
-import * as C from './calc.js?v=25';
-import { esc, fs, fp, plural, timeHM, dateDM, dateLong, ico, orb, wordmark, thumb, delta, table, sortTable, toast, ask, fmtMoney, moneyFields } from './ui.js?v=25';
-import { renderChat, bindChat, clearChat, syncFloat, refreshChat } from './chat.js?v=25';
-import { cache, keyFor } from './cache.js?v=25';
-import * as RV from './reviews.js?v=25';
+import { api, auth, ApiError, LOCAL, cancelPending, setProgress, limits } from './api.js?v=26';
+import * as C from './calc.js?v=26';
+import { esc, fs, fp, plural, timeHM, dateDM, dateLong, ico, orb, wordmark, thumb, delta, table, sortTable, toast, ask, fmtMoney, moneyFields } from './ui.js?v=26';
+import { renderChat, bindChat, clearChat, syncFloat, refreshChat } from './chat.js?v=26';
+import { cache, keyFor } from './cache.js?v=26';
+import * as RV from './reviews.js?v=26';
 
 const DAY = C.DAY;
 export const S = {
@@ -1049,6 +1049,6 @@ function editWidgets() {
   if (!auth.token) { render(); return; }
   S.cacheKey = await keyFor(auth.token);
   const c = await cache.get(S.cacheKey);
-  if (c && c.v === 1 && c.all && c.shops && c.shops.length) { try { hydrate(c); render(); } catch { S.periods = null; } }
+  if (c && c.v === 1 && c.all && c.shops && c.shops.length) { try { hydrate(c); render(); prefetchReviews(); } catch { S.periods = null; } }
   loadAll({ background: !!S.periods });
 })();
