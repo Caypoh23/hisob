@@ -1,12 +1,12 @@
 // «Помощник» в виде Telegram: список чатов (темы), переписка, меню бота, плавающее окно поверх кабинета.
 // Ответы даёт Claude Haiku через посредника Hisob. Цифры модель берёт инструментами из данных Uzum (tools.js),
 // таблицы рисует кабинет, грубые слова отсекаются до модели, а цену и заказы меняет только продавец кнопкой.
-import { S, doPrice, confirmOrders, errText } from './app.js?v=6';
-import * as C from './calc.js?v=6';
-import { api, auth } from './api.js?v=6';
-import { esc, fs, fp, timeHM, dateLong, ico, orb, toast, ask, plural, thumb } from './ui.js?v=6';
-import { TOOLS, STATUS, runTool, searchProducts } from './tools.js?v=6';
-import { hasMat, maskMat, MAT_REPLY } from './moderation.js?v=6';
+import { S, doPrice, confirmOrders, errText } from './app.js?v=7';
+import * as C from './calc.js?v=7';
+import { api, auth } from './api.js?v=7';
+import { esc, fs, fp, timeHM, dateLong, ico, orb, toast, ask, plural, thumb } from './ui.js?v=7';
+import { TOOLS, STATUS, runTool, searchProducts } from './tools.js?v=7';
+import { hasMat, maskMat, MAT_REPLY } from './moderation.js?v=7';
 
 // ---------------- хранение ----------------
 const KEY = 'hisob.chats', OLD = 'hisob.chat', FLOAT = 'hisob.float', LISTW = 'hisob.listw';
