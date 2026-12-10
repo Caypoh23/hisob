@@ -232,6 +232,40 @@ FONT_FACES = ''.join(
     f"@font-face{{font-family:Unbounded;font-style:normal;font-weight:{w};font-display:swap;src:url({{FONTS}}unbounded-{sub}-{w}.woff2) format('woff2');unicode-range:{rng}}}\n"
     for sub, rng in UNICODE.items() for w in (600, 700, 800, 900))
 
+
+def motion(s):
+    """Hooks for motion and polish (all CSS/JS below): a fixed header, hero entrance, the mock-up that straightens as
+    you scroll, reveal on scroll, bars that fill, numbers that count up, the chat that types itself."""
+    s = rep(s, '<div style="overflow: hidden; position: relative">', '<div style="overflow-x: clip; position: relative">')  # the mock-up is no longer cut at the bottom
+    s = rep(s, '<header style="position: relative; max-width: 1280px', '<header class="site-head" style="position: relative; max-width: 1280px')
+    s = rep(s, '<section style="position: relative; max-width: 1280px; margin: 0 auto; padding: 0 24px; box-sizing: border-box; padding-top: 40px; display: flex; flex-direction: column; gap: 30px">',
+            '<section data-anim="hero" style="position: relative; max-width: 1280px; margin: 0 auto; padding: 0 24px; box-sizing: border-box; padding-top: 40px; display: flex; flex-direction: column; gap: 30px">')
+    s = rep(s, '<section style="position: relative; max-width: 1280px; margin: 0 auto; padding: 0 24px; box-sizing: border-box; padding-top: 64px; perspective: 2200px">',
+            '<section id="mock" style="position: relative; max-width: 1280px; margin: 0 auto; padding: 0 24px 56px; box-sizing: border-box; padding-top: 64px; perspective: 2200px">')
+    s = rep(s, 'transform: rotateX(8deg); transform-origin: 50% 0%', 'transform: rotateX(var(--tilt, 8deg)); transform-origin: 50% 0%; will-change: transform')
+    s = rep(s, '<div aria-hidden="true" style="display: flex; gap: 3px; align-items: flex-end; height: 110px">', '<div aria-hidden="true" data-bars style="display: flex; gap: 3px; align-items: flex-end; height: 110px">')
+    s = rep(s, 'height: 110px; border-radius: 3px; background: #0B0B0D', 'height: 110px; border-radius: 3px; background: var(--bar-hi)')  # the peak bar stays visible in dark
+    s = rep(s, 'white-space: nowrap">58,1 млн</span>', 'white-space: nowrap" data-count>58,1 млн</span>')
+    s = rep(s, '<span class="eg">пример</span>−1 246 000', '<span class="eg">пример</span><span data-count>−1 246 000</span>')
+    i = s.index('Нужно сделать'); j = s.index('<span style="width: 36px; height: 36px; flex: none; border-radius: 12px; background: var(--k20)', i)
+    s = s[:j] + '<span data-pulse style="width: 36px; height: 36px; flex: none; border-radius: 12px; background: var(--k20)' + s[j + len('<span style="width: 36px; height: 36px; flex: none; border-radius: 12px; background: var(--k20)'):]
+    s = rep(s, 'aria-label="Что видит продавец в Hisob" style="', 'aria-label="Что видит продавец в Hisob" class="band" style="')
+    s = rep(s, '<span style="background: #C8F53C; color: #0B0B0D; padding: 0 0.18em', '<span class="mark" style="background: #C8F53C; color: #0B0B0D; padding: 0 0.18em', None)
+    # the word at the very bottom: its whole box fits (line height ≥ the font's own ascent+descent) and its width never exceeds the column
+    s = rep(s, 'font-size: clamp(72px, 21vw, 300px); line-height: 1; letter-spacing: -0.04em; white-space: nowrap; overflow: hidden"><span style="',
+            'font-size: clamp(64px, 20vw, 280px); line-height: 1.26; letter-spacing: -0.04em; white-space: nowrap; overflow: visible"><span style="display: block; ')
+    # what rises into view: section headings, their lead paragraphs, cards; stagger comes from the order among siblings
+    s = rep(s, '<div style="display: flex; flex-direction: column; gap: 18px">', '<div data-reveal style="display: flex; flex-direction: column; gap: 18px">', None)
+    s = rep(s, '<p style="margin: 0; font-size: clamp(18px, 1.6vw, 21px)', '<p data-reveal style="margin: 0; font-size: clamp(18px, 1.6vw, 21px)', None)
+    s = re.sub(r'<(section|li|div)( style="[^"]*border-radius: (?:28|30|32)px[^"]*")', lambda m: f'<{m.group(1)} data-reveal{"=" + chr(34) + "fade" + chr(34) if "transform:" in m.group(2) else ""}{m.group(2)}', s)
+    s = rep(s, '<section style="max-width: 1280px; margin: 0 auto; padding: 0 24px; box-sizing: border-box; padding-top: 130px; display: flex; flex-direction: column; gap: 40px">',
+            '<section data-reveal style="max-width: 1280px; margin: 0 auto; padding: 0 24px; box-sizing: border-box; padding-top: 130px; display: flex; flex-direction: column; gap: 40px">')
+    s = rep(s, '<section id="start"', '<section id="start" data-reveal')
+    s = s.replace('<span style="display: block; height: 10px; width: ', '<span data-bar style="display: block; height: 10px; width: ')
+    s = re.sub(r'<span style="(display: block; height: 10px; width: \d+%; border-radius: 5px)', r'<span data-bar style="\1', s)
+    s = rep(s, '<div style="position: relative; display: flex; flex-direction: column; gap: 10px; padding: 16px 16px 14px">', '<div data-seq style="position: relative; display: flex; flex-direction: column; gap: 10px; padding: 16px 16px 14px">')
+    return s
+
 EXTRA_CSS = """
 html{scroll-behavior:smooth;scroll-padding-top:16px}
 html,body{overflow-x:clip}
@@ -255,7 +289,68 @@ a:focus-visible{outline:2px solid var(--k7);outline-offset:3px;border-radius:12p
   .steps5{grid-template-columns:repeat(2,minmax(0,1fr)) !important}
   .steps5 > li:last-child{grid-column:1 / -1}
 }
-@media (prefers-reduced-motion: reduce){*{animation:none !important;scroll-behavior:auto !important}}
+
+/* ---- motion and polish ---- */
+[role=img] > svg{display:block}
+:root{--e:cubic-bezier(.2,.7,.2,1);--bar-hi:#0B0B0D;--headh:90px}
+:root[data-theme=dark]{--bar-hi:#C8F53C}
+@media (prefers-color-scheme: dark){:root:not([data-theme=light]){--bar-hi:#C8F53C}}
+html{scroll-padding-top:calc(var(--headh) + 12px)}
+/* header: fixed, glass once the page scrolls */
+.site-head{position:fixed !important;top:0;left:0;right:0;z-index:50;isolation:isolate;transition:padding .3s var(--e)}
+.site-head::before{content:"";position:absolute;z-index:-1;top:0;bottom:0;left:calc(50% - 50vw);right:calc(50% - 50vw);background:color-mix(in srgb,var(--k0) 78%,transparent);-webkit-backdrop-filter:saturate(1.6) blur(16px);backdrop-filter:saturate(1.6) blur(16px);box-shadow:0 1px 0 var(--k14);opacity:0;transition:opacity .3s var(--e)}
+.scrolled .site-head{padding-top:12px !important;padding-bottom:12px !important}
+.scrolled .site-head::before{opacity:1}
+[data-anim=hero]{padding-top:calc(40px + var(--headh)) !important}
+/* links that act as buttons */
+a[data-cta],a[href="#how"][style*="min-height"],#pricing a[style*="min-height"]{transition:transform .18s var(--e),box-shadow .18s var(--e),filter .18s}
+a[data-cta]:hover,a[href="#how"][style*="min-height"]:hover,#pricing a[style*="min-height"]:hover{transform:translateY(-2px);box-shadow:0 10px 24px -12px var(--k13)}
+a[data-cta]:active,#pricing a[style*="min-height"]:active{transform:translateY(0) scale(.98)}
+a[data-cta] svg{transition:transform .2s var(--e)}
+a[data-cta]:hover svg{transform:translateX(3px)}
+.topnav > a:not([data-cta]){transition:color .15s}
+.topnav > a:not([data-cta]):hover{color:var(--k1) !important}
+/* dark: the band stays visible */
+:root[data-theme=dark] .band{background:#C8F53C !important;color:#0B0B0D !important}
+@media (prefers-color-scheme: dark){:root:not([data-theme=light]) .band{background:#C8F53C !important;color:#0B0B0D !important}}
+.band svg{fill:currentColor}
+.band:hover > div{animation-play-state:paused}
+/* the to-do item that burns */
+[data-pulse]{position:relative}
+[data-pulse]::after{content:"";position:absolute;inset:0;border-radius:inherit;animation:hring 2.2s var(--e) infinite}
+@keyframes hring{0%{box-shadow:0 0 0 0 rgba(249,115,22,.45)}80%,100%{box-shadow:0 0 0 12px rgba(249,115,22,0)}}
+/* the Pro plan hovers */
+section[style*="rotate(-1.5deg)"]{animation:hfloatr 6s ease-in-out infinite}
+@keyframes hfloatr{0%,100%{transform:rotate(-1.5deg) translateY(0)}50%{transform:rotate(-1.5deg) translateY(-8px)}}
+@media (prefers-reduced-motion: no-preference){
+  /* hero: in order, once */
+  .js [data-anim=hero] > *{opacity:0;animation:hup .9s var(--e) forwards}
+  .js [data-anim=hero] > :nth-child(1){animation-delay:.05s}
+  .js [data-anim=hero] > :nth-child(2){animation-delay:.15s}
+  .js [data-anim=hero] > :nth-child(3){animation-delay:.35s}
+  .js [data-anim=hero] > :nth-child(4){animation-delay:.5s}
+  .js .mark{background-color:transparent !important;background-image:linear-gradient(#C8F53C,#C8F53C) !important;background-repeat:no-repeat !important;background-position:0 0 !important}
+  .js [data-anim=hero] .mark{animation:hwipe .9s var(--e) .55s both}
+  .js #mock{opacity:0;transform:translateY(48px);animation:hmock 1.1s var(--e) .45s forwards}
+  .js [data-bars] > span{transform:scaleY(0);transform-origin:50% 100%;animation:hbar .8s var(--e) forwards;animation-delay:calc(1s + var(--i, 0) * 28ms)}
+  /* the rest: rises into view; marks wipe in, bars fill, the chat writes */
+  .js [data-reveal]{opacity:0;transform:translateY(28px);transition:opacity .7s var(--e) var(--d,0ms),transform .8s var(--e) var(--d,0ms)}
+  .js [data-reveal="fade"]{transform:none}
+  .js [data-reveal].in{opacity:1;transform:none}
+  .js [data-reveal="fade"].in{transform:revert-layer}
+  .js [data-reveal] .mark{background-size:0% 100% !important;transition:background-size .9s var(--e) calc(var(--d,0ms) + .25s)}
+  .js [data-reveal].in .mark{background-size:100% 100% !important}
+  .js [data-bar]{transform:scaleX(0);transform-origin:0 50%;transition:transform 1.1s var(--e) calc(var(--d,0ms) + .2s + var(--i, 0) * 90ms)}
+  .js .in [data-bar]{transform:none}
+  .js [data-seq] > *{opacity:0;transform:translateY(10px) scale(.98);transform-origin:0 100%}
+  .js .in [data-seq] > *{animation:hmsg .5s var(--e) forwards;animation-delay:calc(.3s + var(--i, 0) * .45s)}
+}
+@keyframes hup{from{opacity:0;transform:translateY(24px)}to{opacity:1;transform:none}}
+@keyframes hwipe{from{background-size:0% 100%}to{background-size:100% 100%}}
+@keyframes hmock{to{opacity:1;transform:none}}
+@keyframes hbar{to{transform:none}}
+@keyframes hmsg{to{opacity:1;transform:none}}
+@media (prefers-reduced-motion: reduce){*,*::after{animation:none !important;transition:none !important;scroll-behavior:auto !important}}
 """
 
 HEAD = """<!DOCTYPE html>
@@ -278,6 +373,7 @@ HEAD = """<!DOCTYPE html>
 // connected its buttons say «Открыть кабинет».
 (function () {{
   try {{
+    document.documentElement.classList.add('js');
     var tok = localStorage.getItem('hisob.token'), h = location.hash;
     if (/^#(home|orders|products|product\\/|finance|drill\\/|ads|returns|settings|ai)/.test(h)) {{ location.replace('{APP}' + h); return; }}
     var t = localStorage.getItem('hisob.theme'); if (t === 'light' || t === 'dark') document.documentElement.dataset.theme = t;
@@ -296,10 +392,56 @@ HEAD = """<!DOCTYPE html>
 <body>
 """
 
-TAIL = """
+TAIL = r"""
 <script>
-// A visitor who is already connected (opened with ?site) gets a button to the cabinet instead of «connect».
+// A visitor who is already connected gets a button to the cabinet instead of «connect».
 if (document.documentElement.dataset.in) document.querySelectorAll('[data-cta]').forEach(function (a) {{ a.lastChild.textContent = '{OPEN}'; }});
+(function () {{
+  var d = document.documentElement, still = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  var mock = document.getElementById('mock'), tiltEl = mock && mock.querySelector('[style*="--tilt"]');
+  // header glass and the mock-up straightening as it comes up the screen
+  var ticking = false, pending = [], io = null;
+  function frame() {{
+    ticking = false;
+    // anything the page has already scrolled past (a fast fling, a jump to an anchor) is shown, not left waiting
+    if (pending.length) pending.slice().forEach(function (el) {{ if (el.getBoundingClientRect().top < innerHeight * 0.9) reveal(el); }});
+    d.classList.toggle('scrolled', scrollY > 24);
+    if (tiltEl && !still) {{
+      var r = mock.getBoundingClientRect(), p = Math.min(1, Math.max(0, (innerHeight - r.top) / (innerHeight * 0.85)));
+      tiltEl.style.setProperty('--tilt', (8 * (1 - p)).toFixed(2) + 'deg');
+    }}
+  }}
+  addEventListener('scroll', function () {{ if (!ticking) {{ ticking = true; requestAnimationFrame(frame); }} }}, {{ passive: true }});
+  addEventListener('resize', frame); frame();
+  // numbers count up once, in the page's own format (no-break spaces, comma, minus sign)
+  function count(el) {{
+    var t = el.textContent, m = t.match(/^([\u2212-]?)([\d\s\u00a0]+)(?:,(\d+))?(.*)$/);
+    if (!m || still) return;
+    var sep = (m[2].match(/[\s\u00a0]/) || ['\u00a0'])[0], dec = m[3] ? m[3].length : 0;
+    var target = parseFloat(m[2].replace(/[\s\u00a0]/g, '') + (dec ? '.' + m[3] : '')), t0 = performance.now(), dur = 1400;
+    function fmt(v) {{ var s = v.toFixed(dec).split('.'); return m[1] + s[0].replace(/\B(?=(\d{{3}})+(?!\d))/g, sep) + (dec ? ',' + s[1] : '') + m[4]; }}
+    (function step(now) {{ var k = Math.min(1, (now - t0) / dur), e = 1 - Math.pow(1 - k, 3); el.textContent = fmt(target * e); if (k < 1) requestAnimationFrame(step); else el.textContent = t; }})(t0);
+  }}
+  // the order of things inside a group
+  document.querySelectorAll('[data-bars] > span, [data-seq] > *').forEach(function (el) {{ el.style.setProperty('--i', [].indexOf.call(el.parentNode.children, el)); }});
+  document.querySelectorAll('[data-bar]').forEach(function (el) {{ var row = el.closest('div[style*="grid"]') || el.parentNode; var list = row.parentNode ? [].filter.call(row.parentNode.children, function (c) {{ return c.querySelector && c.querySelector('[data-bar]'); }}) : []; el.style.setProperty('--i', Math.max(0, list.indexOf(row))); }});
+  var heroCount = document.querySelector('#mock [data-count]');
+  if (heroCount) setTimeout(function () {{ count(heroCount); }}, 1000);
+  var items = document.querySelectorAll('[data-reveal]');
+  if (still || !('IntersectionObserver' in window)) {{ [].forEach.call(items, function (el) {{ el.classList.add('in'); }}); return; }}
+  [].forEach.call(items, function (el) {{
+    var sibs = [].filter.call(el.parentNode.children, function (c) {{ return c.hasAttribute('data-reveal'); }});
+    el.style.setProperty('--d', Math.min(sibs.indexOf(el), 5) * 90 + 'ms');
+  }});
+  function reveal(el) {{
+    var i = pending.indexOf(el); if (i < 0) return;
+    pending.splice(i, 1); el.classList.add('in'); io.unobserve(el);
+    [].forEach.call(el.querySelectorAll('[data-count]'), function (c) {{ if (c !== heroCount) setTimeout(function () {{ count(c); }}, 200); }});
+  }}
+  io = new IntersectionObserver(function (es) {{ es.forEach(function (e) {{ if (e.isIntersecting) reveal(e.target); }}); }}, {{ rootMargin: '0px 0px -10% 0px', threshold: 0 }});
+  pending = [].slice.call(items);
+  pending.forEach(function (el) {{ io.observe(el); }});
+}})();
 </script>
 </body>
 </html>
@@ -345,7 +487,7 @@ def main():
     dark = open(os.path.join(HERE, 'Landing3.dc.html')).read()
     merged, vars_css, _ = theme.merge(light, dark)
     body, design_css = body_of(merged)
-    body = edits(body)
+    body = motion(edits(body))
     css = FONT_FACES + vars_css + design_css + EXTRA_CSS
     paths = {'ru': dict(APP='app.html', RU='./', UZ='uz/', FONTS='fonts/', HERO='cyrillic'), 'uz': dict(APP='../app.html', RU='../', UZ='./', FONTS='../fonts/', HERO='latin')}
     uz_table = json.load(open(os.path.join(HERE, 'uz.json')))
