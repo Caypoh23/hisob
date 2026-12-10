@@ -14,11 +14,12 @@
 <link rel="alternate" hreflang="uz" href="https://caypoh23.github.io/hisob/uz/">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Crect width='24' height='24' rx='7' fill='%230B0B0D'/%3E%3Crect x='5' y='3.5' width='3.6' height='17' rx='1.8' fill='%23C8F53C'/%3E%3Cpath d='M6.8 13.8c0-2.6 2-4 4.6-4s4.6 1.4 4.6 4v4.6' stroke='%23C8F53C' stroke-width='3.6' fill='none' stroke-linecap='round'/%3E%3Ccircle cx='16' cy='5.4' r='2' fill='%23C8F53C'/%3E%3C/svg%3E">
 <script>
-// Someone already connected goes straight to the cabinet (old links like /hisob/#home too); ?site keeps the landing.
+// Old cabinet links (/hisob/#home, #finance…) open the cabinet. The landing itself always shows; for someone already
+// connected its buttons say «Открыть кабинет».
 (function () {
   try {
-    var site = /[?&]site\b/.test(location.search), tok = localStorage.getItem('hisob.token'), h = location.hash;
-    if (!site && (tok || /^#(home|orders|products|product\/|finance|drill\/|ads|returns|settings|ai)/.test(h))) { location.replace('../app.html' + h); return; }
+    var tok = localStorage.getItem('hisob.token'), h = location.hash;
+    if (/^#(home|orders|products|product\/|finance|drill\/|ads|returns|settings|ai)/.test(h)) { location.replace('../app.html' + h); return; }
     var t = localStorage.getItem('hisob.theme'); if (t === 'light' || t === 'dark') document.documentElement.dataset.theme = t;
     if (tok) document.documentElement.dataset.in = '1';
   } catch (e) {}

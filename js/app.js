@@ -1,11 +1,11 @@
-import { api, auth, ApiError, LOCAL, cancelPending, setProgress, limits } from './api.js?v=33';
-import * as C from './calc.js?v=33';
-import { esc, fs, fp, plural, timeHM, dateDM, dateLong, ico, orb, wordmark, thumb, delta, table, sortTable, toast, ask, fmtMoney, moneyFields } from './ui.js?v=33';
-import { renderChat, bindChat, clearChat, syncFloat, refreshChat } from './chat.js?v=33';
-import { cache, keyFor } from './cache.js?v=33';
-import * as RV from './reviews.js?v=33';
-import { tgCard, tgAction, tgLoad, tgSyncPurchase, tgLinked } from './tg.js?v=33';
-import { adsSection } from './ads.js?v=33';
+import { api, auth, ApiError, LOCAL, cancelPending, setProgress, limits } from './api.js?v=34';
+import * as C from './calc.js?v=34';
+import { esc, fs, fp, plural, timeHM, dateDM, dateLong, ico, orb, wordmark, thumb, delta, table, sortTable, toast, ask, fmtMoney, moneyFields } from './ui.js?v=34';
+import { renderChat, bindChat, clearChat, syncFloat, refreshChat } from './chat.js?v=34';
+import { cache, keyFor } from './cache.js?v=34';
+import * as RV from './reviews.js?v=34';
+import { tgCard, tgAction, tgLoad, tgSyncPurchase, tgLinked } from './tg.js?v=34';
+import { adsSection } from './ads.js?v=34';
 
 const DAY = C.DAY;
 export const S = {
@@ -1186,7 +1186,7 @@ ${page === 'settings' || page === 'orders' ? '' : toolbar()}<div class="col skel
 function loginView(err = '') {
   // the connect screen of the design («Подключите магазин Uzum»): one field, why it's safe, where to get the key
   return `<div class="login"><div class="box">
-<div class="row" style="justify-content:space-between;gap:12px">${wordmark()}<a class="lback" href="./?site">О Hisob</a></div>
+<div class="row" style="justify-content:space-between;gap:12px">${wordmark()}<a class="lback" href="./">О Hisob</a></div>
 <h1 class="lh">Подключите<br>магазин Uzum</h1>
 <p class="lsub">Через минуту покажем вашу прибыль.</p>
 <form class="col" style="gap:var(--sp-4)" data-act="login">
