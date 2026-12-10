@@ -224,6 +224,14 @@ def edits(s):
     return s
 
 
+# Unbounded, self-hosted: static weights made from the variable font with overlapping contours removed, so the outline
+# headings (-webkit-text-stroke) show clean letters. See tools/landing/fonts.py.
+UNICODE = {'cyrillic': 'U+0301,U+0400-045F,U+0490-0491,U+04B0-04B1,U+2116',
+           'latin': 'U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD'}
+FONT_FACES = ''.join(
+    f"@font-face{{font-family:Unbounded;font-style:normal;font-weight:{w};font-display:swap;src:url({{FONTS}}unbounded-{sub}-{w}.woff2) format('woff2');unicode-range:{rng}}}\n"
+    for sub, rng in UNICODE.items() for w in (600, 700, 800, 900))
+
 EXTRA_CSS = """
 html{scroll-behavior:smooth;scroll-padding-top:16px}
 html,body{overflow-x:clip}
@@ -231,6 +239,7 @@ body{background:var(--k0)}
 a:focus-visible{outline:2px solid var(--k7);outline-offset:3px;border-radius:12px}
 .soon{display:inline-flex;align-items:center;height:20px;margin-left:8px;padding:0 8px;border-radius:999px;background:var(--k8);color:var(--k7);font:700 11px/1 Inter,system-ui,sans-serif;letter-spacing:.02em;text-transform:uppercase;vertical-align:middle;white-space:nowrap;-webkit-text-stroke:0}
 .eg{display:block;width:max-content;margin-bottom:10px;padding:5px 12px;border-radius:999px;background:var(--k15);color:var(--k11);font:800 13px/1 Inter,system-ui,sans-serif;letter-spacing:.06em}
+[style*="-webkit-text-stroke"]{letter-spacing:0.02em}
 .beta{display:block;padding:16px 20px;border-radius:20px;background:var(--k18);color:var(--k1);font-size:15px;font-weight:600;line-height:1.45}
 @media (max-width: 760px){
   body > div > div > header{flex-wrap:nowrap !important}
@@ -277,7 +286,8 @@ HEAD = """<!DOCTYPE html>
 </script>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Unbounded:wght@600;700;800;900&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap">
+<link rel="preload" href="{FONTS}unbounded-{HERO}-900.woff2" as="font" type="font/woff2" crossorigin>
 <style>
 {CSS}
 </style>
@@ -335,12 +345,12 @@ def main():
     merged, vars_css, _ = theme.merge(light, dark)
     body, design_css = body_of(merged)
     body = edits(body)
-    css = vars_css + design_css + EXTRA_CSS
-    paths = {'ru': dict(APP='app.html', RU='./', UZ='uz/'), 'uz': dict(APP='../app.html', RU='../', UZ='./')}
+    css = FONT_FACES + vars_css + design_css + EXTRA_CSS
+    paths = {'ru': dict(APP='app.html', RU='./', UZ='uz/', FONTS='fonts/', HERO='cyrillic'), 'uz': dict(APP='../app.html', RU='../', UZ='./', FONTS='../fonts/', HERO='latin')}
     uz_table = json.load(open(os.path.join(HERE, 'uz.json')))
     for lang in ('ru', 'uz'):
         p = paths[lang]
-        page = HEAD.format(LANG=lang, CSS=css, APP=p['APP'], **{k: v for k, v in META[lang].items() if k != 'OPEN'}) + body + TAIL.format(OPEN=META[lang]['OPEN'])
+        page = HEAD.format(LANG=lang, CSS=css, APP=p['APP'], FONTS=p['FONTS'], HERO=p['HERO'], **{k: v for k, v in META[lang].items() if k != 'OPEN'}) + body + TAIL.format(OPEN=META[lang]['OPEN'])
         for k, v in p.items():
             page = page.replace('{' + k + '}', v)
         if lang == 'uz':
