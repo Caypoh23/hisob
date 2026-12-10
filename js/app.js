@@ -1,11 +1,11 @@
-import { api, auth, ApiError, LOCAL, cancelPending, setProgress, limits } from './api.js?v=34';
-import * as C from './calc.js?v=34';
-import { esc, fs, fp, plural, timeHM, dateDM, dateLong, ico, orb, wordmark, thumb, delta, table, sortTable, toast, ask, fmtMoney, moneyFields } from './ui.js?v=34';
-import { renderChat, bindChat, clearChat, syncFloat, refreshChat } from './chat.js?v=34';
-import { cache, keyFor } from './cache.js?v=34';
-import * as RV from './reviews.js?v=34';
-import { tgCard, tgAction, tgLoad, tgSyncPurchase, tgLinked } from './tg.js?v=34';
-import { adsSection } from './ads.js?v=34';
+import { api, auth, ApiError, LOCAL, cancelPending, setProgress, limits } from './api.js?v=35';
+import * as C from './calc.js?v=35';
+import { esc, fs, fp, plural, timeHM, dateDM, dateLong, ico, orb, wordmark, thumb, delta, table, fitTables, sortTable, toast, ask, fmtMoney, moneyFields } from './ui.js?v=35';
+import { renderChat, bindChat, clearChat, syncFloat, refreshChat } from './chat.js?v=35';
+import { cache, keyFor } from './cache.js?v=35';
+import * as RV from './reviews.js?v=35';
+import { tgCard, tgAction, tgLoad, tgSyncPurchase, tgLinked } from './tg.js?v=35';
+import { adsSection } from './ads.js?v=35';
 
 const DAY = C.DAY;
 export const S = {
@@ -286,25 +286,40 @@ function toolbar(r = S.range) {
 }
 
 // ---------------- shell ----------------
-const PAGES = [['home', 'home', 'Сводка'], ['orders', 'bag', 'Заказы'], ['products', 'box', 'Товары'], ['finance', 'chart', 'Финансы'], ['ads', 'tag', 'Реклама'], ['returns', 'undo', 'Возвраты']];
+// [page, icon, name, short name for the narrow menu]. On a phone the first four are tabs; the rest sit under «Ещё».
+const PAGES = [['home', 'home', 'Сводка'], ['orders', 'bag', 'Заказы'], ['products', 'box', 'Товары'], ['finance', 'chart', 'Финансы'], ['ads', 'tag', 'Реклама'], ['returns', 'undo', 'Возвраты и отзывы', 'Возвраты']];
+const MORE = ['ads', 'returns', 'ai', 'settings'];
 function shopSelect(style = '') {
   const all = S.shops.length > 1 ? `<option value="all" ${S.shopSel === 'all' ? 'selected' : ''}>Все магазины</option>` : '';
   return `<select data-act="shop" aria-label="Магазин" style="${style}">${all}${S.shops.map(s => `<option value="${esc(s.id)}" ${String(S.shopSel) === String(s.id) ? 'selected' : ''}>${esc(s.name || 'Магазин ' + s.id)}</option>`).join('')}</select>`;
 }
 function rail() {
   const drillHome = S.page === 'drill' && (cameFrom[location.hash] || '').startsWith('#home');
-  const items = PAGES.map(([k, i, t]) => `<a class="ritem" href="#${k}" ${S.page === k || (S.page === 'product' && k === 'products') || (S.page === 'drill' && k === (drillHome ? 'home' : 'finance')) ? 'aria-current="page"' : ''} title="${t}">${ico(i, 20)}<span class="lbl">${t}</span>${k === 'orders' && S.orders.length ? `<span class="badge">${S.orders.length}</span>` : ''}</a>`).join('');
+  const on = k => S.page === k || (S.page === 'product' && k === 'products') || (S.page === 'drill' && k === (drillHome ? 'home' : 'finance'));
+  const lbl = (t, sh) => `<span class="lbl">${t}</span><span class="lbl-s">${sh || t}</span>`;
+  const item = (k, i, t, sh, cls = '') => `<a class="ritem${MORE.includes(k) ? ' m-x' : ''}${cls}" href="#${k}" ${on(k) ? 'aria-current="page"' : ''} title="${t}" data-tip-auto>${ico(i, 20)}${lbl(t, sh)}${k === 'orders' && S.orders.length ? `<span class="badge">${S.orders.length}</span>` : ''}</a>`;
+  const items = PAGES.map(([k, i, t, sh]) => item(k, i, t, sh)).join('');
+  const moreOn = MORE.includes(S.page);
+  const sheet = `<div class="more-sheet" id="moresheet" hidden><span class="more-h">Ещё</span>${[...PAGES.filter(x => MORE.includes(x[0])), ['ai', 'bolt', 'Помощник'], ['settings', 'plug', 'Подключения']].map(([k, i, t]) => `<a class="more-i" href="#${k}" ${on(k) ? 'aria-current="page"' : ''}>${ico(i, 20)}<span>${t}</span>${ico('chev', 16, 'var(--t3)')}</a>`).join('')}</div>`;
   return `<aside class="rail"><div class="brand" style="padding:0 10px">${wordmark()}</div>
-<nav aria-label="Разделы">${items}<a class="ritem ai" href="#ai" ${S.page === 'ai' ? 'aria-current="page"' : ''} title="Помощник">${ico('bolt', 20)}<span class="lbl">Помощник</span></a>
-<span class="sep"></span><a class="ritem" href="#settings" ${S.page === 'settings' ? 'aria-current="page"' : ''} title="Подключения">${ico('plug', 20)}<span class="lbl">Подключения</span></a></nav>
+<nav aria-label="Разделы">${items}${item('ai', 'bolt', 'Помощник', '', ' ai')}
+<span class="sep"></span>${item('settings', 'plug', 'Подключения', 'Ключ')}<button class="ritem m-more" type="button" data-act="more" aria-expanded="false" aria-controls="moresheet" ${moreOn ? 'aria-current="page"' : ''}>${ico('more', 20)}${lbl('Ещё')}</button></nav>${sheet}
 <div class="col rail-foot" style="margin-top:auto;gap:8px">
 <label class="shopbtn"><span class="thumb">${esc((shopLabel() || '?').slice(0, 2).toUpperCase())}</span><span class="lbl grow">${shopSelect()}</span></label>
-<div class="row" style="gap:6px"><button class="ritem grow" data-act="theme" style="justify-content:center">${ico(theme.get() === 'dark' ? 'sun' : 'moon', 18)}<span class="lbl">${theme.get() === 'dark' ? 'Светлая' : 'Тёмная'}</span></button><button class="ritem" data-act="logout" title="Выйти" aria-label="Выйти">${ico('logout', 18)}</button></div></div></aside>`;
+<div class="row" style="gap:6px"><button class="ritem grow" data-act="theme" style="justify-content:center" aria-label="${theme.get() === 'dark' ? 'Светлая тема' : 'Тёмная тема'}" title="${theme.get() === 'dark' ? 'Светлая тема' : 'Тёмная тема'}">${ico(theme.get() === 'dark' ? 'sun' : 'moon', 18)}<span class="lbl">${theme.get() === 'dark' ? 'Светлая' : 'Тёмная'}</span></button><button class="ritem" data-act="logout" title="Выйти" aria-label="Выйти">${ico('logout', 18)}</button></div></div></aside>`;
 }
+// «Ещё» on a phone: a sheet over the tab bar; a tap outside, Escape or going to a page closes it
+function moreSheet(open) {
+  const sh = document.getElementById('moresheet'), b = document.querySelector('[data-act="more"]'); if (!sh || !b) return;
+  sh.hidden = !open; b.setAttribute('aria-expanded', String(open));
+  if (open) { const a = sh.querySelector('a'); if (a) a.focus({ preventScroll: true }); }
+}
+document.addEventListener('click', e => { const sh = document.getElementById('moresheet'); if (sh && !sh.hidden && !e.target.closest('#moresheet, [data-act="more"]')) moreSheet(false); });
+document.addEventListener('keydown', e => { if (e.key === 'Escape') { const sh = document.getElementById('moresheet'); if (sh && !sh.hidden) { moreSheet(false); const b = document.querySelector('[data-act="more"]'); if (b) b.focus(); } } });
 
-function head(title, sub, right = '', pre = '') {
+function head(title, sub, right = '', pre = '', h1cls = '') {
   const busy = S.refreshing || S.extending;
-  return `<header class="phead"><div class="col" style="gap:6px;min-width:0">${pre}<h1>${title}</h1><span class="sub">${sub}</span></div><div class="row wrap" style="gap:10px">${right}
+  return `<header class="phead"><div class="col" style="gap:6px;min-width:0">${pre}<h1${h1cls ? ` class="${h1cls}"` : ''}>${title}</h1><span class="sub">${sub}</span></div><div class="row wrap" style="gap:10px">${right}
 <a class="btn ghost askbtn" href="#ai" data-tg="float" title="Чат с помощником поверх страницы" style="border:1px solid var(--ai-line)">${orb(28)}<span>Спросить помощника</span></a>
 <button class="btn ghost ${busy ? 'busy' : ''}" data-act="reload" title="${S.refreshing ? 'Обновляем данные…' : 'Обновить данные'}" aria-label="Обновить данные">${ico('refresh', 18)}</button></div></header>`;
 }
@@ -325,7 +340,8 @@ function insight() {
   const neg = S.skus.map(s => ({ s, e: S.econ.get(s.skuId), st: statsOf(s) })).filter(x => x.e.unit !== null && x.e.unit < 0 && x.st && x.st.units > 0).sort((a, b) => a.e.unit - b.e.unit)[0];
   if (neg) return note(`«${esc(pn(neg.s))}» продаётся в минус: ${fs(neg.e.unit)} сум с каждой продажи по ${fs(neg.e.price)} сум${neg.s.price && Math.abs(neg.s.price - neg.e.price) > neg.e.price * 0.01 ? ` (в карточке сейчас ${fs(neg.s.price)})` : ''}, продано ${fs(neg.st.units)} шт за 30 дней.`, `<button class="btn pri sm" data-act="price" data-sku="${esc(neg.s.skuId)}">Изменить цену</button>${askBtn(`Что делать с товаром «${pn(neg.s)}»? Он продаётся в минус.`)}`);
   const [, , mtd, , last] = S.periods;
-  if (mtd.v.revenue && last.v.revenue && mtd.v.margin !== null && last.v.margin !== null && mtd.v.margin < last.v.margin - 1) return note(`маржа в этом месяце ${fp(mtd.v.margin)} — ниже, чем в прошлом (${fp(last.v.margin)}).`, askBtn('Почему упала маржа?'));
+  const nm = v => (v.revenue ? v.net / v.revenue * 100 : null), m0 = nm(mtd.v), m1 = nm(last.v);
+  if (m0 !== null && m1 !== null && m0 < m1 - 1) return note(`чистая маржа в этом месяце ${fp(m0)} — ниже, чем в прошлом (${fp(m1)}).`, askBtn('Почему упала маржа?'));
   const { out, soon } = stockAlerts();
   if (out.length) { const x = out[0], u = statsOf(x.s); return note(`«${esc(pn(x.s))}» закончился${out.length > 1 ? ` (и ещё ${out.length - 1} ${plural(out.length - 1, 'товар', 'товара', 'товаров')})` : ''} — за 30 дней его купили ${fs(u ? u.units : 0)} шт. Пора пополнить.`, askBtn('Что закончилось и сколько заказать?')); }
   if (soon.length) { const x = soon[0], d = Math.max(1, Math.round(x.e.days)); return note(`«${esc(pn(x.s))}» закончится примерно через ${d} ${dayWord(d)}.`, askBtn('Что скоро закончится и сколько заказать?')); }
@@ -342,8 +358,8 @@ function periodsTable() {
     row('Логистика', 'logistics', v => fs(-v.logistics), { muted: 1 }), ...(P.some(p => p.v.returnsValue) ? [row('Возвраты', 'returns', v => fs(-v.returnsValue), { muted: 1 })] : []), row('Расходы Uzum', 'expenses', v => fs(-v.expenses), { muted: 1 })];
   const total = ['<span class="gain" style="font-weight:800">Чистая прибыль</span>', ...P.map(p => dl(p, 'profit', `<span class="${p.v.net < 0 ? 'apr' : 'gain'}" style="font-weight:800">${fs(p.v.net)}</span><span class="muted" style="font-size:13px;font-weight:600">маржа ${fp(p.v.revenue ? p.v.net / p.v.revenue * 100 : null)}</span>`, 'display:flex;flex-direction:column;align-items:flex-end;gap:2px'))];
   const np = Math.round(P[4].v.noPurchaseUnits + P[2].v.noPurchaseUnits);
-  return `<section class="card"><div class="chead"><h2>Сравнение периодов</h2><span class="muted">сум</span></div>${table(cols, rows, { total })}
-<span class="foot">Нажмите на цифру — откроется, из чего она складывается. Сегодня — по ${timeHM(S.now || Date.now())} (время Ташкента). Прогноз — по темпу с начала месяца. Чистая прибыль = выплата Uzum − закупка − расходы Uzum (хранение, реклама и др.). Возвращённые и отменённые заказы в выручку не входят.${np ? ` <b class="apr">${noPurchase(np)}</b> <a href="#products" data-filter="nopurchase">Указать закупку</a>` : ''}</span></section>`;
+  return `<section class="card"><div class="chead"><h2>Сравнение периодов</h2><span class="muted">сум · нажмите на цифру, чтобы увидеть, из чего она</span></div>${np ? noPurchaseLine(np, `за ${P[4].name.toLowerCase()} и ${P[2].name.toLowerCase()} (${P[2].sub})`) : ''}${table(cols, rows, { total })}
+<span class="foot">Сегодня — по ${timeHM(S.now || Date.now())} (время Ташкента). Прогноз — по темпу с начала месяца. Чистая прибыль = выплата Uzum − закупка − расходы Uzum (хранение, реклама и др.). Возвращённые и отменённые заказы в выручку не входят.</span></section>`;
 }
 
 // Bars of net profit for a period: by hour for a day or two, by day up to two months, by week beyond.
@@ -394,11 +410,11 @@ function barsCard(from, to, { r = S.range, foot = '' } = {}) {
 const PREV = { today: 'ко вчера', yesterday: 'к позавчера', d7: 'к прошлым 7 дням', d30: 'к прошлым 30 дням', d90: 'к прошлым 90 дням', mtd: 'к тем же дням прошлого месяца', last: 'к позапрошлому месяцу', custom: 'к такому же периоду до' };
 const change = (v, pv) => (S.sumPrev && pv ? delta((v - pv) / Math.abs(pv) * 100) : '');
 function chartCard() {
-  const [from, to] = C.rangeOf(S.range, S.now), b = bars(from, to), a = S.sumR, n = b.d.length;
+  const [from, to] = C.rangeOf(S.range, S.now), b = bars(from, to, S.fin, S.payments, { caption: true }), a = S.sumR, n = b.d.length;
   const avg = b.step === C.HOUR ? null : a.net / n;
-  return `<section class="card"><div class="chead"><a class="plink col" href="#drill/profit" style="gap:4px"><span class="row muted" style="gap:4px;font-weight:600">Чистая прибыль · ${esc(rangeLabel().toLowerCase())}${ico('chev', 16)}</span><span class="row" style="gap:12px;align-items:baseline"><b class="num bignum ${a.net < 0 ? 'apr' : ''}">${fs(a.net)}</b><span class="muted">сум</span>${change(a.net, S.sumPrev && S.sumPrev.net)}</span></a>
-${avg === null ? '' : `<span class="col" style="align-items:flex-end;gap:4px"><span class="muted" style="font-size:13px">В среднем ${b.step === DAY ? 'за день' : 'за неделю'}</span><b class="num" style="font-size:20px">${fs(avg)}</b></span>`}</div>
-${b.html}</section>`;
+  return `<section class="card"><div class="chead"><a class="plink row" href="#drill/profit" style="gap:6px"><h2>Прибыль ${byWord(b.step)}</h2>${ico('chev', 16, 'var(--t3)')}</a>
+${avg === null ? '' : `<span class="muted">в среднем <b class="num" style="color:var(--t1)">${fs(avg)}</b> сум ${b.step === DAY ? 'в день' : 'в неделю'}</span>`}</div>
+${b.html}${b.caption}</section>`;
 }
 // The money tiles open what each number is made of.
 function sumCard() {
@@ -440,10 +456,13 @@ function todoCard() {
 }
 
 function topCard() {
-  const rows = [...S.statsR.values()].filter(r => r.units > 0).sort((a, b) => b.revenue - a.revenue).slice(0, 10), lbl = esc(rangeLabel().toLowerCase());
+  const rows = [...S.statsR.values()].filter(r => r.units > 0).sort((a, b) => b.revenue - a.revenue).slice(0, phone() ? 5 : 10), lbl = esc(rangeLabel().toLowerCase());
   if (!rows.length) return `<section class="card"><h2>Лучшие товары · ${lbl}</h2><div class="empty">Продаж за период нет</div></section>`;
-  const t = rows.map(r => { const s = r.sku; return [plink(s, `${thumb((s && s.image) || r.img)}<span class="col" style="min-width:0"><b class="ellipsis">${esc(s ? s.title : r.title)}</b><span class="muted" style="font-size:13px">${esc(s ? s.variant || s.code : r.variant)}</span></span>`), fs(r.units), fs(r.revenue), `<span class="${r.profit < 0 ? 'apr' : 'gain'}" style="font-weight:700">${fs(r.profit)}</span>`, `<span class="${r.profit < 0 ? 'apr' : ''}">${fp(r.revenue ? r.profit / r.revenue * 100 : null, 0)}</span>`, S.abcR.get(r.key) || '']; });
-  return `<section class="card"><div class="chead"><h2>Лучшие товары · ${lbl}</h2><a href="#products" class="btn ghost sm" data-filter="all">Все товары</a></div>${table([{ t: 'Товар' }, { t: 'Продано', r: 1 }, { t: 'Выручка, сум', r: 1 }, { t: 'Прибыль, сум', r: 1 }, { t: 'Маржа', r: 1 }, { t: 'ABC', r: 1 }], t, { hl: i => rows[i].profit < 0 })}</section>`;
+  const unknown = r => r.noPurchase && !r.purchase; // nothing known of the cost: the payout is not a profit
+  const t = rows.map(r => { const s = r.sku; return [plink(s, `${thumb((s && s.image) || r.img)}<span class="col" style="min-width:0"><b class="ellipsis">${esc(s ? s.title : r.title)}</b><span class="muted" style="font-size:13px">${esc(s ? s.variant || s.code : r.variant)}</span></span>`), fs(r.units), fs(r.revenue),
+    unknown(r) ? (s ? needBtn(s) : '<span class="muted">—</span>') : `<span class="${r.profit < 0 ? 'apr' : 'gain'}" style="font-weight:700">${fs(r.profit)}</span>${r.noPurchase ? '<br><span class="apr" style="font-size:12px">не у всех продаж есть закупка</span>' : ''}`,
+    unknown(r) ? '<span class="muted">—</span>' : `<span class="${r.profit < 0 ? 'apr' : ''}">${fp(r.revenue ? r.profit / r.revenue * 100 : null, 0)}</span>`, S.abcR.get(r.key) || '']; });
+  return `<section class="card"><div class="chead"><h2>Лучшие товары · ${lbl}</h2><a href="#products" class="btn ghost sm" data-filter="all">Все товары</a></div>${table([{ t: 'Товар' }, { t: 'Продано', r: 1 }, { t: 'Выручка, сум', r: 1 }, { t: 'Прибыль, сум', r: 1, title: 'Выплата Uzum − закупка, до общих расходов магазина' }, { t: 'Маржа', r: 1, title: 'Прибыль товара в процентах от выручки, до общих расходов магазина' }, { t: 'ABC', r: 1, title: 'Группа по выручке периода: A — товары, которые дают 80% выручки, B — следующие 15%, C — остальные', hm: 1 }], t, { hl: i => !unknown(rows[i]) && rows[i].profit < 0, stack: true })}</section>`;
 }
 
 const WIDGETS = { tip: ['Совет помощника', insight], sum: ['Итоги за период', sumCard], chart: ['Прибыль по дням', chartCard], todo: ['Нужно сделать', todoCard], top: ['Лучшие товары', topCard], periods: ['Сравнение периодов', periodsTable] };
@@ -458,7 +477,9 @@ function widgetPrefs() {
 }
 
 function pageHome() {
-  const w = widgetPrefs().filter(x => x.on).map(x => x.k);
+  let w = widgetPrefs().filter(x => x.on).map(x => x.k);
+  // a phone shows the money first: the tip goes under the tiles
+  if (phone() && w.indexOf('tip') >= 0 && w.indexOf('sum') > w.indexOf('tip')) { w = w.filter(k => k !== 'tip'); w.splice(w.indexOf('sum') + 1, 0, 'tip'); }
   const pair = w.includes('chart') && w.includes('todo') ? `<div class="grid2">${chartCard()}${todoCard()}</div>` : null;
   const html = []; let pairDone = false;
   for (const k of w) {
@@ -466,8 +487,8 @@ function pageHome() {
     html.push(WIDGETS[k][1]());
   }
   if (!html.length) html.push('<div class="empty">Все блоки скрыты. Нажмите «Настроить», чтобы вернуть нужные.</div>');
-  if (S.closedShops && S.closedShops.length) html.unshift(`<div class="banner info">Ключ открывает ${S.shops.length} ${plural(S.shops.length, 'магазин', 'магазина', 'магазинов')} из ${S.shops.length + S.closedShops.length} — здесь только ${S.shops.length === 1 ? 'он' : 'они'}. <a href="#settings">Подробнее</a></div>`);
-  return `${head('Сводка', updated(), `<button class="btn ghost" data-act="widgets">${ico('grid', 18)}Настроить</button>`)}${toolbar()}${errBanner(['finance', 'products', 'orders', 'expenses'])}${html.join('')}`;
+  if (S.closedShops && S.closedShops.length) html.unshift(`<div class="hintline">${ico('info', 16)}<span>Видно ${S.shops.length} ${plural(S.shops.length, 'магазин', 'магазина', 'магазинов')} из ${S.shops.length + S.closedShops.length}: остальные ключ не открывает. <a href="#settings">Как открыть</a></span></div>`);
+  return `${head('Сводка', updated(), `<button class="btn ghost" data-act="widgets" title="Какие блоки показывать на сводке и в каком порядке">${ico('grid', 18)}<span class="hide-sm">Настроить блоки</span><span class="show-sm">Блоки</span></button>`)}${toolbar()}${errBanner(['finance', 'products', 'orders', 'expenses'])}${html.join('')}`;
 }
 
 // Order tabs. A tab can join several Uzum statuses; history tabs look back 30 days.
@@ -502,27 +523,51 @@ function pageOrders() {
   else if (!list.length) body = `<div class="empty">${tab[3] ? `Заказов за ${tab[3]} дней нет` : 'Заказов нет'}</div>`;
   else {
     const now = Date.now();
-    const rows = list.map(o => {
+    // the most urgent first: new orders by the confirmation deadline, packing by the hand-over deadline, history newest first
+    const dl = o => (key === 'new' ? C.toMs(o.acceptUntil) : key === 'packing' || key === 'pending' ? C.toMs(o.deliverUntil) : null);
+    const sorted = list.slice().sort((a, b) => { const x = dl(a), y = dl(b); if (x !== null || y !== null) return (x ?? Infinity) - (y ?? Infinity); return (C.toMs(b.dateCreated) || 0) - (C.toMs(a.dateCreated) || 0); });
+    const rows = sorted.map(o => {
       const items = (o.orderItems || []).map(it => { const s = it._sku; return plink(s, `${thumb(s && s.image)}<span class="col" style="min-width:0"><b class="ellipsis" style="max-width:340px">${esc(it.productTitle || (s && s.title) || it.skuTitle || it.title || 'Товар')}</b><span class="muted" style="font-size:13px">${esc([it.skuCharValue || (s && s.variant) || it.skuTitle || '', (C.num(it.amount) || 1) + ' шт'].filter(Boolean).join(' · '))}</span></span>`); }).join('<span style="height:8px;display:block"></span>');
       const created = C.toMs(o.dateCreated), au = C.toMs(o.acceptUntil), du = C.toMs(o.deliverUntil);
       let when;
-      if (key === 'new' && au) { const left = Math.round((au - now) / 60000); when = `<span class="${left < 60 ? 'apr' : ''}" style="font-weight:700">${left <= 0 ? 'срок вышел' : minutes(left)}</span>`; }
+      if (key === 'new' && au) { const left = Math.round((au - now) / 60000); when = left <= 0 ? `<span class="apr" style="font-weight:700">срок вышел</span><br><span class="muted" style="font-size:12px">Uzum может отменить — подтвердите сейчас</span>` : `<span class="${left < 60 ? 'apr' : ''}" style="font-weight:700">${minutes(left)}</span>`; }
       else if ((key === 'packing' || key === 'pending') && du) when = `<span class="${du - now < 3 * 3600000 ? 'apr' : ''}" style="font-weight:700">${dateDM(du)}, ${timeHM(du)}</span>`;
       else when = `<span class="muted">${created ? dateDM(created) + ', ' + timeHM(created) : '—'}</span>`;
       const sum = C.num(o.price) ?? (o.orderItems || []).reduce((s, it) => s + (C.num(it.sellerPrice) ?? C.num(it.price) ?? 0) * (C.num(it.amount) || 1), 0);
       return [`<b class="num">№ ${esc(o.id)}</b>`, items || '<span class="muted">—</span>', fs(sum), `<span class="pill idle">${esc(o.scheme || 'FBS')}</span>`, when, key === 'new' ? `<button class="btn pri sm" data-act="confirm" data-id="${esc(o.id)}">${ico('check', 16)}Подтвердить</button>` : ''];
     });
     const whenTitle = key === 'new' ? 'Осталось' : key === 'packing' || key === 'pending' ? 'Сдать до' : 'Создан';
-    body = table([{ t: 'Заказ' }, { t: 'Товары' }, { t: 'Сумма, сум', r: 1 }, { t: 'Схема' }, { t: whenTitle, r: 1 }, { t: '', r: 1 }], rows)
+    body = table([{ t: 'Заказ' }, { t: 'Товары', w: 1 }, { t: 'Сумма, сум', r: 1 }, { t: 'Схема', title: 'FBS — со своего склада, DBS — своя доставка' }, { t: whenTitle, r: 1 }, { t: '', r: 1 }], rows, { stack: true })
       + (list.truncated ? '<span class="foot">Показаны первые 1000 заказов.</span>' : '');
   }
   const all = key === 'new' && Array.isArray(list) && list.length > 1 ? `<button class="btn pri" data-act="confirmAll">${ico('check', 18)}Подтвердить все ${list.length}</button>` : '';
-  return `${head('Заказы', 'FBS и DBS · ' + updated(), all)}${errBanner(['orders'])}${key === 'new' && Array.isArray(list) && list.length ? note('каждый новый заказ нужно подтвердить до срока, иначе Uzum его отменит. Подтверждение уходит в Uzum сразу.') : ''}
-<section class="card"><div class="chead">${seg}</div>${body}</section>`;
+  return `${head('Заказы', '<span title="FBS — со своего склада, DBS — своя доставка. Заказы со склада Uzum (FBO) Uzum собирает сам">С вашего склада (FBS и DBS)</span> · ' + updated(), all)}${errBanner(['orders'])}
+<section class="card"><div class="chead">${seg}</div>${body}</section>${key === 'new' && Array.isArray(list) && list.length ? note('каждый новый заказ нужно подтвердить до срока, иначе Uzum его отменит. Подтверждение уходит в Uzum сразу.') : ''}`;
 }
 
 // sorting the whole product list by a column of the table (not only the rows on screen)
 const PSORT = [x => x.s.title, x => x.e.price, x => x.e.purchase, x => x.e.comm, x => x.e.logi, x => x.e.unit, x => x.e.margin, x => (x.sr ? x.sr.units : 0), x => x.e.stock, x => x.e.days, x => ({ A: 1, B: 2, C: 3 })[S.abcR.get(C.skuKey(x.s.skuId))] ?? null];
+// The product table's columns. Commission, logistics and ABC are off by default: they are inside «С продажи», and the
+// table then fits a laptop screen; «Колонки» turns any of them on. hm — not on a phone card.
+const PCOLS = [{ k: 'name', t: 'Товар', title: 'По названию', fixed: 1 },
+  { k: 'price', t: 'Цена', lbl: 'Цена, сум', r: 1, title: 'Цена в сумах, по которой товар продаётся сейчас: средняя цена продаж за 30 дней с учётом скидок и акций. Если недавняя продажа прошла по цене из карточки — эта цена. Без продаж — цена из карточки. Нажмите, чтобы изменить' },
+  { k: 'purchase', t: 'Закупка', lbl: 'Закупка, сум', r: 1, title: 'Сколько вы платите за 1 шт, в сумах. Нажмите, чтобы изменить' },
+  { k: 'comm', t: 'Комиссия', lbl: 'Комиссия, сум', r: 1, title: 'Комиссия Uzum с одной продажи по этой цене, в сумах', off: 1, hm: 1 },
+  { k: 'logi', t: 'Логистика', lbl: 'Логистика, сум', r: 1, title: 'Доставка Uzum на одну продажу, в среднем за 30 дней, в сумах', off: 1, hm: 1 },
+  { k: 'unit', t: 'С продажи', lbl: 'С продажи, сум', r: 1, title: 'Сколько сумов остаётся вам с одной продажи: цена − закупка − комиссия − логистика' },
+  { k: 'margin', t: 'Маржа', r: 1, title: '«С продажи» в процентах от цены, до общих расходов магазина' },
+  { k: 'sold', t: 'Продано', lbl: 'Продано, шт', r: 1, title: 'Продано штук за выбранный период' },
+  { k: 'stock', t: 'Остаток', lbl: 'Остаток, шт', r: 1, title: 'Штук на складах: FBO + FBS' },
+  { k: 'days', t: 'Хватит', r: 1, title: 'На сколько дней хватит остатка: остаток ÷ продажи в день за последние 30 дней' },
+  { k: 'abc', t: 'ABC', r: 1, title: 'Группа по выручке периода: A — товары, которые дают 80% выручки, B — следующие 15%, C — остальные', off: 1, hm: 1 },
+];
+const PCOL_KEY = 'hisob.pcols';
+const pcolPrefs = () => { try { return JSON.parse(localStorage.getItem(PCOL_KEY)) || {}; } catch { return {}; } };
+const pcolOn = (c, p = pcolPrefs()) => c.fixed || (c.k in p ? !!p[c.k] : !c.off);
+function colPicker() {
+  const p = pcolPrefs();
+  return `<details class="colpick" data-keep="colpick"${S.open.colpick ? ' open' : ''}><summary class="btn ghost sm">${ico('table', 16)}Колонки</summary><div class="colpick-p" role="group" aria-label="Колонки таблицы">${PCOLS.filter(c => !c.fixed).map(c => `<label><input type="checkbox" data-act="pcol" data-k="${c.k}" ${pcolOn(c, p) ? 'checked' : ''}>${esc(c.t)}</label>`).join('')}<button class="btn ghost sm" type="button" data-act="pcolreset">Как было</button></div></details>`;
+}
 const PFILTERS = { all: () => true, neg: x => x.e.unit !== null && x.e.unit < 0, low: x => x.e.days !== null && x.e.days <= 14, nopurchase: x => x.e.purchase === null };
 function pageProducts() {
   const q = S.prodQuery.trim().toLowerCase();
@@ -533,10 +578,10 @@ function pageProducts() {
   if (key) { const k = ps.dir === 'asc' ? 1 : -1; list.sort((a, b) => { const x = key(a), y = key(b); if (x === null || x === undefined || y === null || y === undefined) return x === y ? 0 : x === null || x === undefined ? 1 : -1; return typeof x === 'string' ? x.localeCompare(y, 'ru') * k : (x - y) * k; }); }
   const counts = Object.fromEntries(Object.entries(PFILTERS).map(([k, f]) => [k, base.filter(f).length]));
   const seg = `<div class="seg" role="group" aria-label="Фильтр">${[['all', 'Все'], ['neg', 'В минусе'], ['low', 'Кончаются'], ['nopurchase', 'Без закупки']].map(([k, t]) => `<button data-act="pfilter" data-v="${k}" aria-pressed="${S.prodFilter === k}">${t} · ${counts[k]}</button>`).join('')}</div>`;
-  const shown = list.slice(0, S.prodLimit);
+  const shown = list.slice(0, phone() ? S.prodLimit - 70 : S.prodLimit), pp = pcolPrefs(), vis = PCOLS.map((c, i) => (pcolOn(c, pp) ? i : -1)).filter(i => i >= 0);
   const rows = shown.map(({ s, e, sr }) => [
-    plink(s, `${thumb(s.image)}<span class="col" style="min-width:0"><b class="ellipsis" style="max-width:210px" title="${esc(s.title)}">${esc(s.title)}</b><span class="muted" style="font-size:13px">${esc(s.variant ? s.variant + ' · ' : '')}${esc(s.code)}${s.rating ? ` · ★ ${fr(s.rating)}${s.reviews ? ` (${fs(s.reviews)})` : ''}` : ''}${s.blocked ? ' · <span class="apr">заблокирован</span>' : ''}</span></span>`),
-    `${fs(e.price)}${e.listPrice && e.price && Math.abs(e.listPrice - e.price) / e.price > 0.03 ? `<br><span class="muted" style="font-size:12px" title="Цена в карточке Uzum">в карточке ${fs(e.listPrice)}</span>` : ''}`,
+    plink(s, `${thumb(s.image)}<span class="col" style="min-width:0"><b class="ellipsis" style="max-width:210px" title="${esc(s.title)}">${esc(s.title)}</b><span class="muted" style="font-size:13px">${s.variant ? `<b class="t2" style="font-weight:700">${esc(s.variant)}</b> · ` : ''}${esc(s.code)}${s.rating ? ` · ★ ${fr(s.rating)}${s.reviews ? ` (${fs(s.reviews)})` : ''}` : ''}${s.blocked ? ' · <span class="apr">заблокирован</span>' : ''}</span></span>`),
+    `<button class="ecell plain" data-act="price" data-sku="${esc(s.skuId)}" title="Изменить цену" aria-label="Цена ${fs(e.price)} сум, изменить">${fs(e.price)}${ico('pencil', 16)}</button>${e.listPrice && e.price && Math.abs(e.listPrice - e.price) / e.price > 0.03 ? `<br><span class="muted" style="font-size:12px" title="Цена в карточке Uzum">в карточке ${fs(e.listPrice)}</span>` : ''}`,
     e.purchase === null
       ? `<button class="ecell need" data-act="purchase" data-sku="${esc(s.skuId)}" title="Указать закупку за 1 шт">${ico('plus', 16, 'currentColor', 2.4)}указать</button>`
       : `<button class="ecell" data-act="purchase" data-sku="${esc(s.skuId)}" title="Изменить закупку" aria-label="Закупка ${fs(e.purchase)} сум, изменить">${fs(e.purchase)}${ico('pencil', 16)}</button>`,
@@ -545,13 +590,16 @@ function pageProducts() {
     e.margin === null ? '—' : `<span class="${e.margin < 0 ? 'apr' : ''}">${fp(e.margin, 0)}</span>`,
     fs(sr ? sr.units : 0), fs(e.stock),
     e.days === null ? '<span class="muted">—</span>' : `<span class="${e.days <= 7 ? 'apr' : ''}" style="font-weight:700">${Math.round(e.days)} дн.</span>`,
-    S.abcR.get(C.skuKey(s.skuId)) || '<span class="muted">—</span>',
-    `<button class="btn ghost sm" data-act="price" data-sku="${esc(s.skuId)}">Цена</button>`]);
-  const more = list.length > shown.length ? `<div class="row" style="justify-content:center"><button class="btn ghost" data-act="pmore">Показать ещё ${Math.min(200, list.length - shown.length)} из ${list.length - shown.length}</button></div>` : '';
-  const body = S.skus.length ? (rows.length ? table([{ t: 'Товар', title: 'По названию' }, { t: 'Цена, сум', r: 1, title: 'Цена, по которой товар продаётся сейчас: средняя цена продаж за 30 дней с учётом скидок и акций. Если недавняя продажа прошла по цене из карточки — эта цена. Без продаж — цена из карточки' }, { t: 'Закупка, сум', r: 1, title: 'Сколько вы платите за 1 шт. Нажмите на цифру, чтобы изменить' }, { t: 'Комиссия, сум', r: 1, title: 'Комиссия Uzum с одной продажи по этой цене' }, { t: 'Логистика, сум', r: 1, title: 'Доставка Uzum на одну продажу, в среднем за 30 дней' }, { t: 'С продажи, сум', r: 1, title: 'Цена − закупка − комиссия − логистика' }, { t: 'Маржа', r: 1, title: '«С продажи» в процентах от цены' }, { t: `Продано, шт · ${esc(rangeLabel())}`, r: 1, title: 'Продано за выбранный период' }, { t: 'Остаток, шт', r: 1, title: 'FBO + FBS на складах' }, { t: 'Хватит, дн', r: 1, title: 'Остаток ÷ продажи в день за последние 30 дней' }, { t: 'ABC', r: 1, title: 'A — 80% выручки периода, B — следующие 15%, C — остальное' }, { t: '', r: 1 }], rows, { hl: i => shown[i].e.unit !== null && shown[i].e.unit < 0, cls: 'wide', state: 'products', sort: S.prodSort }) + more : '<div class="empty">Ничего не нашли</div>') : '<div class="empty">Товаров нет</div>';
-  return `${head('Товары', `${S.skus.length} SKU · ${updated()}`)}${toolbar()}${errBanner(['products'])}
-<section class="card"><div class="chead">${seg}<label class="search">${ico('search', 18, 'var(--t3)')}<input data-act="pquery" value="${esc(S.prodQuery)}" placeholder="Название, артикул или штрихкод" aria-label="Поиск товара"></label></div>${body}
-<span class="foot">«Цена» — по ней товар продаётся сейчас: средняя цена продаж за 30 дней или, если цену недавно поменяли, новая цена из карточки. Нажмите на товар — откроется его страница со всеми цифрами и ссылкой на Uzum. «Продано» и ABC — за выбранный период. «С продажи» = цена − закупка − комиссия − логистика; комиссия и логистика — по последним 30 дням. «Хватит» = остаток FBO + FBS ÷ продажи в день за 30 дней.</span></section>`;
+    S.abcR.get(C.skuKey(s.skuId)) || '<span class="muted">—</span>'].filter((_, i) => vis.includes(i)));
+  const more = list.length > shown.length ? `<div class="row" style="justify-content:center"><button class="btn ghost" data-act="pmore">Показать ещё ${Math.min(phone() ? 30 : 200, list.length - shown.length)} из ${list.length - shown.length}</button></div>` : '';
+  const cols = vis.map(i => ({ ...PCOLS[i], ci: i, title: PCOLS[i].k === 'sold' ? `Продано штук ${zaPeriod()}` : PCOLS[i].title }));
+  const body = S.skus.length ? (rows.length ? table(cols, rows, { hl: i => shown[i].e.unit !== null && shown[i].e.unit < 0, cls: 'wide', state: 'products', sort: S.prodSort, stack: true }) + more : '<div class="empty">Ничего не нашли</div>') : '<div class="empty">Товаров нет</div>';
+  // purchase prices are what profit stands on: when some are missing, how to fill them is right here, not in «Подключения»
+  const np = counts.nopurchase;
+  const need = np ? `<div class="warnline"><span><b>Нет закупки у ${fs(np)} ${plural(np, 'товара', 'товаров', 'товаров')}</b> — прибыль по ним не посчитать.</span><span class="row wrap" style="gap:8px">${S.prodFilter !== 'nopurchase' ? `<button class="btn ghost sm" data-act="pfilter" data-v="nopurchase">Показать их</button>` : ''}<button class="btn ghost sm" data-act="tpl" data-v="missing">${ico('download', 16)}Шаблон Excel</button><label class="btn ghost sm">${ico('upload', 16)}Загрузить файл<input type="file" accept=".xlsx,.xls,.csv" data-act="import" hidden></label></span></div>` : '';
+  return `${head('Товары', `<span title="Позиция — товар в одном размере или цвете (SKU)">${fs(S.skus.length)} ${plural(S.skus.length, 'позиция', 'позиции', 'позиций')}</span> · ${updated()}`)}${toolbar()}${errBanner(['products'])}
+<section class="card"><div class="chead">${seg}<div class="row" style="gap:10px;flex-wrap:wrap"><label class="search">${ico('search', 18, 'var(--t3)')}<input data-act="pquery" value="${esc(S.prodQuery)}" placeholder="Название, артикул или штрихкод" aria-label="Поиск товара"></label>${colPicker()}</div></div>${need}${body}
+<span class="foot">«Цена» — по ней товар продаётся сейчас: средняя цена продаж за 30 дней или, если цену недавно поменяли, новая цена из карточки. «С продажи» = цена − закупка − комиссия − логистика; комиссия и логистика — по последним 30 дням. «Хватит» = остаток FBO + FBS ÷ продажи в день за 30 дней. Нажмите на товар — откроется его страница со всеми цифрами.</span></section>`;
 }
 
 // Prices worth knowing for a SKU: without a loss, and with 20% or 30% margin — at the commission share and logistics
@@ -603,7 +651,7 @@ function whCard() {
   const cards = open.map(x => { const n = whSkus(x).reduce((a, i) => a + (i.amount || 0), 0), sl = x.timeSlotReservation; return `<div class="wh"><div class="row wrap" style="gap:8px 12px"><b>${WH_TYPE[x.type] || esc(x.type || 'Возврат')} · ${fs(n)} шт</b><span class="pill ${x.status === 'ASSEMBLED' ? 'ok' : 'idle'}">${esc(WH_STATUS[x.status] || String(x.status || '').toLowerCase())}</span>${paid(x)}</div>
 <span class="muted" style="font-size:14px">${x.stock ? `Склад ${esc(x.stock.title || '')}${x.stock.address ? ' — ' + esc(x.stock.address) : ''}` : ''}${sl && sl.timeFrom ? ` · время вывоза ${when(sl.timeFrom)}–${timeHM(sl.timeTo || sl.timeFrom)}` : ''} · накладная от ${dateDM(x.dateCreated)}</span>${items(x)}</div>`; }).join('');
   const done = mine.filter(x => !whOpen(x)).sort((a, b) => (b.completedDate || b.canceledDate || b.dateCreated) - (a.completedDate || a.canceledDate || a.dateCreated)).slice(0, 15);
-  const hist = done.length ? table([{ t: 'Накладная от' }, { t: 'Что' }, { t: 'Статус' }, { t: 'Товаров, шт', r: 1 }, { t: 'Закрыта' }], done.map(x => [dateDM(x.dateCreated), WH_TYPE[x.type] || esc(x.type || ''), esc(WH_STATUS[x.status] || x.status || ''), fs(whSkus(x).reduce((a, i) => a + (i.amount || 0), 0)), x.completedDate ? dateDM(x.completedDate) : x.canceledDate ? dateDM(x.canceledDate) : '—'])) : '';
+  const hist = done.length ? table([{ t: 'Накладная от' }, { t: 'Что' }, { t: 'Статус' }, { t: 'Товаров, шт', r: 1 }, { t: 'Закрыта' }], done.map(x => [dateDM(x.dateCreated), WH_TYPE[x.type] || esc(x.type || ''), esc(WH_STATUS[x.status] || x.status || ''), fs(whSkus(x).reduce((a, i) => a + (i.amount || 0), 0)), x.completedDate ? dateDM(x.completedDate) : x.canceledDate ? dateDM(x.canceledDate) : '—']), { stack: true }) : '';
   return `<section class="card"><div class="chead"><h2>Возвраты со склада Uzum</h2><span class="muted">${open.length ? `${fs(open.length)} ${plural(open.length, 'ждёт', 'ждут', 'ждут')} вывоза` : 'ничего не ждёт вывоза'}</span></div>
 ${cards || '<span class="muted">Сейчас забирать нечего.</span>'}${hist ? `<details data-keep="whist"${S.open.whist ? ' open' : ''}><summary class="muted">Последние закрытые накладные</summary>${hist}</details>` : ''}
 <span class="foot">Накладные, по которым Uzum возвращает вам товар со склада: брак, возвраты FBS и вывоз остатков. Если не забрать вовремя, Uzum начинает платное хранение.</span></section>`;
@@ -665,7 +713,7 @@ function reviewsOverview() {
   const latest = all.filter(x => RV.isBad(x.r)).sort((x, y) => (y.r.date || 0) - (x.r.date || 0)).slice(0, 6);
   return `<section class="card"><div class="chead"><h2>Отзывы и оценки</h2>${loading}</div>
 <div class="kpis">${tile('Средняя оценка магазина', `★ ${fr(wAvg)}`, `${fs(total)} ${reviewWord(total)} на Uzum`)}${tile('Новых за 30 дней', loaded.length ? fs(a.n30) : '…', a.avg30 !== null ? `средняя ${fr(a.avg30)}` : '')}${tile('Плохих за 30 дней', loaded.length ? `<span class="${a.bad30 ? 'apr' : ''}">${fs(a.bad30)}</span>` : '…', '1–3 звезды')}${tile('Плохих без ответа', loaded.length ? `<span class="${a.noReply ? 'apr' : ''}">${fs(a.noReply)}</span>` : '…', 'за всё время')}</div>
-${table([{ t: 'Товар' }, { t: 'Оценка', r: 1 }, { t: 'Отзывов', r: 1 }, { t: 'Плохих', r: 1, title: '1–3 звезды' }, { t: 'Без ответа', r: 1, title: 'Плохие отзывы без ответа продавца' }, { t: 'Возвраты', r: 1, title: 'Возвраты после получения за выбранный период' }, { t: 'Главная жалоба' }], rows)}
+${table([{ t: 'Товар' }, { t: 'Оценка', r: 1 }, { t: 'Отзывов', r: 1 }, { t: 'Плохих<br>за всё время', lbl: 'Плохих за всё время', r: 1, title: 'Отзывы на 1–3 звезды' }, { t: 'Без ответа<br>за всё время', lbl: 'Без ответа', r: 1, title: 'Плохие отзывы без ответа продавца' }, { t: `Возвраты<br>${esc(zaPeriod())}`, lbl: `Возвраты ${zaPeriod()}`, r: 1, title: 'Возвраты после получения за выбранный период' }, { t: 'Главная жалоба' }], rows, { stack: true })}
 ${loaded.length ? `<div class="grid2" style="align-items:start"><div class="col" style="gap:10px"><span class="muted" style="font-weight:700">О чём пишут в плохих отзывах и почему возвращают</span>${themeTable(a, shopRets) || '<span class="muted">Жалоб на что-то одно нет</span>'}</div><div class="col" style="gap:4px"><span class="muted" style="font-weight:700">Свежие плохие отзывы</span>${latest.length ? latest.map(x => reviewItem(x.r, x.p.s)).join('') : '<span class="muted">Плохих отзывов нет</span>'}</div></div>` : ''}
 <span class="foot">Оценка и число отзывов — из карточек Uzum. Тексты отзывов — с сайта uzum.uz, обновляются раз в 6 часов; на товар — до 1 500 последних. Темы найдены по словам в тексте.</span></section>`;
 }
@@ -729,10 +777,10 @@ function priceCard(s) {
   if (!lv.length) return '';
   const log = priceLog().filter(x => x.sku === String(s.skuId)), few = L => L.days < 7 || L.units < 5;
   const shown = lv.slice(-8).reverse(), solid = lv.filter(L => !few(L) && L.units), best = solid.slice().sort((a, b) => b.profitDay - a.profitDay)[0], cur = lv[lv.length - 1];
-  const rows = shown.map(L => { const mine = log.filter(x => x.t >= L.from - DAY && x.t < L.until); return [`<b>${fs(L.price)}</b>${L.current ? ' <span class="pill ok">сейчас</span>' : ''}${mine.length ? `<br><span class="muted" style="font-size:12px">поставили в Hisob ${dateDM(mine[mine.length - 1].t)}</span>` : ''}`, `${dateDM(L.from)} — ${L.current ? 'сейчас' : dateDM(L.until)}`, fs(Math.round(L.days * 10) / 10 >= 1 ? Math.round(L.days) : 1), fs(L.units), L.units ? (L.unitsDay >= 1 ? fr(L.unitsDay) : `~1 за ${fs(Math.round(1 / L.unitsDay))} дн`) : '0', L.perUnit === null ? '—' : `<span class="${L.perUnit < 0 ? 'apr' : 'gain'}">${L.perUnit > 0 ? '+' : ''}${fs(L.perUnit)}</span>`, L.units ? `<b class="${L.profitDay < 0 ? 'apr' : ''}">${fs(L.profitDay)}</b>${few(L) ? ' <span class="muted" style="font-size:12px">мало данных</span>' : ''}` : '<span class="muted">0</span>']; });
+  const rows = shown.map(L => { const mine = log.filter(x => x.t >= L.from - DAY && x.t < L.until); return [`<b>${fs(L.price)}</b>${L.current ? ' <span class="pill idle">сейчас</span>' : ''}${L === best && solid.length > 1 ? ' <span class="pill ok" title="Больше всего прибыли в день">лучшая</span>' : ''}${mine.length ? `<br><span class="muted" style="font-size:12px">поставили в Hisob ${dateDM(mine[mine.length - 1].t)}</span>` : ''}`, `${dateDM(L.from)} — ${L.current ? 'сейчас' : dateDM(L.until)}`, fs(Math.round(L.days * 10) / 10 >= 1 ? Math.round(L.days) : 1), fs(L.units), L.units ? (L.unitsDay >= 1 ? fr(L.unitsDay) : `~1 за ${fs(Math.round(1 / L.unitsDay))} дн`) : '0', L.perUnit === null ? '—' : `<span class="${L.perUnit < 0 ? 'apr' : 'gain'}">${L.perUnit > 0 ? '+' : ''}${fs(L.perUnit)}</span>`, L.units ? `<b class="${L.profitDay < 0 ? 'apr' : ''}">${fs(L.profitDay)}</b>${few(L) ? ' <span class="muted" style="font-size:12px">мало данных</span>' : ''}` : '<span class="muted">0</span>']; });
   const say = best && solid.length > 1 ? `Больше всего прибыли в день давала цена <b>${fs(best.price)} сум</b>: ${fs(best.profitDay)} сум в день, продавалось ${best.unitsDay >= 1 ? fr(best.unitsDay) + ' шт в день' : `около 1 шт за ${fs(Math.round(1 / best.unitsDay))} ${plural(Math.round(1 / best.unitsDay), 'день', 'дня', 'дней')}`}.${best !== cur ? ` Сейчас цена ${fs(cur.price)} сум${few(cur) ? ' — по ней пока мало продаж, чтобы сравнивать' : `: ${fs(cur.profitDay)} сум в день`}.` : ' Это нынешняя цена.'}` : lv.length > 1 ? 'Продаж пока мало, чтобы надёжно сравнить цены: смотрите на периоды без пометки «мало данных».' : '';
   return `<section class="card"><div class="chead"><h2>Цена и продажи</h2><span class="muted">${esc(dateDM(lv[0].from))} — сейчас</span></div>${say ? `<span style="font-size:15px">${say}</span>` : ''}
-${table([{ t: 'Цена, сум' }, { t: 'Когда' }, { t: 'Дней', r: 1 }, { t: 'Продано, шт', r: 1 }, { t: 'В день', r: 1, title: 'Сколько штук в день продавалось при этой цене' }, { t: 'С продажи, сум', r: 1, title: 'Выплата Uzum минус закупка, на 1 шт' }, { t: 'Прибыль в день, сум', r: 1 }], rows, { hl: i => shown[i] === best })}
+${table([{ t: 'Цена, сум' }, { t: 'Когда' }, { t: 'Дней', r: 1 }, { t: 'Продано, шт', r: 1 }, { t: 'В день', r: 1, title: 'Сколько штук в день продавалось при этой цене' }, { t: 'С продажи, сум', r: 1, title: 'Выплата Uzum минус закупка, на 1 шт' }, { t: 'Прибыль в день, сум', r: 1 }], rows, { mark: i => shown[i] === best, stack: true })}
 <span class="foot">Цена — по реальным продажам Uzum: продажи подряд по одной цене (±2%) — один период, он длится до первой продажи по новой цене. На продажи влияют и сезон, и реклама, поэтому короткие периоды (меньше 7 дней или 5 продаж) помечены «мало данных».${lv.length > 8 ? ` Показаны последние 8 из ${lv.length}.` : ''}</span></section>`;
 }
 
@@ -761,7 +809,7 @@ function pageProduct(id) {
   // the hero: photo, name, codes, actions
   const meta = [s.category, s.rating ? `★ ${String(s.rating).replace('.', ',')}${s.reviews ? ` · ${fs(s.reviews)} ${plural(s.reviews, 'отзыв', 'отзыва', 'отзывов')}` : ''}` : '', s.status, s.blocked ? '<span class="apr">заблокирован</span>' : ''].filter(Boolean);
   const hero = `<section class="card phero"><a class="pphoto" href="${esc(uzumUrl(s))}" target="_blank" rel="noopener" title="Открыть на Uzum">${s.imageBig ? `<img src="${esc(s.imageBig)}" alt="" onerror="this.remove()">` : ico('box', 40, 'var(--t3)')}</a>
-<div class="ptt col" style="gap:6px;min-width:0"><h2 class="ptitle">${esc(s.title)}</h2>${s.variant ? `<span class="pvar">${esc(s.variant)}</span>` : ''}${meta.length ? `<span class="muted" style="font-size:14px">${meta.map(m => m.startsWith('<') ? m : esc(m)).join(' · ')}</span>` : ''}</div>
+<div class="ptt col" style="gap:6px;min-width:0">${s.variant ? `<span class="pvar">${esc(s.variant)}</span>` : ''}${meta.length ? `<span class="muted" style="font-size:14px">${meta.map(m => m.startsWith('<') ? m : esc(m)).join(' · ')}</span>` : ''}</div>
 <div class="pcodes row wrap" style="gap:8px">${copyChip('Артикул на Uzum', s.productId ? 'UM' + s.productId : '')}${copyChip('Код продавца', s.sellerItemCode || s.article || s.skuFullTitle)}${copyChip('Штрихкод', s.barcode)}</div>
 <div class="pacts row wrap" style="gap:10px"><a class="btn pri" href="${esc(uzumUrl(s))}" target="_blank" rel="noopener">Открыть на Uzum ${ico('expand', 18)}</a><button class="btn ghost" data-act="price" data-sku="${esc(s.skuId)}">Изменить цену</button><button class="btn ghost" data-act="purchase" data-sku="${esc(s.skuId)}">${e.purchase === null ? 'Указать закупку' : 'Закупка ' + fs(e.purchase)}</button>${askBtn(`Расскажи про товар «${pn(s)}»: как он продаётся и что улучшить?`).replace('btn ghost sm', 'btn ghost').replace('>Спросить<', '>Спросить помощника<')}</div></section>`;
 
@@ -792,18 +840,18 @@ ${days !== null && e.stock > 0 ? `<span class="w-track meter ${lvl}" style="marg
   // the other variants of the same product
   const sib = S.skus.filter(x => String(x.productId) === String(s.productId));
   const variants = sib.length > 1 ? `<section class="card"><div class="chead"><h2>Варианты товара</h2><span class="muted">${sib.length}</span></div>${table([{ t: 'Вариант' }, { t: 'Цена, сум', r: 1 }, { t: 'С продажи, сум', r: 1 }, { t: 'Продано, шт', r: 1 }, { t: 'Остаток, шт', r: 1 }],
-    sib.map(x => { const ex = S.econ.get(x.skuId), sr = S.statsR.get(C.skuKey(x.skuId)); return [x === s ? `<b>${esc(x.variant || x.code)}</b> <span class="muted">· открыт</span>` : `<a class="plink" href="#product/${esc(x.skuId)}"><b>${esc(x.variant || x.code)}</b></a>`, fs(ex.price), ex.unit === null ? '—' : `<span class="${ex.unit < 0 ? 'apr' : 'gain'}">${ex.unit > 0 ? '+' : ''}${fs(ex.unit)}</span>`, fs(sr ? sr.units : 0), `<span class="${ex.stock <= 0 && ex.perDay > 0 ? 'apr' : ''}">${fs(ex.stock)}</span>`]; }), { hl: i => sib[i] === s })}</section>` : '';
+    sib.map(x => { const ex = S.econ.get(x.skuId), sr = S.statsR.get(C.skuKey(x.skuId)); return [x === s ? `<b>${esc(x.variant || x.code)}</b> <span class="muted">· открыт</span>` : `<a class="plink" href="#product/${esc(x.skuId)}"><b>${esc(x.variant || x.code)}</b></a>`, fs(ex.price), ex.unit === null ? '—' : `<span class="${ex.unit < 0 ? 'apr' : 'gain'}">${ex.unit > 0 ? '+' : ''}${fs(ex.unit)}</span>`, fs(sr ? sr.units : 0), `<span class="${ex.stock <= 0 && ex.perDay > 0 ? 'apr' : ''}">${fs(ex.stock)}</span>`]; }), { mark: i => sib[i] === s, stack: true })}</section>` : '';
 
   // the latest sales, whatever the period
   const last = rows.slice().sort((a, b2) => (C.toMs(b2.date) || 0) - (C.toMs(a.date) || 0)).slice(0, 12);
   const sales = `<section class="card"><div class="chead"><h2>Последние продажи</h2><span class="muted">${last.length ? 'из ' + fs(rows.length) : ''}</span></div>${last.length ? table([{ t: 'Дата' }, { t: 'Цена, сум', r: 1 }, { t: 'Шт', r: 1 }, { t: 'Статус' }, { t: 'Выплата, сум', r: 1 }],
-    last.map(it => { const t = C.toMs(it.date); return [`${dateDM(t)}, ${timeHM(t)}`, fs(C.unitPrice(it)), fs(C.num(it.amount) || 0), `${ROW_STATUS(it)}${it.status === 'CANCELED' && it.returnCause ? `<br><span class="muted" style="font-size:12px">${esc(it.returnCause)}</span>` : ''}`, it.status === 'CANCELED' ? '<span class="muted">—</span>' : fs(C.num(it.sellerProfit))]; })) : '<div class="empty">Продаж этого товара в загруженных данных нет</div>'}</section>`;
+    last.map(it => { const t = C.toMs(it.date); return [`${dateDM(t)}, ${timeHM(t)}`, fs(C.unitPrice(it)), fs(C.num(it.amount) || 0), `${ROW_STATUS(it)}${it.status === 'CANCELED' && it.returnCause ? `<br><span class="muted" style="font-size:12px">${esc(it.returnCause)}</span>` : ''}`, it.status === 'CANCELED' ? '<span class="muted">—</span>' : fs(C.num(it.sellerProfit))]; }), { stack: true }) : '<div class="empty">Продаж этого товара в загруженных данных нет</div>'}</section>`;
 
   // why it comes back
   const causes = C.topCause(cur.causes) ? Object.entries(cur.causes).sort((a, b2) => b2[1] - a[1]) : [];
   const ret = cur.returns || cur.cancels ? `<section class="card"><div class="chead"><h2>Возвраты и отмены</h2><span class="muted">${esc(rangeLabel().toLowerCase())}</span></div><div class="elines">${line('Возвраты после получения', fs(cur.returns) + ' шт', '', retShare === null || !cur.returns ? '' : fp(retShare, 1) + ' выданных')}${line('Отмены до получения', fs(cur.cancels) + ' шт')}${causes.length ? `<span class="muted" style="font-size:13px;font-weight:700;padding:12px 0 2px">Причины возвратов</span>${causes.map(([c, n]) => line(esc(c), fs(n) + ' шт')).join('')}` : ''}</div></section>` : '';
 
-  return `${head('Товар', updated(), '', backLink)}${toolbar()}${hero}${kpis}<div class="grid2">${econ}${stock}</div>${chart}${priceCard(s)}${reviewsCard(s)}${variants}${ret}${sales}`;
+  return `${head(esc(s.title), updated(), '', backLink, 'long')}${toolbar()}${hero}${kpis}<div class="grid2">${econ}${stock}</div>${chart}${priceCard(s)}${reviewsCard(s)}${variants}${ret}${sales}`;
 }
 
 // ---------------- ads: «Буст заказов» from Uzum's expenses, keywords for search campaigns (js/ads.js) ----------------
@@ -861,11 +909,16 @@ function expName(name, type) {
 function expGroups(exps) {
   const m = new Map();
   for (const r of exps) { const t = expType(r.source, r.code); let g = m.get(t); if (!g) m.set(t, g = { type: t, rows: [], sum: 0 }); g.rows.push(r); g.sum += r.cost; }
-  return [...m.values()].sort((x, y) => y.sum - x.sum);
+  const out = [...m.values()].sort((x, y) => y.sum - x.sum), boost = out.find(g => g.type === 'Буст заказов'), ads = out.find(g => g.type === 'Реклама');
+  if (boost && ads) { out.splice(out.indexOf(ads), 1); out.splice(out.indexOf(boost) + 1, 0, ads); boost.label = 'Реклама: Буст заказов'; ads.label = 'Реклама: другая'; }
+  return out;
 }
 const costTxt = v => (v < 0 ? `<span class="gain">+${fs(-v)}</span>` : fs(-v)); // an expense as it hits the profit; money back is «+»
 const payWord = n => plural(n, 'платёж', 'платежа', 'платежей');
-const noPurchase = n => `У ${fs(n)} ${plural(n, 'проданной единицы', 'проданных единиц', 'проданных единиц')} нет закупки — прибыль по ним завышена.`;
+const noPurchase = (n, per = '') => `${per ? cap1(per) + ' у' : 'У'} ${fs(n)} ${plural(n, 'проданной единицы', 'проданных единиц', 'проданных единиц')} нет закупки — прибыль по ним завышена.`;
+const noPurchaseLine = (n, per) => `<div class="warnline"><span><b>${noPurchase(n, per)}</b></span><a class="btn ghost sm" href="#products" data-filter="nopurchase">Указать закупку</a></div>`;
+// «за 30 дней», «за сегодня», «с начала месяца»… for a sentence about a period
+const zaPeriod = (r = S.range) => ({ today: 'за сегодня', yesterday: 'за вчера', d7: 'за 7 дней', d30: 'за 30 дней', d90: 'за 90 дней', mtd: 'с начала месяца', last: 'за прошлый месяц' }[r.key] || `за ${rangeDates(r)}`);
 
 // One line of a money breakdown: label (and a muted note under it) on the left, the amount right next to it. The whole
 // line opens what the number is made of; the line of the page you are on is plain.
@@ -908,13 +961,13 @@ function profitCard(m, { title = 'Чистая прибыль', cur = '', per = 
   return `<section class="card"><div class="chead"><h2>${title}</h2><span class="muted">${esc(periodText(m.r))}</span></div>
 <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,340px),1fr));gap:24px 48px;align-items:start">${profitHero(m, { prev, per, link: cur !== 'profit' })}
 <div class="col" style="gap:4px"><span class="muted" style="font-size:13px;font-weight:700;padding-left:8px">Из чего она складывается</span>${flowHtml(m, cur, per)}</div></div>
-<span class="foot">${np ? `<b class="apr">${noPurchase(np)}</b> <a href="#products" data-filter="nopurchase">Указать закупку</a>` : 'Нажмите на строку — откроется, из чего она. Заказы, возвращённые или отменённые целиком, в выручку не входят.'}</span></section>`;
+${np ? noPurchaseLine(np, zaPeriod(m.r)) : ''}<span class="foot">Нажмите на строку — откроется, из чего она. Заказы, возвращённые или отменённые целиком, в выручку не входят.</span></section>`;
 }
 const EXP_SHOW = 4;
 const expRow = r => { const n = expName(r.name, expType(r.source, r.code)); return `<div style="display:grid;grid-template-columns:58px minmax(0,1fr) auto;gap:8px;align-items:baseline;padding:5px 8px 5px 18px;font-size:14px"><span class="muted num">${dateDM(r.t)}</span><span class="ellipsis t2"${n !== r.name ? ` title="${esc(r.name)}"` : ''}>${esc(n)}</span><span class="num t2" style="font-weight:600">${costTxt(r.cost)}</span></div>`; };
 function expensesCard(m) {
   const G = expGroups(m.exps), L = mlines();
-  const body = G.length ? G.map((g, i) => `<div class="col">${L('expenses', esc(g.type), g.sum < 0 ? `<span class="gain">+${fs(-g.sum)}</span>` : -g.sum, { first: !i, sub: `${fs(g.rows.length)} ${payWord(g.rows.length)}` })}${g.rows.slice(0, EXP_SHOW).map(expRow).join('')}${g.rows.length > EXP_SHOW ? `<a href="#drill/expenses" class="muted" style="padding:2px 8px 8px 18px;font-size:13px;width:fit-content">ещё ${fs(g.rows.length - EXP_SHOW)} →</a>` : ''}</div>`).join('') : '<div class="empty">Расходов Uzum за этот период нет</div>';
+  const body = G.length ? G.map((g, i) => `<div class="col">${L('expenses', esc(g.label || g.type), g.sum < 0 ? `<span class="gain">+${fs(-g.sum)}</span>` : -g.sum, { first: !i, sub: `${fs(g.rows.length)} ${payWord(g.rows.length)}` })}${g.rows.slice(0, EXP_SHOW).map(expRow).join('')}${g.rows.length > EXP_SHOW ? `<a href="#drill/expenses" class="muted" style="padding:2px 8px 8px 18px;font-size:13px;width:fit-content">ещё ${fs(g.rows.length - EXP_SHOW)} →</a>` : ''}</div>`).join('') : '<div class="empty">Расходов Uzum за этот период нет</div>';
   return `<section class="card"><div class="chead"><h2>Расходы Uzum</h2><a class="plink row" href="#drill/expenses" style="gap:6px"><b class="num">${costTxt(m.a.expenses)} сум</b>${ico('chev', 16, 'var(--t3)')}</a></div>${body}
 <span class="foot">Логистику проданных заказов Uzum уже вычел из выплаты — здесь только логистика возвратов и отмен.</span></section>`;
 }
@@ -946,7 +999,7 @@ function dropDrillPeriod() {
   history.replaceState(null, '', h);
   if (cameFrom[old]) cameFrom[h] = cameFrom[old];
 }
-const PAGE_NAME = { home: 'Сводка', orders: 'Заказы', products: 'Товары', finance: 'Финансы', ads: 'Реклама', returns: 'Возвраты', ai: 'Помощник', settings: 'Подключения' };
+const PAGE_NAME = { home: 'Сводка', orders: 'Заказы', products: 'Товары', finance: 'Финансы', ads: 'Реклама', returns: 'Возвраты и отзывы', ai: 'Помощник', settings: 'Подключения' };
 function hashName(h, dflt = 'Назад') { const [p, k] = String(h || '').slice(1).split('/'); return p === 'drill' ? (DRILL[k] || 'Финансы') : p === 'product' ? 'Товар' : PAGE_NAME[p] || dflt; }
 
 // Every sale row of the period with exactly what the totals count from it: C.aggregate over that one row applies the
@@ -991,10 +1044,10 @@ function dtable(id, cols, items, { total, hl, sort } = {}) {
     const v = cols[ci].v, k = st.dir === 'asc' ? 1 : -1;
     list.sort((x, y) => { const a = v(x), b = v(y); if (a === null || a === undefined || b === null || b === undefined) return a === b ? 0 : a === null || a === undefined ? 1 : -1; return typeof a === 'string' ? a.localeCompare(String(b), 'ru') * k : (a - b) * k; });
   }
-  const shown = list.slice(0, S.dlim[id] || 100), rest = list.length - shown.length;
+  const shown = list.slice(0, S.dlim[id] || (phone() ? 30 : 100)), rest = list.length - shown.length;
   S.dcols[id] = cols.map(c => [c.k, c.d || 'desc']);
-  return table(cols, shown.map(x => cols.map(c => c.h(x))), { total, hl: hl && (i => hl(shown[i])), state: 'd:' + id, sort: ci >= 0 ? { col: ci, dir: st.dir } : undefined })
-    + (rest > 0 ? `<div class="row" style="justify-content:center"><button class="btn ghost" data-act="dmore" data-id="${esc(id)}">Показать ещё ${fs(Math.min(200, rest))} из ${fs(rest)}</button></div>` : '');
+  return table(cols, shown.map(x => cols.map(c => c.h(x))), { total, hl: hl && (i => hl(shown[i])), state: 'd:' + id, sort: ci >= 0 ? { col: ci, dir: st.dir } : undefined, stack: true })
+    + (rest > 0 ? `<div class="row" style="justify-content:center"><button class="btn ghost" data-act="dmore" data-id="${esc(id)}">Показать ещё ${fs(Math.min(phone() ? 30 : 200, rest))} из ${fs(rest)}</button></div>` : '');
 }
 const nothing = text => `<section class="card"><div class="empty">${text}</div></section>`;
 const NO_SALES = 'За этот период продаж нет.';
@@ -1005,13 +1058,14 @@ const tcard = (title, right, html, foot = '') => `<section class="card"><div cla
 function dProfit(m, rows, o) {
   const { a } = m, G = byProduct(rows).filter(g => g.units || g.revenue || g.payout || g.purchase || g.profit);
   const purch = g => (g.np && g.sku && !g.purchase ? needBtn(g.sku) : `${fs(-g.purchase)}${g.np ? `<br><span class="apr" style="font-size:12px">нет закупки у ${fs(g.np)} шт</span>` : ''}`);
-  const mg = g => (g.revenue ? g.profit / g.revenue * 100 : null);
-  const cols = [C_NAME, col('units', 'Продано, шт', g => g.units), col('rev', 'Выручка, сум', g => g.revenue), col('kept', 'Удержал Uzum, сум', g => -g.kept, null, { d: 'asc' }),
-    col('purchase', 'Закупка, сум', g => -g.purchase, purch, { d: 'asc' }), col('profit', 'Прибыль, сум', g => g.profit, g => `<b class="${g.profit < 0 ? 'apr' : 'gain'}">${fs(g.profit)}</b>`),
-    col('margin', 'Маржа', mg, g => `<span class="${g.profit < 0 ? 'apr' : ''}">${fp(mg(g), 0)}</span>`, { title: 'Прибыль товара в процентах от его выручки, до расходов Uzum' })];
+  // no purchase price at all: the payout is not a profit, so there is nothing to show or to rank
+  const unknown = g => g.np > 0 && !g.purchase, pr = g => (unknown(g) ? null : g.profit), mg = g => (unknown(g) || !g.revenue ? null : g.profit / g.revenue * 100);
+  const cols = [C_NAME, col('units', 'Продано, шт', g => g.units), col('rev', 'Выручка, сум', g => g.revenue), col('kept', 'Удержал Uzum, сум', g => -g.kept, null, { d: 'asc', hm: 1 }),
+    col('purchase', 'Закупка, сум', g => -g.purchase, purch, { d: 'asc' }), col('profit', 'Прибыль, сум', pr, g => (unknown(g) ? '<span class="muted">—</span>' : `<b class="${g.profit < 0 ? 'apr' : 'gain'}">${fs(g.profit)}</b>`)),
+    col('margin', 'Маржа', mg, g => (unknown(g) ? '<span class="muted">—</span>' : `<span class="${g.profit < 0 ? 'apr' : ''}">${fp(mg(g), 0)}</span>`), { title: 'Прибыль товара в процентах от его выручки, до расходов Uzum' })];
   const total = [`<b>Итого · ${fs(G.length)} ${prodWord(G.length)}</b>`, fs(a.units), fs(a.revenue), fs(-m.kept), fs(-a.purchase), `<span class="${a.profit < 0 ? 'apr' : 'gain'}">${fs(a.profit)}</span>`, fp(a.revenue ? a.profit / a.revenue * 100 : null, 0)];
   const calc = `${fs(a.profit)} ${a.expenses < 0 ? '+' : '−'} ${fs(Math.abs(a.expenses))} = ${fs(a.net)} сум`;
-  const prod = G.length ? tcard('Прибыль по товарам', 'до расходов Uzum', dtable('profit', cols, G, { total, hl: g => g.profit < 0, sort: { k: 'profit', dir: 'desc' } }), `Расходы Uzum по товарам не делятся: чистая прибыль = прибыль с товаров − расходы Uzum = ${calc}.`) : nothing(NO_SALES);
+  const prod = G.length ? tcard('Прибыль по товарам', 'до расходов Uzum', dtable('profit', cols, G, { total, hl: g => !unknown(g) && g.profit < 0, sort: { k: 'profit', dir: 'desc' } }), `Расходы Uzum по товарам не делятся: чистая прибыль = прибыль с товаров − расходы Uzum = ${calc}.`) : nothing(NO_SALES);
   return `${profitCard(m, { title: 'Как она получилась', cur: 'profit', per: o.per, prev: o.prev })}${prod}${G.length ? barsCard(m.from, m.to, { r: m.r }) : ''}`;
 }
 
@@ -1058,7 +1112,7 @@ function dPurchase(m, rows) {
     col('purchase', 'Закупка, сум', g => -g.purchase, null, { d: 'asc' })];
   const total = ['<b>Итого</b>', fs(a.units - a.returns), '', fs(-a.purchase)];
   const missing = G.filter(g => g.np > 0).sort((x, y) => y.np - x.np);
-  const miss = missing.length ? `<div class="col" style="gap:10px"><span class="apr" style="font-weight:700">${noPurchase(np)}</span>${missing.slice(0, 6).map(g => `<div class="row wrap" style="gap:8px 14px">${prodCell(g)}<span class="muted">${fs(g.np)} шт без закупки</span>${g.sku ? needBtn(g.sku) : ''}</div>`).join('')}${missing.length > 6 ? `<a href="#products" data-filter="nopurchase">Все товары без закупки</a>` : ''}</div>` : '';
+  const miss = missing.length ? `<div class="col" style="gap:10px"><span class="apr" style="font-weight:700">${noPurchase(np, zaPeriod(m.r))}</span>${missing.slice(0, 6).map(g => `<div class="row wrap" style="gap:8px 14px">${prodCell(g)}<span class="muted">${fs(g.np)} шт без закупки</span>${g.sku ? needBtn(g.sku) : ''}</div>`).join('')}${missing.length > 6 ? `<a href="#products" data-filter="nopurchase">Все товары без закупки</a>` : ''}</div>` : '';
   return hcard(bigNum(-a.purchase), 'сум', `Закупка ${fs(a.units - a.returns)} проданных шт (без возвращённых) по вашей цене за 1 шт: из Hisob, а если её там нет — из Uzum.`, miss)
     + tcard('Закупка по товарам', `${fs(G.length)} ${prodWord(G.length)}`, dtable('purchase', cols, G, { total, hl: g => g.np > 0, sort: { k: 'purchase', dir: 'asc' } }));
 }
@@ -1098,11 +1152,11 @@ function dOrders(m, rows) {
 function dExpenses(m, rows, o) {
   const G = expGroups(m.exps), L = mlines('expenses', o.per);
   if (!G.length) return hcard(bigNum(0), 'сум', 'Расходов Uzum за этот период нет.');
-  const lines = `<div class="col" style="max-width:620px">${G.map((g, i) => L('', esc(g.type), g.sum < 0 ? `<span class="gain">+${fs(-g.sum)}</span>` : -g.sum, { first: !i, sub: `${fs(g.rows.length)} ${payWord(g.rows.length)}` })).join('')}${L('', '= Расходы Uzum', costTxt(m.a.expenses), { tot: true })}</div>`;
+  const lines = `<div class="col" style="max-width:620px">${G.map((g, i) => L('', esc(g.label || g.type), g.sum < 0 ? `<span class="gain">+${fs(-g.sum)}</span>` : -g.sum, { first: !i, sub: `${fs(g.rows.length)} ${payWord(g.rows.length)}` })).join('')}${L('', '= Расходы Uzum', costTxt(m.a.expenses), { tot: true })}</div>`;
   const cards = G.map(g => {
     const cols = [col('t', 'Дата', r => r.t, r => dateDM(r.t), { r: 0 }), col('name', 'Что', r => expName(r.name, g.type), r => { const n = expName(r.name, g.type); return `<span${n !== r.name ? ` title="${esc(r.name)}"` : ''}>${esc(n)}</span>`; }, { r: 0, d: 'asc' }),
       col('sum', 'Сумма, сум', r => -r.cost, r => costTxt(r.cost), { d: 'asc' })];
-    return `<section class="card"><div class="chead"><h2>${esc(g.type)}</h2><b class="num">${costTxt(g.sum)} сум</b></div>${dtable('exp-' + encodeURIComponent(g.type), cols, g.rows, { total: [`<b>Итого · ${fs(g.rows.length)} ${payWord(g.rows.length)}</b>`, '', costTxt(g.sum)], sort: { k: 't', dir: 'desc' } })}</section>`;
+    return `<section class="card"><div class="chead"><h2>${esc(g.label || g.type)}</h2><b class="num">${costTxt(g.sum)} сум</b></div>${dtable('exp-' + encodeURIComponent(g.type), cols, g.rows, { total: [`<b>Итого · ${fs(g.rows.length)} ${payWord(g.rows.length)}</b>`, '', costTxt(g.sum)], sort: { k: 't', dir: 'desc' } })}</section>`;
   }).join('');
   return hcard(bigNum(costTxt(m.a.expenses)), 'сум', 'Что Uzum списал кроме комиссии и логистики продаж: хранение, штрафы и другое. Возвраты денег от Uzum — со знаком «+».', lines)
     + cards + '<span class="foot">Логистику проданных заказов Uzum уже вычел из выплаты — здесь только логистика возвратов и отмен.</span>';
@@ -1128,9 +1182,9 @@ function pageReturns() {
   const merge = key => { const m = {}; all.forEach(r => Object.entries(r[key]).forEach(([c, n]) => { m[c] = (m[c] || 0) + n; })); return Object.entries(m).sort((a, b) => b[1] - a[1]); };
   const ce = merge('causes'), cc = merge('cancelCauses'), cp = C.pctRound(ce.map(x => x[1])), ccp = C.pctRound(cc.map(x => x[1]));
   const def = S.skus.filter(s => s.defected + s.missing > 0);
-  const t1 = rows.length ? table([{ t: 'Товар' }, { t: 'Продано', r: 1 }, { t: 'Возвраты', r: 1 }, { t: 'Доля возвратов', r: 1 }, { t: 'Отмены', r: 1 }, { t: 'Главная причина' }], rows.map(r => { const s = r.sku; const top = C.topCause(r.returns > 0 ? r.causes : r.cancelCauses); const p = share(r); return [plink(s, `${thumb((s && s.image) || r.img)}<span class="col" style="min-width:0"><b class="ellipsis" style="max-width:300px">${esc(s ? s.title : r.title)}</b><span class="muted" style="font-size:13px">${esc(s ? s.variant || s.code : r.variant)}</span></span>`), fs(r.units), fs(r.returns), p === null || !r.returns ? '—' : `<b class="${p > 0.05 ? 'apr' : ''}">${fp(p * 100)}</b>`, fs(r.cancels), top ? esc(top[0]) : '<span class="muted">не указана</span>']; }), { hl: i => (share(rows[i]) ?? 0) > 0.05 }) : '<div class="empty">Возвратов и отмен за период нет</div>';
+  const t1 = rows.length ? table([{ t: 'Товар' }, { t: 'Продано', r: 1 }, { t: 'Возвраты', r: 1 }, { t: 'Доля возвратов', r: 1 }, { t: 'Отмены', r: 1 }, { t: 'Главная причина' }], rows.map(r => { const s = r.sku; const top = C.topCause(r.returns > 0 ? r.causes : r.cancelCauses); const p = share(r); return [plink(s, `${thumb((s && s.image) || r.img)}<span class="col" style="min-width:0"><b class="ellipsis" style="max-width:300px">${esc(s ? s.title : r.title)}</b><span class="muted" style="font-size:13px">${esc(s ? s.variant || s.code : r.variant)}</span></span>`), fs(r.units), fs(r.returns), p === null || !r.returns ? '—' : `<b class="${p > 0.05 ? 'apr' : ''}">${fp(p * 100)}</b>`, fs(r.cancels), top ? esc(top[0]) : '<span class="muted">не указана</span>']; }), { hl: i => (share(rows[i]) ?? 0) > 0.05, stack: true }) : '<div class="empty">Возвратов и отмен за период нет</div>';
   const causeList = (list, pct) => `<div class="col" style="gap:12px">${list.map(([c, n], i) => `<div class="row" style="gap:12px"><span style="flex:0 1 240px;min-width:0" class="ellipsis" title="${esc(c)}">${esc(c)}</span><span class="hbar grow"><i style="width:${pct[i]}%"></i></span><b class="num" style="width:40px;text-align:right">${fs(n)}</b><span class="muted" style="width:44px;text-align:right">${pct[i]}%</span></div>`).join('')}</div>`;
-  const t2 = def.length ? table([{ t: 'Товар' }, { t: 'Брак', r: 1 }, { t: 'Недостача', r: 1 }, { t: 'Закупка, сум', r: 1 }, { t: 'Потеряно, сум', r: 1 }], def.map(s => { const p = C.purchaseOf(s, null); return [plink(s, `${thumb(s.image)}<span class="col" style="min-width:0"><b class="ellipsis" style="max-width:300px">${esc(s.title)}</b><span class="muted" style="font-size:13px">${esc(s.variant || s.code)}</span></span>`), fs(s.defected), fs(s.missing), fs(p), p === null ? '—' : `<b class="apr">${fs(-(s.defected + s.missing) * p)}</b>`]; })) : '<div class="empty">Брака и недостачи нет</div>';
+  const t2 = def.length ? table([{ t: 'Товар' }, { t: 'Брак', r: 1 }, { t: 'Недостача', r: 1 }, { t: 'Закупка, сум', r: 1 }, { t: 'Потеряно, сум', r: 1 }], def.map(s => { const p = C.purchaseOf(s, null); return [plink(s, `${thumb(s.image)}<span class="col" style="min-width:0"><b class="ellipsis" style="max-width:300px">${esc(s.title)}</b><span class="muted" style="font-size:13px">${esc(s.variant || s.code)}</span></span>`), fs(s.defected), fs(s.missing), fs(p), p === null ? '—' : `<b class="apr">${fs(-(s.defected + s.missing) * p)}</b>`]; }), { stack: true }) : '<div class="empty">Брака и недостачи нет</div>';
   return `${head('Возвраты и отзывы', updated())}${toolbar()}${errBanner(['finance', 'products'])}
 <div class="kpis">${[['Возвраты после получения', `${fs(rets)} шт`, units + rets ? fp(rets / (units + rets) * 100) + ' выданных' : ''], ['Отмены до получения', `${fs(cancels)} шт`, 'покупатель не забрал или отменил'], ['Стоимость возвратов', fs(retVal), 'сум по цене продажи'], ['Брак и недостача', `${fs(def.reduce((s, x) => s + x.defected + x.missing, 0))} шт`, 'на складе Uzum']].map(([l, v, s]) => `<div class="kpi"><span class="l">${l}</span><span class="v">${v}</span><span class="muted" style="font-size:14px">${s}</span></div>`).join('')}</div>
 <section class="card"><h2>Возвраты и отмены по товарам</h2>${t1}</section>
@@ -1185,7 +1239,7 @@ ${page === 'settings' || page === 'orders' ? '' : toolbar()}<div class="col skel
 
 function loginView(err = '') {
   // the connect screen of the design («Подключите магазин Uzum»): one field, why it's safe, where to get the key
-  return `<div class="login"><div class="box">
+  return `<main class="login"><div class="box">
 <div class="row" style="justify-content:space-between;gap:12px">${wordmark()}<a class="lback" href="./">О Hisob</a></div>
 <h1 class="lh">Подключите<br>магазин Uzum</h1>
 <p class="lsub">Через минуту покажем вашу прибыль.</p>
@@ -1200,13 +1254,19 @@ ${err ? `<div class="banner" role="alert">${esc(err)}</div>` : ''}
 <li>Вернитесь сюда и нажмите «Вставить».</li></ol></details>
 <button class="btn pri lgo" type="submit">Показать мою прибыль</button>
 </form>
-<span class="lfoot">Ключ хранится только в вашем браузере. Hisob работает через официальный API Uzum и не связан с Uzum Market.</span></div></div>`;
+<span class="lfoot">Ключ хранится только в вашем браузере. Hisob работает через официальный API Uzum и не связан с Uzum Market.</span></div></main>`;
 }
 function errorView(err) {
-  return `<div class="login"><div class="box">${wordmark()}<h1 style="margin:8px 0 0;font-size:28px;font-weight:800">Не удалось загрузить данные</h1><div class="banner" role="alert">${esc(err)}</div>
-<div class="row wrap" style="gap:10px"><button class="btn pri" data-act="reload">Повторить</button><button class="btn ghost" data-act="logoutNow">Сменить ключ</button></div></div></div>`;
+  return `<main class="login"><div class="box">${wordmark()}<h1 style="margin:8px 0 0;font-size:28px;font-weight:800">Не удалось загрузить данные</h1><div class="banner" role="alert">${esc(err)}</div>
+<div class="row wrap" style="gap:10px"><button class="btn pri" data-act="reload">Повторить</button><button class="btn ghost" data-act="logoutNow">Сменить ключ</button></div></div></main>`;
 }
 
+const phone = () => matchMedia('(max-width: 640px)').matches;
+const focusKey = el => {
+  if (!el || el === document.body || !app.contains(el)) return null;
+  const d = el.dataset || {};
+  return [el.tagName, d.act || '', d.v || '', d.sku || '', d.id || '', d.k || '', d.filter || '', el.getAttribute('href') || '', el.name || '', el.tagName === 'TH' ? d.col : ''].join('|');
+};
 export function render() {
   if (!auth.token) { app.innerHTML = loginView(S.loginErr); syncFloat(); return; }
   if (!S.shops.length && !S.loading && S.err.shops) { app.innerHTML = errorView(S.err.shops); return; }
@@ -1226,11 +1286,12 @@ export function render() {
   if (S.periods && S.now && C.startOfDay(S.now) !== C.startOfDay(Date.now())) derive();
   const main = !S.periods ? skeleton()
     : ({ home: pageHome, orders: pageOrders, products: pageProducts, product: () => pageProduct(sub), finance: pageFinance, drill: pageDrill, ads: pageAds, returns: pageReturns, settings: pageSettings }[page] || pageHome)();
-  const y = window.scrollY, fe = document.activeElement, fk = fe && fe.dataset && fe.dataset.act, sel = fk && 'selectionStart' in fe ? [fe.selectionStart, fe.selectionEnd] : null;
+  const y = window.scrollY, fe = document.activeElement, fk = focusKey(fe), sel = fk && 'selectionStart' in fe ? [fe.selectionStart, fe.selectionEnd] : null;
   app.innerHTML = `<div class="app">${rail()}<main class="main"><div class="page">${main}</div></main></div>`;
   window.scrollTo(0, y);
-  if (fk) { const n = app.querySelector(`[data-act="${fk}"]`); if (n) { n.focus({ preventScroll: true }); if (sel && n.setSelectionRange) try { n.setSelectionRange(sel[0], sel[1]); } catch { /* not a text field */ } } }
-  segFit();
+  // a redraw (a background refresh, a sort) keeps the keyboard where it was: the same control, found by what it does
+  if (fk) { const n = [...app.querySelectorAll('a[href], button, input, select, textarea, [tabindex]')].find(x => focusKey(x) === fk); if (n) { n.focus({ preventScroll: true }); if (sel && n.setSelectionRange) try { n.setSelectionRange(sel[0], sel[1]); } catch { /* not a text field */ } } }
+  segFit(); fitTables(app); setTimeout(() => fitTables(app), 500); // images and fonts can widen a table a moment later
   syncFloat();
 }
 
@@ -1253,7 +1314,7 @@ function segFit() {
 // «Отмена» in a dialog form is a plain button, so Enter in a field submits the main action, not the cancel.
 document.addEventListener('click', e => { const b = e.target.closest('dialog form [data-x="cancel"]'); if (b) b.closest('dialog').close(''); });
 document.addEventListener('scroll', e => { if (e.target.classList && e.target.classList.contains('seg')) segEdges(e.target); }, true);
-window.addEventListener('resize', () => segFit());
+window.addEventListener('resize', () => { segFit(); fitTables(); });
 
 // ---------------- actions ----------------
 // Changes a price in Uzum after the seller's «да». Returns null if cancelled, else { ok, price | err }.
@@ -1428,7 +1489,8 @@ document.addEventListener('click', async e => {
   const f = e.target.closest('[data-filter]'); if (f) { S.prodFilter = f.dataset.filter; S.prodQuery = ''; S.prodLimit = 100; if (location.hash === '#products') render(); }
   const b = e.target.closest('[data-act]'); if (!b || b.tagName === 'FORM') return;
   const act = b.dataset.act;
-  if (act === 'theme') { theme.set(theme.get() === 'dark' ? 'light' : 'dark'); render(); }
+  if (act === 'more') moreSheet(document.getElementById('moresheet').hidden);
+  else if (act === 'theme') { theme.set(theme.get() === 'dark' ? 'light' : 'dark'); render(); }
   else if (act === 'themeset') { theme.set(b.dataset.v); render(); }
   else if (act === 'logout') { if (await ask('Выйти?', 'Ключ и история чата будут удалены из этого браузера. Закупочные цены останутся.', [{ t: 'Отмена', v: '' }, { t: 'Выйти', v: 'ok', kind: 'pri' }]) === 'ok') logout(); }
   else if (act === 'logoutNow') logout();
@@ -1451,8 +1513,9 @@ document.addEventListener('click', async e => {
     toast(r.fail.length ? `Подтверждено ${r.ok}. Не прошло ${r.fail.length}: ${r.fail[0].msg}` : `Подтверждено: ${r.ok}`, r.fail.length ? 6000 : 3000); render();
   }
   else if (act === 'pfilter') { S.prodFilter = b.dataset.v; S.prodLimit = 100; render(); }
-  else if (act === 'pmore') { S.prodLimit += 200; render(); }
-  else if (act === 'dmore') { const id = b.dataset.id; S.dlim[id] = (S.dlim[id] || 100) + 200; render(); }
+  else if (act === 'pcolreset') { localStorage.removeItem(PCOL_KEY); S.prodSort = null; render(); }
+  else if (act === 'pmore') { S.prodLimit += phone() ? 30 : 200; render(); }
+  else if (act === 'dmore') { const id = b.dataset.id; S.dlim[id] = (S.dlim[id] || (phone() ? 30 : 100)) + (phone() ? 30 : 200); render(); }
   else if (act === 'rvdraft') draftReply(b.dataset.pid, b.dataset.rid);
   else if (act === 'tpl') purchaseTemplate(b.dataset.v === 'missing');
   else if (act.startsWith('tg')) tgAction(act, b, { ask, toast, render });
@@ -1466,6 +1529,7 @@ document.addEventListener('click', async e => {
 });
 document.addEventListener('change', e => {
   const a = e.target.dataset.act;
+  if (a === 'pcol') { const p = pcolPrefs(); p[e.target.dataset.k] = e.target.checked; localStorage.setItem(PCOL_KEY, JSON.stringify(p)); if (S.prodSort && !pcolOn(PCOLS[S.prodSort.col], p)) S.prodSort = null; render(); }
   if (a === 'shop') { S.shopSel = e.target.value; localStorage.setItem('hisob.shop', S.shopSel); S.prodLimit = 100; applyShop(); derive(); render(); }
   if (a === 'import' && e.target.files[0]) importPurchase(e.target.files[0]).catch(err => toast('Не удалось прочитать файл: ' + err.message, 6000));
 });
@@ -1493,7 +1557,7 @@ document.addEventListener('toggle', e => { const d = e.target; if (d && d.datase
 
 // a click on a table header sorts the table; the product list sorts all products, not only the shown ones
 document.addEventListener('click', e => {
-  const th = e.target.closest('table.sortable thead th'); if (!th || !th.textContent.trim()) return;
+  const th = e.target.closest('table.sortable thead th'); if (!th || th.classList.contains('nosort') || !th.textContent.trim()) return;
   const t = th.closest('table'), col = Number(th.dataset.col ?? th.cellIndex);
   if (t.dataset.state === 'products') {
     const was = S.prodSort && S.prodSort.col === col ? S.prodSort.dir : null;

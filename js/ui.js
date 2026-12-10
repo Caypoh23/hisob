@@ -57,12 +57,31 @@ export const delta = (v, goodUp = true, suffix = '%') => {
 };
 
 // Every table sorts by a click on its header. With «state» the page sorts all rows itself (not only the shown ones).
-export function table(cols, rows, { total, cls = '', hl, state, sort } = {}) {
-  const th = cols.map((c, j) => `<th class="${c.r ? 'r' : ''}" data-col="${j}" ${c.title ? `title="${esc(c.title)}"` : ''} ${sort && sort.col === j ? `aria-sort="${sort.dir === 'asc' ? 'ascending' : 'descending'}"` : ''}>${c.t}</th>`).join('');
-  const tr = rows.map((r, i) => `<tr class="${hl && hl(i) ? 'hl' : ''}">${r.map((v, j) => `<td class="${cols[j].r ? 'r num' : ''}">${v}</td>`).join('')}</tr>`).join('');
-  const tt = total ? `<tfoot><tr class="tot">${total.map((v, j) => `<td class="${cols[j].r ? 'r num' : ''}">${v}</td>`).join('')}</tr></tfoot>` : '';
-  return `<div class="tbl-wrap"><table class="tbl sortable ${cls}" ${state ? `data-state="${state}"` : ''}><thead><tr>${th}</tr></thead><tbody>${tr}</tbody>${tt}</table></div>`;
+// A data table. Columns: t — header html, r — right-aligned number, title — what the column means, ci — the column's
+// index in the full list when some columns are hidden (sorting keeps working), hm — not shown on a phone, w — across
+// the whole phone card, lbl — the
+// label of a cell on a phone when the header is html. stack: on a phone each row becomes a card of «label: value»
+// lines; mark — rows set apart in a neutral way (hl — the ones to worry about).
+const plain = h => String(h).replace(/<br\s*\/?>/gi, ' ').replace(/<[^>]*>/g, '').replace(/\s+/g, ' ').trim();
+export function table(cols, rows, { total, cls = '', hl, mark, state, sort, stack = false } = {}) {
+  const th = cols.map((c, j) => { const ci = c.ci ?? j, empty = !plain(c.t); return `<th class="${c.r ? 'r' : ''}${c.hm ? ' hm' : ''}${empty ? ' nosort' : ''}" data-col="${ci}" ${c.title ? `title="${esc(c.title)}"` : ''} ${sort && sort.col === ci ? `aria-sort="${sort.dir === 'asc' ? 'ascending' : 'descending'}"` : ''}>${empty ? '<span class="sr">Действия</span>' : c.t}</th>`; }).join('');
+  const lab = cols.map(c => esc(c.lbl ?? plain(c.t)));
+  const td = (v, j) => `<td class="${cols[j].r ? 'r num' : ''}${cols[j].hm ? ' hm' : ''}${cols[j].w ? ' w' : ''}" data-label="${lab[j]}">${v}</td>`;
+  const tr = rows.map((r, i) => `<tr class="${hl && hl(i) ? 'hl' : mark && mark(i) ? 'pick' : ''}">${r.map(td).join('')}</tr>`).join('');
+  const tt = total ? `<tfoot><tr class="tot">${total.map(td).join('')}</tr></tfoot>` : '';
+  return `<div class="tbl-wrap"><table class="tbl sortable ${stack ? 'stack' : ''} ${cls}" ${state ? `data-state="${state}"` : ''}><thead><tr>${th}</tr></thead><tbody>${tr}</tbody>${tt}</table></div>`;
 }
+// A table wider than its card scrolls sideways: it becomes a keyboard stop with a name, and the sticky first column
+// gets a shadow once the rows move under it.
+export function fitTables(root = document) {
+  for (const w of root.querySelectorAll('.tbl-wrap')) {
+    const over = w.scrollWidth > w.clientWidth + 1;
+    if (over) { w.tabIndex = 0; w.setAttribute('role', 'region'); const h = w.closest('section') && w.closest('section').querySelector('h2'); w.setAttribute('aria-label', h ? plain(h.textContent) : 'Таблица'); }
+    else { w.removeAttribute('tabindex'); w.removeAttribute('role'); w.removeAttribute('aria-label'); }
+    w.classList.toggle('sx', w.scrollLeft > 2);
+  }
+}
+document.addEventListener('scroll', e => { const w = e.target; if (w && w.classList && w.classList.contains('tbl-wrap')) w.classList.toggle('sx', w.scrollLeft > 2); }, true);
 // Sorting rows already on the page: numbers by value (spaces, «−», «%», «сум», «шт» understood), the rest by text.
 const sortVal = cell => {
   if (!cell) return null;

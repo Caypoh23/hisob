@@ -1,10 +1,10 @@
 // Инструменты помощника. Модель просит данные — браузер считает их по загруженным данным Uzum теми же функциями,
 // что и страницы кабинета. Поэтому цифры в ответе совпадают с кабинетом, а таблицы в чате строит код, не модель.
-import { S, ensureFrom, rangeLabel } from './app.js?v=34';
-import * as C from './calc.js?v=34';
-import * as RV from './reviews.js?v=34';
-import * as ADS from './ads.js?v=34';
-import { fs } from './ui.js?v=34';
+import { S, ensureFrom, rangeLabel } from './app.js?v=35';
+import * as C from './calc.js?v=35';
+import * as RV from './reviews.js?v=35';
+import * as ADS from './ads.js?v=35';
+import { fs } from './ui.js?v=35';
 
 const DAY = C.DAY;
 const r0 = v => (v === null || v === undefined || !Number.isFinite(v) ? null : Math.round(v));

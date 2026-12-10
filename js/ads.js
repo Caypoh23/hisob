@@ -6,10 +6,10 @@
 // чистую прибыль — здесь они ничего не вычитают второй раз, только показывают, из чего состоят.
 // Второе: подбор ключевых фраз и минус-слов для рекламы в поиске (ответ модели через api.ai) — чистые списки,
 // готовые для вставки в кабинет Uzum.
-import { S } from './app.js?v=34';
-import * as C from './calc.js?v=34';
-import { api } from './api.js?v=34';
-import { esc, fs, fp, plural, thumb, ico, toast } from './ui.js?v=34';
+import { S } from './app.js?v=35';
+import * as C from './calc.js?v=35';
+import { api } from './api.js?v=35';
+import { esc, fs, fp, plural, thumb, ico, toast } from './ui.js?v=35';
 
 const pname = s => s.title + (s.variant ? ' · ' + s.variant : '');
 const r0 = v => (v === null || v === undefined || !Number.isFinite(v) ? null : Math.round(v));
@@ -200,12 +200,13 @@ export function adsReportCard(from, to) {
   const loss = R.products.filter(g => g.verdict.kind === 'loss');
   const tiles = `<div class="kpis">${kpi('Потрачено на рекламу', `${fs(R.spend)} <span class="muted" style="font-size:16px">сум</span>`, `${fs(R.payments)} ${plural(R.payments, 'списание', 'списания', 'списаний')}`)}${kpi('Доля от выручки (ДРР)', R.drr === null ? '—' : fp(R.drr, 1), `выручка ${fs(R.revenue)} сум`)}${kpi('Заказы с Буста', `${fs(R.adOrders)}`, R.adShare === null ? '' : `${fp(R.adShare, 1)} из ${fs(R.allOrders)} ${plural(R.allOrders, 'заказа', 'заказов', 'заказов')}`)}${kpi('Прибыль после рекламы', R.afterTotal === null ? '—' : money(R.afterTotal), 'по рекламным заказам')}</div>`;
   // the verdict stands under the product's name: a column of its own would squeeze it into one word per line
-  const verdictLine = g => `<span class="${VCLS[g.verdict.kind] || ''}" style="display:block;white-space:normal;font-size:13px;line-height:1.4;max-width:380px">${esc(g.verdict.text)}</span>`;
-  const rows = R.products.map(g => [`<div class="col" style="gap:6px;min-width:240px">${prodCell(g)}${verdictLine(g)}${g.productId && g.sku ? `<button class="chip" data-ads="kwfor" data-pid="${esc(g.productId)}" style="align-self:flex-start">${ico('search', 14)}Ключевые фразы</button>` : ''}</div>`,
+  const verdictLine = g => `<span class="vline ${VCLS[g.verdict.kind] || ''}">${esc(g.verdict.text)}</span>`;
+  const rows = R.products.map(g => [`<div class="col adcell" style="gap:6px">${prodCell(g)}${verdictLine(g)}${g.productId && g.sku ? `<button class="chip" data-ads="kwfor" data-pid="${esc(g.productId)}" style="align-self:flex-start">${ico('search', 14)}Ключевые фразы</button>` : ''}</div>`,
     g.orders === null ? '<span class="muted">—</span>' : fs(g.orders), pc(g.share), fs(g.spent), pc(g.bid), money(g.adRevenue === null ? null : g.adRevenue), money(g.after), pc(g.even), pc(g.m10)]);
-  const cols = [{ t: 'Товар и вывод' }, { t: 'Заказов<br>с рекламы', r: 1 }, { t: 'Доля<br>заказов', r: 1, title: 'Заказы с Буста из всех заказов товара за период' }, { t: 'Потрачено,<br>сум', r: 1 }, { t: 'Ставка', r: 1, title: 'Процент от продажи, который списывает Uzum (средний за период)' }, { t: 'Выручка<br>с рекламы, сум', r: 1 }, { t: 'С продажи после<br>рекламы, сум', r: 1, title: 'Выплата Uzum минус закупка минус списание за рекламу, на 1 проданную штуку' }, { t: 'Ставка<br>без убытка', r: 1, title: 'При такой ставке рекламная продажа в ноль' }, { t: 'Ставка для<br>маржи 10%', r: 1, title: 'При такой ставке после рекламы остаётся 10% цены' }];
+  const cols = [{ t: 'Товар и вывод' }, { t: 'Заказов<br>с рекламы', r: 1 }, { t: 'Доля<br>заказов', r: 1, title: 'Заказы с Буста из всех заказов товара за период', hm: 1 }, { t: 'Потрачено,<br>сум', r: 1 }, { t: 'Ставка', r: 1, title: 'Процент от продажи, который списывает Uzum (средний за период)' }, { t: 'Выручка<br>с рекламы, сум', r: 1, hm: 1 }, { t: 'С продажи после<br>рекламы, сум', r: 1, title: 'Выплата Uzum минус закупка минус списание за рекламу, на 1 проданную штуку' }, { t: 'Ставка<br>без убытка', r: 1, title: 'При такой ставке рекламная продажа в ноль' }, { t: 'Ставка для<br>маржи 10%', r: 1, title: 'При такой ставке после рекламы остаётся 10% цены', hm: 1 }];
   const total = ['Итого', fs(R.adOrders), pc(R.adShare), fs(R.spend), '', money(R.products.reduce((a, g) => a + (g.adRevenue || 0), 0)), '', '', ''];
-  const tbl = `<div class="tbl-wrap"><table class="tbl sortable"><thead><tr>${cols.map(c => `<th class="${c.r ? 'r' : ''}" ${c.title ? `title="${esc(c.title)}"` : ''}>${c.t}</th>`).join('')}</tr></thead><tbody>${rows.map((r, i) => `<tr class="${R.products[i].verdict.kind === 'loss' ? 'hl' : ''}">${r.map((v, j) => `<td class="${cols[j].r ? 'r num' : ''}" style="vertical-align:top;padding-top:14px">${v}</td>`).join('')}</tr>`).join('')}</tbody><tfoot><tr class="tot">${total.map((v, j) => `<td class="${cols[j].r ? 'r num' : ''}">${v}</td>`).join('')}</tr></tfoot></table></div>`;
+  const lab = c => esc(String(c.t).replace(/<br\s*\/?>/gi, ' ').replace(/<[^>]*>/g, ''));
+  const tbl = `<div class="tbl-wrap"><table class="tbl sortable stack"><thead><tr>${cols.map(c => `<th class="${c.r ? 'r' : ''}${c.hm ? ' hm' : ''}" ${c.title ? `title="${esc(c.title)}"` : ''}>${c.t}</th>`).join('')}</tr></thead><tbody>${rows.map((r, i) => `<tr class="${R.products[i].verdict.kind === 'loss' ? 'hl' : ''}">${r.map((v, j) => `<td class="${cols[j].r ? 'r num' : ''}${cols[j].hm ? ' hm' : ''}" data-label="${lab(cols[j])}" style="vertical-align:top;padding-top:14px">${v}</td>`).join('')}</tr>`).join('')}</tbody><tfoot><tr class="tot">${total.map((v, j) => `<td class="${cols[j].r ? 'r num' : ''}${cols[j].hm ? ' hm' : ''}" data-label="${lab(cols[j])}">${v}</td>`).join('')}</tr></tfoot></table></div>`;
   const say = loss.length ? `<div class="banner" style="font-size:15px"><b>${loss.length === 1 ? 'Реклама съедает прибыль одного товара' : `Реклама съедает прибыль ${loss.length} ${plural(loss.length, 'товара', 'товаров', 'товаров')}`}.</b> ${loss.slice(0, 3).map(g => `${esc(g.title)}: ${esc(g.verdict.short || g.verdict.text)}`).join('; ')}.</div>` : '';
   const est = R.products.reduce((a, g) => a + g.est, 0);
   return `<section class="card"><div class="chead"><h2>Буст заказов</h2><span class="muted">${fs(R.spend)} сум за период</span></div>${tiles}${say}${tbl}

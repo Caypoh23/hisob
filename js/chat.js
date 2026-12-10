@@ -1,15 +1,15 @@
 // «Помощник» в виде Telegram: список чатов (темы), переписка, меню бота, плавающее окно поверх кабинета.
 // Ответы даёт Claude Haiku через посредника Hisob. Цифры модель берёт инструментами из данных Uzum (tools.js),
 // таблицы рисует кабинет, грубые слова отсекаются до модели, а цену и заказы меняет только продавец кнопкой.
-import { S, doPrice, confirmOrders, errText } from './app.js?v=34';
-import * as C from './calc.js?v=34';
-import { api, auth } from './api.js?v=34';
-import { esc, fs, fp, timeHM, dateLong, ico, orb, toast, ask, plural, thumb } from './ui.js?v=34';
-import { TOOLS, STATUS, runTool, searchProducts, parsePeriod, returnsAnalysis } from './tools.js?v=34';
-import * as ADS from './ads.js?v=34';
-import { widgetHtml, widgetTable, widgetTitle, prepare } from './widgets.js?v=34';
-import { hasMat, maskMat, MAT_REPLY } from './moderation.js?v=34';
-import * as RV from './reviews.js?v=34';
+import { S, doPrice, confirmOrders, errText } from './app.js?v=35';
+import * as C from './calc.js?v=35';
+import { api, auth } from './api.js?v=35';
+import { esc, fs, fp, timeHM, dateLong, ico, orb, toast, ask, plural, thumb } from './ui.js?v=35';
+import { TOOLS, STATUS, runTool, searchProducts, parsePeriod, returnsAnalysis } from './tools.js?v=35';
+import * as ADS from './ads.js?v=35';
+import { widgetHtml, widgetTable, widgetTitle, prepare } from './widgets.js?v=35';
+import { hasMat, maskMat, MAT_REPLY } from './moderation.js?v=35';
+import * as RV from './reviews.js?v=35';
 
 // ---------------- хранение ----------------
 const KEY = 'hisob.chats', OLD = 'hisob.chat', FLOAT = 'hisob.float', LISTW = 'hisob.listw';
@@ -247,7 +247,7 @@ function convHtml(c, mode) {
     ? `<button class="tg-ico" data-tg="new" data-tip="Новый чат" aria-label="Новый чат">${ico('plus', 20)}</button><a class="tg-ico" href="#ai/${esc(c.id)}" data-tg="expand" data-tip="Открыть на весь экран" aria-label="Открыть на весь экран">${ico('expand', 20)}</a><button class="tg-ico" data-tg="close" data-tip="Свернуть" aria-label="Свернуть">${ico('x', 20)}</button>`
     : `<button class="tg-ico" data-tg="chatmenu" data-chat="${esc(c.id)}" data-tip="Ещё" aria-label="Меню чата">${ico('more', 18, 'currentColor', 3)}</button>`;
   return `<section class="tg-conv" data-conv="${esc(c.id)}" data-mode="${mode}" aria-label="Чат «${esc(c.title)}»">
-<header class="tg-head" ${float ? 'data-tg="drag"' : ''}>${!float ? `<a class="tg-ico tg-back" href="#ai" aria-label="К списку чатов">${ico('back', 20)}</a>` : ''}
+<header class="tg-head" ${float ? 'data-tg="drag"' : ''}>${!float && store.chats.some(x => x.msgs.length) ? `<a class="tg-ico tg-back" href="#ai" aria-label="К списку чатов">${ico('back', 20)}</a>` : ''}
 ${float ? `<button class="tg-pick" data-tg="pick" data-tip="Другие чаты" aria-label="Выбрать другой чат">${avatar(c, 36)}<span class="col" style="min-width:0;text-align:left"><b class="ellipsis tg-title">${esc(c.title)}</b><span class="tg-status ellipsis">${statusOf(c)}</span></span>${ico('chevd', 16)}</button>`
     : `${avatar(c, 42)}<span class="col grow" style="min-width:0;gap:1px"><b class="ellipsis tg-title">${esc(c.title)}</b><span class="tg-status ellipsis">${statusOf(c)}</span></span>`}
 <span class="row" style="gap:2px;margin-left:auto">${btns}</span></header>
@@ -260,11 +260,13 @@ export function renderChat(sub) {
   if (sub && chat(sub)) { store.cur = sub; chat(sub).unread = 0; save(); }
   const saved = Number(localStorage.getItem(LISTW)), c = cur();
   const w = saved ? (saved < 120 ? 76 : Math.max(220, Math.min(520, saved))) : (innerWidth <= 1100 ? 260 : 340);
-  return `<div class="tg${w < 120 ? ' narrow' : ''}" style="--tg-list:${w}px" data-view="${sub ? 'chat' : 'list'}"><aside class="tg-list" aria-label="Чаты">
+  // a phone opens the conversation straight away while there is nothing yet to choose from
+  const view = sub || !store.chats.some(x => x.msgs.length) ? 'chat' : 'list';
+  return `<main class="tg${w < 120 ? ' narrow' : ''}" style="--tg-list:${w}px" data-view="${view}"><h1 class="sr">Помощник</h1><aside class="tg-list" aria-label="Чаты">
 <div class="tg-lhead"><label class="tg-search">${ico('search', 18)}<input data-tg-search value="${esc(search)}" placeholder="Поиск по чатам" aria-label="Поиск по чатам"></label></div>
 <nav class="tg-items">${listItems()}</nav></aside>
-<div class="tg-split" data-tg="split" role="separator" aria-orientation="vertical" aria-label="Ширина списка чатов" tabindex="0"></div>
-${convHtml(c, 'page')}</div>`;
+<div class="tg-split" data-tg="split" role="separator" aria-orientation="vertical" aria-label="Ширина списка чатов" aria-valuemin="76" aria-valuemax="520" aria-valuenow="${w}" tabindex="0"></div>
+${convHtml(c, 'page')}</main>`;
 }
 
 // ---------------- точечное обновление (без перерисовки страницы) ----------------
@@ -671,7 +673,7 @@ document.addEventListener('touchstart', e => {
 ['touchend', 'touchmove', 'touchcancel'].forEach(ev => document.addEventListener(ev, () => { if (longPress) { clearTimeout(longPress); longPress = null; } }, { passive: true }));
 
 // перетаскивание: ширина списка, перенос и размер окна
-function setListW(tg, w) { w = Math.round(w); w = w < 170 ? 76 : Math.max(220, Math.min(520, w)); tg.style.setProperty('--tg-list', w + 'px'); tg.classList.toggle('narrow', w < 120); localStorage.setItem(LISTW, w); }
+function setListW(tg, w) { w = Math.round(w); w = w < 170 ? 76 : Math.max(220, Math.min(520, w)); tg.style.setProperty('--tg-list', w + 'px'); tg.classList.toggle('narrow', w < 120); localStorage.setItem(LISTW, w); const sp = tg.querySelector('.tg-split'); if (sp) sp.setAttribute('aria-valuenow', w); }
 document.addEventListener('pointerdown', e => {
   const sp = e.target.closest('.tg-split'), drag = e.target.closest('[data-tg="drag"]'), rs = e.target.closest('[data-tg="resize"]');
   // the window moves by its header, the chat title included (a click on it without moving still opens the list)
