@@ -7,14 +7,17 @@
 1. В папке проекта создайте файл `.env` (образец — `.env.example`) и впишите ключ Anthropic:
    `ANTHROPIC_API_KEY=...` — без него всё работает, кроме помощника.
 2. Дважды щёлкните `start.command` или выполните `python3 server.py`.
-3. Откроется http://localhost:8787 — вставьте API-ключ Uzum (кабинет продавца → Настройки → Ключи API).
+3. Откроется http://localhost:8787/app.html — вставьте API-ключ Uzum (кабинет продавца → Настройки → Ключи API).
 
 Зачем сервер: API Uzum не принимает запросы из браузера с чужих сайтов, а ключ Anthropic нельзя
 отдавать в браузер. `server.py` отдаёт кабинет и пересылает запросы в Uzum и Anthropic. Нужен только Python 3.
 
 ## Онлайн-версия
 
-Работает на https://caypoh23.github.io/hisob/ — посредник: Supabase Edge Function `hisob-proxy` в проекте Statura.
+Лендинг: https://caypoh23.github.io/hisob/ (узбекский — `/uz/`), кабинет: https://caypoh23.github.io/hisob/app.html.
+Посредник: Supabase Edge Function `hisob-proxy` в проекте Statura.
+
+Кто уже подключён, с лендинга сразу попадает в кабинет; старые ссылки вида `/hisob/#home` тоже ведут в кабинет. Посмотреть лендинг с ключом: `/hisob/?site`.
 
 ## Выкладка в интернет (GitHub Pages + Supabase)
 
@@ -27,6 +30,9 @@
 3. `./publish.sh` — создаст репозиторий в вашем GitHub и включит GitHub Pages.
 
 ## Что где
+
+- `index.html`, `uz/index.html` — лендинг на русском и узбекском. Не правьте их руками: их собирает `python3 tools/landing/build.py` из макета «Итог v3» (`tools/landing/Landing3L.dc.html` — светлая тема, `Landing3.dc.html` — тёмная). `theme.py` сводит две темы в одну страницу (цвета — CSS-переменные, тема — по системе или по выбору в кабинете), `build.py` правит тексты под то, что Hisob умеет сейчас (что в планах — с меткой «скоро»), `uz.json` — перевод всех текстов; сборка остановится, если какой-то текст без перевода.
+- `app.html` — кабинет.
 
 - `js/api.js` — запросы к Uzum Seller API (`api-seller.uzum.uz/api/seller-openapi`).
 - `js/calc.js` — все расчёты: периоды, юнит-экономика, ABC, возвраты.

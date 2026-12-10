@@ -2,8 +2,8 @@
 // Hisob proxy (only products of the key's own shops, without buyers' names). Kept in this browser for 6 hours.
 // A review is read by simple word themes — size, quality, not as described… — so the seller sees what people
 // praise and complain about, next to why things come back.
-import { api } from './api.js?v=32';
-import { cache } from './cache.js?v=32';
+import { api } from './api.js?v=33';
+import { cache } from './cache.js?v=33';
 
 const TTL = 6 * 3600000, MAX_PAGES = 15, DAY = 86400000;
 const mem = new Map(), pending = new Map();

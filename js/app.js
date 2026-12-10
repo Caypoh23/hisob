@@ -1,11 +1,11 @@
-import { api, auth, ApiError, LOCAL, cancelPending, setProgress, limits } from './api.js?v=32';
-import * as C from './calc.js?v=32';
-import { esc, fs, fp, plural, timeHM, dateDM, dateLong, ico, orb, wordmark, thumb, delta, table, sortTable, toast, ask, fmtMoney, moneyFields } from './ui.js?v=32';
-import { renderChat, bindChat, clearChat, syncFloat, refreshChat } from './chat.js?v=32';
-import { cache, keyFor } from './cache.js?v=32';
-import * as RV from './reviews.js?v=32';
-import { tgCard, tgAction, tgLoad, tgSyncPurchase, tgLinked } from './tg.js?v=32';
-import { adsSection } from './ads.js?v=32';
+import { api, auth, ApiError, LOCAL, cancelPending, setProgress, limits } from './api.js?v=33';
+import * as C from './calc.js?v=33';
+import { esc, fs, fp, plural, timeHM, dateDM, dateLong, ico, orb, wordmark, thumb, delta, table, sortTable, toast, ask, fmtMoney, moneyFields } from './ui.js?v=33';
+import { renderChat, bindChat, clearChat, syncFloat, refreshChat } from './chat.js?v=33';
+import { cache, keyFor } from './cache.js?v=33';
+import * as RV from './reviews.js?v=33';
+import { tgCard, tgAction, tgLoad, tgSyncPurchase, tgLinked } from './tg.js?v=33';
+import { adsSection } from './ads.js?v=33';
 
 const DAY = C.DAY;
 export const S = {
@@ -1184,11 +1184,23 @@ ${page === 'settings' || page === 'orders' ? '' : toolbar()}<div class="col skel
 }
 
 function loginView(err = '') {
-  return `<div class="login"><div class="box">${wordmark()}<h1 style="margin:8px 0 0;font-size:34px;line-height:1.15;font-weight:800;letter-spacing:-0.02em">Чистая прибыль<br>вашего магазина на Uzum</h1>
-<p class="t2" style="margin:0;font-size:17px">Вставьте API-ключ из кабинета продавца Uzum: <b>Настройки → Ключи API</b>. Пароль не нужен.</p>
-<form class="col" style="gap:12px" data-act="login"><input class="input" name="token" type="password" autocomplete="off" spellcheck="false" placeholder="API-ключ Uzum" required aria-label="API-ключ Uzum">
-<button class="btn pri" type="submit">Войти</button></form>
-${err ? `<div class="banner" role="alert">${esc(err)}</div>` : ''}<span class="muted" style="font-size:13px">Ключ хранится только в вашем браузере. Hisob работает через официальный API Uzum и ничего не меняет без вашего «да». Hisob не связан с Uzum Market.</span></div></div>`;
+  // the connect screen of the design («Подключите магазин Uzum»): one field, why it's safe, where to get the key
+  return `<div class="login"><div class="box">
+<div class="row" style="justify-content:space-between;gap:12px">${wordmark()}<a class="lback" href="./?site">О Hisob</a></div>
+<h1 class="lh">Подключите<br>магазин Uzum</h1>
+<p class="lsub">Через минуту покажем вашу прибыль.</p>
+<form class="col" style="gap:var(--sp-4)" data-act="login">
+<label class="llabel" for="tok">API-ключ Uzum</label>
+<div class="keyfield">${ico('key', 20)}<input id="tok" name="token" type="password" autocomplete="off" spellcheck="false" placeholder="Вставьте ключ" required aria-describedby="tokhelp"><button class="btn sm pri" type="button" data-act="pasteKey">Вставить</button></div>
+${err ? `<div class="banner" role="alert">${esc(err)}</div>` : ''}
+<ul class="ltrust"><li>${ico('lock', 18)}Пароль не нужен</li><li>${ico('check', 18)}Цены и заказы — только после вашего «да»</li><li>${ico('power', 18)}Отключить — одной кнопкой</li></ul>
+<details class="lhow" id="tokhelp" data-keep="lhow"${S.open.lhow ? ' open' : ''}><summary>Где взять ключ · 30 сек</summary><ol>
+<li>Откройте кабинет продавца <a href="https://seller.uzum.uz/" target="_blank" rel="noopener">seller.uzum.uz</a> → <b>Настройки → Ключи API</b>.</li>
+<li>Создайте ключ и скопируйте его.</li>
+<li>Вернитесь сюда и нажмите «Вставить».</li></ol></details>
+<button class="btn pri lgo" type="submit">Показать мою прибыль</button>
+</form>
+<span class="lfoot">Ключ хранится только в вашем браузере. Hisob работает через официальный API Uzum и не связан с Uzum Market.</span></div></div>`;
 }
 function errorView(err) {
   return `<div class="login"><div class="box">${wordmark()}<h1 style="margin:8px 0 0;font-size:28px;font-weight:800">Не удалось загрузить данные</h1><div class="banner" role="alert">${esc(err)}</div>
@@ -1420,6 +1432,11 @@ document.addEventListener('click', async e => {
   else if (act === 'themeset') { theme.set(b.dataset.v); render(); }
   else if (act === 'logout') { if (await ask('Выйти?', 'Ключ и история чата будут удалены из этого браузера. Закупочные цены останутся.', [{ t: 'Отмена', v: '' }, { t: 'Выйти', v: 'ok', kind: 'pri' }]) === 'ok') logout(); }
   else if (act === 'logoutNow') logout();
+  else if (act === 'pasteKey') { // reading the clipboard needs the browser's permission; without it the field gets focus
+    const f = document.getElementById('tok');
+    try { const t = (await navigator.clipboard.readText()).trim().replace(/^Bearer\s+/i, ''); if (t && f) { f.value = t; if (/^\S{20,}$/.test(t)) f.form.requestSubmit(); else f.focus(); return; } } catch {}
+    if (f) { f.focus(); toast('Вставьте ключ: Ctrl+V или долгое нажатие'); }
+  }
   else if (act === 'reload') loadAll({ background: true });
   else if (act === 'recheck') loadAll({ background: true, recheck: true });
   else if (act === 'range') setRange({ key: b.dataset.v });

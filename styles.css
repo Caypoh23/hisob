@@ -243,6 +243,24 @@ details > pre { margin: var(--sp-2) 0 0; padding: var(--sp-4); max-height: 420px
 .login { min-height: 100vh; display: flex; align-items: center; justify-content: center; padding: var(--sp-6); }
 .login .box { width: 100%; max-width: 460px; display: flex; flex-direction: column; gap: var(--sp-5); }
 .login .btn[type="submit"] { min-height: var(--h-md) !important; }
+.login .lback { color: var(--t2); font-weight: var(--fw-semi); font-size: var(--fs-14); text-decoration: none; }
+.login .lback:hover { color: var(--t1); }
+.login .lh { margin: var(--sp-2) 0 0; font-size: var(--fs-34); line-height: 1.12; font-weight: var(--fw-heavy); letter-spacing: -0.02em; }
+.login .lsub { margin: 0; color: var(--t2); font-size: var(--fs-17); }
+.login .llabel { font-size: var(--fs-14); font-weight: var(--fw-bold); }
+.login .keyfield { display: flex; align-items: center; gap: var(--sp-2); min-height: 56px; padding: 0 6px 0 14px; border-radius: var(--r-field); border: 1.5px solid var(--line2); background: var(--field-bg); transition: border-color var(--dur) var(--ease), box-shadow var(--dur) var(--ease); }
+.login .keyfield:focus-within { border-color: var(--focus); box-shadow: 0 0 0 4px var(--focus-soft); }
+.login .keyfield > svg { flex: none; color: var(--t3); }
+.login .keyfield input { flex: 1; min-width: 0; height: 52px; border: 0; background: transparent; color: var(--t1); font: inherit; font-size: var(--fs-15); outline: none; }
+.login .ltrust { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--sp-2); color: var(--t2); font-size: var(--fs-15); }
+.login .ltrust li { display: flex; align-items: center; gap: var(--sp-3); }
+.login .ltrust svg { flex: none; color: var(--t3); }
+.login .lhow > summary { color: var(--focus); font-weight: var(--fw-bold); font-size: var(--fs-15); }
+.login .lhow ol { margin: var(--sp-2) 0 0; padding-left: 20px; display: flex; flex-direction: column; gap: 6px; color: var(--t2); font-size: var(--fs-15); line-height: 1.45; }
+.login .lhow a { color: var(--t1); }
+.login .lgo { min-height: 56px !important; font-size: var(--fs-17); margin-top: var(--sp-2); }
+.login .lfoot { color: var(--t3); font-size: var(--fs-13); line-height: 1.45; }
+@media (max-width: 560px) { .login .keyfield input { font-size: var(--fs-17); } .login .lh { font-size: var(--fs-28); } }
 
 /* ---------- chat in the manner of Telegram ---------- */
 :root, [data-theme="dark"] {
