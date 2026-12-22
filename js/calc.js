@@ -369,3 +369,60 @@ export function money(v) {
   const n = Number(s);
   return Number.isFinite(n) ? n : null;
 }
+
+// ---------------- the seller's own costs, stock money, reorder dates ----------------
+// Costs Uzum does not know about (rent, wages, tax). Kinds: month — a sum per calendar month, spread evenly over its
+// days; once — a single payment on its day; pct — a share of revenue. «from»/«to» are Tashkent midnights, «to» is the
+// last day of the cost (or null). shop — a shop id, or 'all' for the whole business.
+function jsonStore(key, empty) {
+  let v = null;
+  return {
+    all() { if (v === null) { try { v = JSON.parse(localStorage.getItem(key) || 'null') ?? empty; } catch { v = empty; } } return v; },
+    save(next) { localStorage.setItem(key, JSON.stringify(next)); v = next; },
+  };
+}
+const costStore = jsonStore('hisob.costs', []);
+export const costs = {
+  all: () => (Array.isArray(costStore.all()) ? costStore.all() : []),
+  put(c) { const l = this.all(); costStore.save(l.some(x => x.id === c.id) ? l.map(x => (x.id === c.id ? c : x)) : l.concat(c)); },
+  remove(id) { costStore.save(this.all().filter(x => x.id !== id)); },
+};
+// One cost over [from, to). A day counts whole, today included: rent for the day is due whatever the hour.
+// revenueOf(from, to, shop) gives the revenue a percentage is taken from.
+export function costIn(c, from, to, revenueOf) {
+  const f = Math.max(from, c.from), t = Math.min(startOfDay(to - 1) + DAY, c.to === null || c.to === undefined ? Infinity : startOfDay(c.to) + DAY);
+  if (c.kind === 'once') return c.from >= from && c.from < to ? c.amount : 0;
+  if (t <= f) return 0;
+  if (c.kind === 'pct') return revenueOf(f, Math.min(t, to), c.shop) * c.amount / 100;
+  let sum = 0;
+  for (let m = monthStart(f); m < t; m = monthStart(m, 1)) sum += c.amount * (Math.min(t, monthStart(m, 1)) - Math.max(f, m)) / DAY / daysInMonth(m);
+  return sum;
+}
+
+// Return on the money put into goods: what is left from a sale (or a period) in percent of the purchase price.
+export const roi = (profit, purchase) => (profit === null || profit === undefined || !(purchase > 0) ? null : profit / purchase * 100);
+
+// When to order again: the stock has to last until the supplier delivers. lead — days from the order to the shelf,
+// cover — for how many days of sales to order. days: how long the stock lasts (unitEconomics).
+export function reorder(e, { lead, cover }, now = Date.now()) {
+  if (!e || !(e.perDay > 0) || e.days === null) return null;
+  const wait = Math.floor(e.days - lead), date = startOfDay(now) + Math.max(0, wait) * DAY;
+  const qty = Math.max(1, Math.round(e.perDay * cover));
+  return { date, due: wait <= 0, gap: Math.max(0, Math.ceil(lead - e.days)), qty, cost: e.purchase === null ? null : qty * e.purchase };
+}
+
+// Money lying in stock. Slow stock: nothing sold for 30 days, or at today's pace it lasts longer than SLOW_DAYS.
+export const SLOW_DAYS = 180;
+export function stockMoney(sku, e, units30) {
+  if (!e || !(e.stock > 0)) return null;
+  const idle = !units30;
+  return { stock: e.stock, value: e.purchase === null ? null : e.stock * e.purchase, idle, slow: idle || (e.days !== null && e.days > SLOW_DAYS) };
+}
+
+// One sale for the free calculator: every share in percent of the price. Prices round up to 100 sum.
+export function quote({ price, purchase, commission = 0, logistics = 0, other = 0, tax = 0 }) {
+  const share = (commission + tax) / 100, fixed = purchase + logistics + other;
+  const at = m => (share + m < 1 ? Math.ceil(fixed / (1 - share - m) / 100 - 1e-9) * 100 : null);
+  const unit = price > 0 ? price * (1 - share) - fixed : null;
+  return { unit, commission: price * commission / 100, tax: price * tax / 100, margin: unit === null ? null : unit / price * 100, roi: roi(unit, purchase), even: at(0), m20: at(0.2), m30: at(0.3) };
+}
