@@ -426,3 +426,35 @@ export function quote({ price, purchase, commission = 0, logistics = 0, other = 
   const unit = price > 0 ? price * (1 - share) - fixed : null;
   return { unit, commission: price * commission / 100, tax: price * tax / 100, margin: unit === null ? null : unit / price * 100, roi: roi(unit, purchase), even: at(0), m20: at(0.2), m30: at(0.3) };
 }
+
+// ---------------- supply invoices, losses, own warehouse ----------------
+// Uzum's published rules (seller.uzum.uz/manual, read in Dec 2026): a claim about acceptance goes within 30 days;
+// every unit accepted with a discrepancy costs 2 500 sum; a loss by Uzum's fault is paid back as the goods' value minus
+// the commission, within 60 days of the claim, and the claim has to be for 500 000 sum or more.
+export const CLAIM = { days: 30, fine: 2500, answer: 60, min: 500000 };
+
+// Invoice rows name a SKU by its title; whether their id is the SKU id is not documented, so an id counts only when the
+// product's name agrees with it.
+export function invoiceFinder(skus) {
+  const byTitle = new Map(), byId = new Map((skus || []).map(s => [String(s.skuId), s]));
+  for (const s of skus || []) for (const t of new Set([s.skuFullTitle, s.skuTitle].filter(Boolean).map(norm))) byTitle.set(t, byTitle.has(t) && byTitle.get(t) !== s ? null : s);
+  return (id, skuTitle, productTitle) => {
+    const t = byTitle.get(norm(skuTitle)); if (t && (!productTitle || norm(t.title) === norm(productTitle) || norm(t.skuFullTitle) === norm(skuTitle))) return t;
+    const s = byId.get(String(id)); return s && productTitle && norm(s.title) === norm(productTitle) ? s : null;
+  };
+}
+const slotOf = r => { if (!r || /^CANCEL/i.test(r.status || '')) return null; const s = Array.isArray(r.timeSlots) ? r.timeSlots[0] : r, from = s ? toMs(s.timeFrom) : null; return from === null ? null : { from, to: toMs(s.timeTo) }; };
+// One supply invoice. Totals are the sums of its rows when there are rows, so a number and its breakdown agree.
+export function supplyInvoice(inv, find) {
+  const st = inv.invoiceStatus || {}, value = String(st.value || inv.status || '').toUpperCase(), accepted = toMs(inv.dateAccepted);
+  const canceled = /CANCEL|REJECT/.test(value), done = !canceled && (accepted !== null || value === 'ACCEPTED');
+  const lines = (inv.productForInvoiceDto || []).flatMap(p => (p.skuForInvoiceDtoList && p.skuForInvoiceDtoList.length ? p.skuForInvoiceDtoList : [p]).map(x => {
+    const sku = find(x.id, x.skuTitle, p.productTitle), sent = num(x.quantityToStock) || 0, got = done ? num(x.quantityAccepted) || 0 : num(x.quantityAccepted);
+    return { sku, title: (sku && sku.title) || p.productTitle || x.skuTitle || 'Товар', variant: sku ? sku.variant || sku.code : x.skuTitle && x.skuTitle !== p.productTitle ? x.skuTitle : '', sent, got, diff: done ? got - sent : 0, purchase: purchaseOf(sku, x) };
+  }));
+  const sum = f => lines.reduce((a, l) => a + (f(l) || 0), 0), sent = lines.length ? sum(l => l.sent) : num(inv.totalToStock) || 0, got = lines.length ? sum(l => l.got) : num(inv.totalAccepted) || 0;
+  const short = lines.length ? sum(l => Math.max(0, -l.diff)) : done ? Math.max(0, sent - got) : 0, extra = lines.length ? sum(l => Math.max(0, l.diff)) : done ? Math.max(0, got - sent) : 0;
+  return { id: inv.id, num: inv.invoiceNumber ?? inv.id, shopId: inv.shopId, created: toMs(inv.dateCreated), accepted, until: accepted === null ? null : accepted + CLAIM.days * DAY, status: st.text || value.toLowerCase() || '—', value, done, canceled, open: !done && !canceled,
+    stock: (inv.stock && (inv.stock.title || inv.stock.address)) || '', slot: slotOf(inv.timeSlotReservation), lines, sent, got, short, extra, fine: (short + extra) * CLAIM.fine,
+    shortCost: lines.some(l => l.diff < 0 && l.purchase === null) || (short && !lines.length) ? null : sum(l => Math.max(0, -l.diff) * (l.purchase || 0)) };
+}

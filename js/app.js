@@ -1,12 +1,13 @@
-import { api, auth, ApiError, LOCAL, cancelPending, setProgress, limits } from './api.js?v=38';
-import * as C from './calc.js?v=38';
-import { esc, fs, fp, plural, timeHM, dateDM, dateLong, ico, orb, wordmark, thumb, delta, table, fitTables, sortTable, toast, ask, fmtMoney, moneyFields } from './ui.js?v=38';
-import { renderChat, bindChat, clearChat, syncFloat, refreshChat } from './chat.js?v=38';
-import { cache, keyFor } from './cache.js?v=38';
-import * as RV from './reviews.js?v=38';
-import { tgCard, tgAction, tgLoad, tgSyncPurchase, tgLinked } from './tg.js?v=38';
-import { adsSection } from './ads.js?v=38';
-import { ownCostsCard, ownCostsLine, pageStock, adLimitCard, moneyTodo, supply } from './money.js?v=38';
+import { api, auth, ApiError, LOCAL, cancelPending, setProgress, limits } from './api.js?v=39';
+import { resetSlots } from './slots.js?v=39';
+import * as C from './calc.js?v=39';
+import { esc, fs, fp, plural, timeHM, dateDM, dateLong, ico, orb, wordmark, thumb, delta, table, fitTables, sortTable, toast, ask, fmtMoney, moneyFields } from './ui.js?v=39';
+import { renderChat, bindChat, clearChat, syncFloat, refreshChat } from './chat.js?v=39';
+import { cache, keyFor } from './cache.js?v=39';
+import * as RV from './reviews.js?v=39';
+import { tgCard, tgAction, tgLoad, tgSyncPurchase, tgLinked } from './tg.js?v=39';
+import { adsSection } from './ads.js?v=39';
+import { ownCostsCard, ownCostsLine, pageStock, adLimitCard, moneyTodo, supply } from './money.js?v=39';
 
 const DAY = C.DAY;
 export const S = {
@@ -1478,7 +1479,7 @@ async function importPurchase(file) {
 }
 
 function logout() {
-  gen++; cancelPending(); auth.token = ''; cache.clear();
+  gen++; cancelPending(); auth.token = ''; cache.clear(); resetSlots();
   Object.assign(S, { wh: null, rvErr: null, rvMore: null, all: { cards: [], fin: [], orders: [], payments: [] }, allSkus: [], shops: [], cards: [], skus: [], skuMap: new Map(), idx: null, fin: [], orders: [], payments: [], ordersCache: {}, periods: null, stats30: new Map(), econ: new Map(), abc: new Map(), checks: null, sample: {}, diag: {}, err: {}, warn: {}, loading: false, loginErr: '', importMsg: '', shopSel: 'all', loadedAt: null, closedShops: [], finIdx: null, cacheKey: null, meta: {}, loadedFrom: null, refreshing: false, extending: false, statsR: new Map(), abcR: new Map() });
   clearChat(); localStorage.removeItem('hisob.shop'); localStorage.removeItem('hisob.closed'); sessionStorage.removeItem('hisob.q');
   history.replaceState(null, '', location.pathname + location.search);
@@ -1509,7 +1510,7 @@ document.addEventListener('click', async e => {
     try { const t = (await navigator.clipboard.readText()).trim().replace(/^Bearer\s+/i, ''); if (t && f) { f.value = t; if (/^\S{20,}$/.test(t)) f.form.requestSubmit(); else f.focus(); return; } } catch {}
     if (f) { f.focus(); toast('Вставьте ключ: Ctrl+V или долгое нажатие'); }
   }
-  else if (act === 'reload') loadAll({ background: true });
+  else if (act === 'reload') { resetSlots(); loadAll({ background: true }); }
   else if (act === 'recheck') loadAll({ background: true, recheck: true });
   else if (act === 'range') setRange({ key: b.dataset.v });
   else if (act === 'rangecustom') pickRange();

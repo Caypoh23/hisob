@@ -1,9 +1,10 @@
 // The seller's own money: costs Uzum does not know about, stock («Остатки»: money in goods, slow goods, when to order)
 // and the monthly limit for ads. Counting is in calc.js; settings live in this browser only and never go to Uzum.
-import { S, render, dtable, col, C_NAME, head, updated, errBanner, expType, shopOf, needBtn } from './app.js?v=38';
-import { pickName, pickCol, pickBar, draftCards } from './draft.js?v=38';
-import * as C from './calc.js?v=38';
-import { esc, fs, fp, plural, dateDM, dateLong, ico, toast, ask, moneyFields } from './ui.js?v=38';
+import { S, render, dtable, col, C_NAME, head, updated, errBanner, expType, shopOf, needBtn } from './app.js?v=39';
+import { pickName, pickCol, pickBar, draftCards } from './draft.js?v=39';
+import { slotsCard } from './slots.js?v=39';
+import * as C from './calc.js?v=39';
+import { esc, fs, fp, plural, dateDM, dateLong, ico, toast, ask, moneyFields } from './ui.js?v=39';
 
 const TERMS = [1, 3, 7, 14, 21, 30, 60, 90]; // days to choose from in «Когда заказывать»
 const DAY = C.DAY, AHEAD = 60; // orders further than AHEAD days away are not listed: the pace of sales will change by then
@@ -56,7 +57,7 @@ export function ownCostsLine(from, to, net) {
   return `<div class="hintline">${ico('info', 16)}<span>После ваших расходов (${fs(sum)} сум) остаётся <b class="${left < 0 ? 'apr' : 'gain'}">${fs(left)} сум</b>. <a href="#finance">Подробнее</a></span></div>`;
 }
 
-function form(html, onOk) {
+export function form(html, onOk) {
   const d = document.createElement('dialog');
   d.innerHTML = `<form method="dialog" class="col" style="gap:14px">${html}<div class="err apr" role="alert" style="font-size:14px"></div></form>`;
   document.body.appendChild(d);
@@ -68,8 +69,8 @@ function form(html, onOk) {
   moneyFields(d); d.showModal();
   return d;
 }
-const field = (label, inner) => `<label class="col grow" style="gap:6px"><span class="muted" style="font-size:13px">${label}</span>${inner}</label>`;
-const buttons = (del = '') => `<div class="row wrap" style="justify-content:flex-end;gap:10px">${del}<button type="button" class="btn ghost" data-x="cancel">Отмена</button><button class="btn pri" value="ok">Сохранить</button></div>`;
+export const field = (label, inner) => `<label class="col grow" style="gap:6px"><span class="muted" style="font-size:13px">${label}</span>${inner}</label>`;
+export const buttons = (del = '') => `<div class="row wrap" style="justify-content:flex-end;gap:10px">${del}<button type="button" class="btn ghost" data-x="cancel">Отмена</button><button class="btn pri" value="ok">Сохранить</button></div>`;
 
 function editCost(id) {
   const old = C.costs.all().find(c => c.id === id), now = Date.now();
@@ -149,7 +150,7 @@ ${orders.length ? pickBar(orders) + dtable('restock', oCols, orders, { sort: { k
   const slowCard = `<section class="card"><div class="chead"><h2>Неликвид</h2><span class="muted">${fs(slow.length)} ${skuWord(slow.length)}</span></div>
 ${slow.length ? dtable('slow', sCols, slow, { sort: { k: 'value', dir: 'desc' }, total: ['<b>Итого</b>', fs(sum(slow, h => h.stock)), '', fs(slowSum), fs(sum(slow, h => h.units)), ''] }) : '<div class="empty">Залежавшихся товаров нет</div>'}
 <span class="foot">Сюда попадает товар с остатком, который не продавался 30 дней или при нынешних продажах лежит дольше ${C.SLOW_DAYS} дней. Новый товар, который только приехал на склад, тоже может оказаться здесь.</span></section>`;
-  return `${head('Остатки', updated())}${errBanner(['products', 'finance'])}${kpis}${need}${orderCard}${draftCards()}${slowCard}`;
+  return `${head('Остатки', updated())}${errBanner(['products', 'finance'])}${kpis}${need}${orderCard}${draftCards()}${slotsCard()}${slowCard}`;
 }
 
 // ---------------- monthly limit for ads ----------------
