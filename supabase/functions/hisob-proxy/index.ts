@@ -227,7 +227,7 @@ function cleanTools(raw: unknown): Block[] | null {
 // deno-lint-ignore no-explicit-any
 type J = any;
 const TG_SITE = "https://caypoh23.github.io/hisob/";
-const TG_PREFS = ["morning", "orders", "reviews", "stock", "loss", "warehouse"] as const;
+const TG_PREFS = ["morning", "orders", "reviews", "stock", "loss", "warehouse", "claims"] as const;
 type Prefs = Record<(typeof TG_PREFS)[number], boolean>;
 type Row = { id: string; key_hash: string; enc_key: string; chat_id: number | null; tg_name: string | null; link_code: string | null; link_expires: string | null; prefs: J; purchase: J; state: J; last_run: string | null; last_error: string | null; created_at?: string };
 const envv = (k: string) => Deno.env.get(k) ?? "";
@@ -273,7 +273,7 @@ function normSkus(cards: J[]): J[] {
         skuId: s.skuId, productId: c.productId, shopId: c._shopId, title, variant: s.skuTitle && s.skuTitle !== title ? s.skuTitle : "",
         skuTitle: s.skuTitle || "", skuFullTitle: s.skuFullTitle || "", article: s.article || "", sellerItemCode: s.sellerItemCode || "", barcode: s.barcode ? String(s.barcode) : "",
         rating: num(c.rating), reviews: num(c.feedbackQuantity), price: num(s.price), purchaseUzum: num(s.purchasePrice) || null,
-        stockFbo: num(s.quantityActive) || 0, stockFbs: num(s.quantityFbs) || 0, sold: num(s.quantitySold) || 0, avgd: num(s.avgdsales),
+        stockFbo: num(s.quantityActive) || 0, stockFbs: num(s.quantityFbs) || 0, sold: num(s.quantitySold) || 0, avgd: num(s.avgdsales), missing: num(s.quantityMissing) || 0,
       });
     }
   }
@@ -651,10 +651,10 @@ const conv = (ms: number, u: string) => (u === "s" ? Math.floor(ms / 1000) : Mat
 function leanCard(c: J, shopId: J) {
   return {
     productId: c.productId, title: c.title, rating: c.rating, feedbackQuantity: c.feedbackQuantity, _shopId: shopId,
-    skuList: arr(c.skuList).map((s: J) => ({ skuId: s.skuId, skuTitle: s.skuTitle, skuFullTitle: s.skuFullTitle, productTitle: s.productTitle, article: s.article, sellerItemCode: s.sellerItemCode, barcode: s.barcode, price: s.price, purchasePrice: s.purchasePrice, quantityActive: s.quantityActive, quantityFbs: s.quantityFbs, quantitySold: s.quantitySold, avgdsales: s.avgdsales, archived: s.archived })),
+    skuList: arr(c.skuList).map((s: J) => ({ skuId: s.skuId, skuTitle: s.skuTitle, skuFullTitle: s.skuFullTitle, productTitle: s.productTitle, article: s.article, sellerItemCode: s.sellerItemCode, barcode: s.barcode, price: s.price, purchasePrice: s.purchasePrice, quantityActive: s.quantityActive, quantityFbs: s.quantityFbs, quantitySold: s.quantitySold, avgdsales: s.avgdsales, quantityMissing: s.quantityMissing, archived: s.archived })),
   };
 }
-type Data = { shops: J[]; ids: J[]; cards: J[]; skus: J[]; skuIds: Set<string>; orders: J[] | null; fin: J[] | null; fin2: J[] | null; pays: J[] | null; wh: J[] | null };
+type Data = { shops: J[]; ids: J[]; cards: J[]; skus: J[]; skuIds: Set<string>; orders: J[] | null; fin: J[] | null; fin2: J[] | null; pays: J[] | null; wh: J[] | null; inv: J[] | null };
 async function collect(U: Uz, st: J, prefs: Prefs, now: number, full: boolean): Promise<Data> {
   let shops: J[];
   try { shops = arr(await U.get("/v1/shops")).filter((s: J) => s && s.id !== undefined && s.id !== null); }
@@ -675,7 +675,7 @@ async function collect(U: Uz, st: J, prefs: Prefs, now: number, full: boolean): 
   if (!opened.length) throw new KeyDead();
   const ids = opened.map((s) => s.id), shopIds = ids.join(",");
   const skus = normSkus(cards);
-  const D: Data = { shops: opened, ids, cards, skus, skuIds: new Set(skus.map((s) => String(s.skuId))), orders: null, fin: null, fin2: null, pays: null, wh: null };
+  const D: Data = { shops: opened, ids, cards, skus, skuIds: new Set(skus.map((s) => String(s.skuId))), orders: null, fin: null, fin2: null, pays: null, wh: null, inv: null };
   if (prefs.orders) D.orders = await pages((p) => U.get("/v2/fbs/orders", { shopIds, status: "CREATED", page: p, size: 50 }), (d) => arr(d?.orders), (d) => d?.totalAmount, 50, 6);
   const fin = (from: number, max: number) => byUnit(st, "finUnit", ["ms", "s"], (u) => pages((p) => U.get("/v1/finance/orders", { shopIds, dateFrom: conv(from, u), dateTo: conv(now, u), page: p, size: 1000, group: false }), (d) => arr(d?.orderItems).map((it: J) => { if (it) delete it.productImage; return it; }), (d) => d?.totalElements, 1000, max));
   if (full) {
@@ -688,6 +688,13 @@ async function collect(U: Uz, st: J, prefs: Prefs, now: number, full: boolean): 
     const wh: J[] = [];
     for (let p = 0; p < 4; p++) { const l = arr(await U.get("/v1/return", { page: p, size: 50 })); wh.push(...l); if (l.length < 50) break; }
     D.wh = wh;
+  }
+  if (prefs.claims) { // supply invoices: only those accepted in the last 30 days matter, so the first 200 are enough
+    try {
+      const inv: J[] = [];
+      for (let p = 0; p < 4; p++) { const l = arr(await U.get("/v1/invoice", { page: p, size: 50 })); inv.push(...l); if (l.length < 50) break; }
+      D.inv = inv;
+    } catch (e) { if (!(e instanceof UzErr && (e.status === 403 || e.status === 404))) throw e; } // a key without access to invoices: the rest still works
   }
   return D;
 }
@@ -805,7 +812,43 @@ function eventsSync(c: Ctx, quiet: boolean): string[] {
     }
     st.wh = keys.slice(0, 300);
   } else if (!prefs.warehouse) delete st.wh;
+  // 6. acceptance discrepancies: 30 days to argue (Uzum's rule). Told once when found, then with 7, 3 and 1 days left.
+  if (prefs.claims && D.inv) {
+    const list = D.inv.map((x) => invoiceDiff(x, now)).filter((v) => v !== null && D.ids.some((id) => String(id) === String(v.x.shopId))) as InvDiff[];
+    const key = (v: InvDiff) => `${v.x.id}:${v.days <= 1 ? 1 : v.days <= 3 ? 3 : v.days <= 7 ? 7 : 30}`;
+    if (!quiet) {
+      // the first run after the reminder appeared tells only about what is running out
+      const seen = Array.isArray(st.inv) ? new Set(st.inv.map(String)) : null;
+      const fresh = list.filter((v) => (seen ? !seen.has(key(v)) : v.days <= 7)).sort((a, b) => a.days - b.days);
+      if (fresh.length) msgs.push([fresh.length === 1 ? "<b>Расхождение при приёмке</b>" : `<b>Расхождения при приёмке: ${fresh.length} ${plural(fresh.length, "накладная", "накладные", "накладных")}</b>`,
+        ...fresh.slice(0, 10).map((v) => `• № ${escH(v.x.invoiceNumber ?? v.x.id)}: отправили ${fsN(v.sent)}, приняли ${fsN(v.got)}. ${v.days <= 1 ? "Последний день, чтобы оспорить" : `Оспорить можно ещё ${v.days} ${plural(v.days, "день", "дня", "дней")}, до ${dm(v.until)}`}`),
+        fresh.length > 10 ? `и ещё ${fresh.length - 10}` : "", "Если уже разобрались, пропустите это сообщение.", `<a href="${TG_SITE}#supply">Подготовить претензию в Hisob</a>`].filter(Boolean).join("\n"));
+    }
+    st.inv = list.map(key).slice(0, 300);
+  } else if (!prefs.claims) delete st.inv;
+  // 7. goods newly missing at Uzum's warehouse
+  if (prefs.claims) {
+    const cur = Object.fromEntries(D.skus.filter((s) => s.missing > 0).slice(0, 2000).map((s) => [String(s.skuId), s.missing]));
+    if (st.miss && !quiet) {
+      const more = D.skus.map((s) => ({ s, n: (cur[String(s.skuId)] || 0) - (num(st.miss[String(s.skuId)]) || 0) })).filter((v) => v.n > 0);
+      if (more.length) msgs.push(["<b>Новые потери на складе Uzum</b>", ...more.slice(0, 15).map((v) => `• ${escH(clip(pname(v.s), 120))}: пропало ещё ${fsN(v.n)} шт`),
+        more.length > 15 ? `и ещё ${more.length - 15}` : "", `<a href="${TG_SITE}#supply">Посчитать возмещение в Hisob</a>`].filter(Boolean).join("\n"));
+    }
+    st.miss = cur;
+  } else delete st.miss;
   return msgs;
+}
+// An accepted invoice with a discrepancy that can still be argued (the same reading as supplyInvoice in js/calc.js).
+type InvDiff = { x: J; sent: number; got: number; until: number; days: number };
+function invoiceDiff(x: J, now: number): InvDiff | null {
+  const at = x && toMs(x.dateAccepted), value = String((x && x.invoiceStatus && x.invoiceStatus.value) || (x && x.status) || "").toUpperCase();
+  if (!at || /CANCEL|REJECT/.test(value)) return null;
+  const until = at + 30 * DAY; if (until <= now) return null;
+  const rows = arr(x.productForInvoiceDto).flatMap((p: J) => (arr(p.skuForInvoiceDtoList).length ? p.skuForInvoiceDtoList : [p]));
+  const sum = (k: string) => rows.reduce((a: number, r: J) => a + (num(r[k]) || 0), 0);
+  const sent = rows.length ? sum("quantityToStock") : num(x.totalToStock) || 0, got = rows.length ? sum("quantityAccepted") : num(x.totalAccepted) || 0;
+  const bad = rows.length ? rows.some((r: J) => (num(r.quantityToStock) || 0) !== (num(r.quantityAccepted) || 0)) : sent !== got;
+  return bad ? { x, sent, got, until, days: Math.max(1, Math.ceil((until - now) / DAY)) } : null;
 }
 function whText(c: Ctx, x: J, items: J[], assembled: boolean): string {
   const n = items.reduce((a, i) => a + (num(i.amount) || 0), 0), sl = x.timeSlotReservation, ps = x.paidStorage, paid = paidNow(x, c.now);

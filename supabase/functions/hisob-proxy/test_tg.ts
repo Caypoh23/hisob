@@ -77,7 +77,7 @@ function tg(method: string, b: any) {
 }
 
 // ---------- Uzum (shapes as in hisob-test/mock2.py) ----------
-type DS = { dead?: boolean; shops: any[]; closed: number[]; cards: Record<number, any[]>; orders: any[]; fin: any[]; pays: any[]; returns: any[]; calls: string[] };
+type DS = { dead?: boolean; shops: any[]; closed: number[]; cards: Record<number, any[]>; orders: any[]; fin: any[]; pays: any[]; returns: any[]; invoices?: any[]; noInv?: boolean; calls: string[] };
 const UZ: Record<string, DS> = {};
 const REV: Record<string, any[]> = {};
 let reviewCalls = 0;
@@ -114,6 +114,7 @@ function uzum(url: URL, init: RequestInit) {
     const l = ds.pays.filter((x) => { const d = toMsT(x.dateService ?? x.dateCreated) / 1000; return d >= f && d <= t; });
     return Response.json({ payload: { payments: l.slice(page * size, (page + 1) * size) }, errors: [] });
   }
+  if (path === "/v1/invoice") return ds.noInv ? Response.json({ errors: [{ code: "forbidden" }] }, { status: 403 }) : Response.json(page === 0 ? ds.invoices || [] : []);
   if (path === "/v1/return") return Response.json(page === 0 ? ds.returns : []);
   return Response.json({ error: "nf" }, { status: 404 });
 }
@@ -366,6 +367,23 @@ got = to(555, n1);
 ok("wh_paid", got.length === 1 && got[0].includes("Идёт платное хранение") && got[0].includes("Возврат FBS · 2 шт"), got);
 n1 = sent.length; await (await cron()).body?.cancel();
 ok("wh_paid_once", to(555, n1).length === 0, to(555, n1));
+
+// acceptance discrepancies: told once when found and again with 7, 3 and 1 days left; losses when their number grows
+{
+  const start = NOW, run = async () => { n1 = sent.length; await (await cron()).body?.cancel(); return to(555, n1).filter((t) => t.includes("приёмке") || t.includes("Новые потери")); };
+  const inv = (id: number, shopId: number, days: number, a: number, b: number, value = "ACCEPTED") => ({ id, invoiceNumber: id, shopId, dateAccepted: start - days * DAY, invoiceStatus: { value }, productForInvoiceDto: [{ skuForInvoiceDtoList: [{ quantityToStock: a, quantityAccepted: b }] }] });
+  ok("claims_quiet_without_invoices", (await run()).length === 0);
+  UZ[K1].invoices = [inv(9001, 7, 5, 50, 46), inv(9002, 7, 5, 20, 20), inv(9003, 9, 5, 9, 1), inv(9004, 7, 31, 9, 1), inv(9005, 8, 5, 9, 0, "CANCELED")];
+  got = await run();
+  ok("claims_new", got.length === 1 && got[0].includes("№ 9001: отправили 50, приняли 46. Оспорить можно ещё 25 дней") && !/900[2345]/.test(got[0]), got);
+  ok("claims_once", (await run()).length === 0);
+  UZ[K1].invoices = [inv(9001, 7, 24, 50, 46)]; got = await run(); ok("claims_week_left", got.length === 1 && got[0].includes("ещё 6 дней"), got);
+  UZ[K1].invoices = [inv(9001, 7, 29.5, 50, 46)]; got = await run(); ok("claims_last_day", got.length === 1 && got[0].includes("Последний день"), got);
+  const sku = UZ[K1].cards[7][0].skuList[0]; sku.quantityMissing = 4; got = await run(); ok("losses_new", got.length === 1 && got[0].includes("пропало ещё 4 шт"), got);
+  ok("losses_once", (await run()).length === 0); sku.quantityMissing = 1; ok("losses_fewer_silent", (await run()).length === 0);
+  UZ[K1].noInv = true; await run(); ok("claims_no_access_not_fatal", rowOf(555).last_error === null, rowOf(555).last_error);
+  UZ[K1].noInv = false; UZ[K1].invoices = []; await run();
+}
 
 // ===================== morning =====================
 const morningCount = () => sent.filter((m) => m.chat === 555 && m.text.includes("Доброе утро")).length;

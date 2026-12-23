@@ -2,11 +2,13 @@
 // that ran out, sales at a loss, returns at Uzum's warehouse, a morning summary), so the server keeps the Uzum key,
 // encrypted; «Отключить» erases it. Linking: the server gives a one-time code, the seller presses «Старт» in Telegram,
 // this card asks the server every 3 seconds until the chat is linked.
-import { tgApi, auth, LOCAL } from './api.js?v=40';
-import { esc, ico, timeHM, dateDM } from './ui.js?v=40';
-import { purchaseOverrides, startOfDay } from './calc.js?v=40';
+import { tgApi, auth, LOCAL } from './api.js?v=41';
+import { esc, ico, timeHM, dateDM } from './ui.js?v=41';
+import { purchaseOverrides, startOfDay } from './calc.js?v=41';
 
-const PREFS = [['morning', 'Утренняя сводка в 9:00'], ['orders', 'Новые заказы FBS'], ['reviews', 'Плохие отзывы 1–3★'], ['stock', 'Товар закончился / заканчивается'], ['loss', 'Продажа в минус'], ['warehouse', 'Возврат ждёт на складе Uzum']];
+const PREFS = [['morning', 'Утренняя сводка в 9:00'], ['orders', 'Новые заказы FBS'], ['reviews', 'Плохие отзывы 1–3★'], ['stock', 'Товар закончился / заканчивается'], ['loss', 'Продажа в минус'], ['warehouse', 'Возврат ждёт на складе Uzum'], ['claims', 'Сроки споров и новые потери']];
+// «claims» came later than the rest: it is shown once the server knows it.
+const prefsOf = p => PREFS.filter(([k]) => k !== 'claims' || (p && 'claims' in p));
 const WAIT_MS = 15 * 60000, POLL_MS = 3000, FRESH_MS = 60000, SENT = 'hisob.tgSent';
 const T = { tok: null, status: null, err: '', at: 0, loading: null, wait: null, expired: false, timer: null, polling: false, busy: '', ctx: {} };
 
@@ -29,10 +31,10 @@ export function tgCard() {
   // The card appears only where the bot is set up (HISOB_TG_TOKEN on the server): no half-finished feature, no «Проверяем…» flash.
   if (!s || !s.configured) return '';
   if (s.linked) {
-    const p = s.prefs || {}, any = PREFS.some(([k]) => p[k] !== false);
+    const p = s.prefs || {}, any = prefsOf(p).some(([k]) => p[k] !== false);
     return `<section class="card">${head('<span class="pill ok">Подключён</span>')}
 <span class="t2">Пишет в Telegram${s.name ? ` — <b>${esc(s.name)}</b>` : ''}${s.bot ? ` через <a href="https://t.me/${esc(s.bot)}" target="_blank" rel="noopener">@${esc(s.bot)}</a>` : ''}. Проверяет магазин каждые 30 минут, даже когда кабинет закрыт.</span>
-<div class="col" style="gap:8px"><span class="muted" style="font-size:13px">Что присылать</span><div class="row wrap" style="gap:8px">${PREFS.map(([k, l]) => `<button class="chip" data-act="tgPref" data-v="${k}" aria-pressed="${p[k] !== false}">${l}</button>`).join('')}</div>${any ? '' : '<span class="muted" style="font-size:13px">Всё выключено — бот будет молчать.</span>'}</div>
+<div class="col" style="gap:8px"><span class="muted" style="font-size:13px">Что присылать</span><div class="row wrap" style="gap:8px">${prefsOf(p).map(([k, l]) => `<button class="chip" data-act="tgPref" data-v="${k}" aria-pressed="${p[k] !== false}">${l}</button>`).join('')}</div>${any ? '' : '<span class="muted" style="font-size:13px">Всё выключено — бот будет молчать.</span>'}</div>
 <div class="row wrap" style="gap:10px"><button class="btn pri sm" data-act="tgTest" ${T.busy === 'test' ? 'disabled' : ''}>${T.busy === 'test' ? 'Отправляем…' : 'Прислать сводку сейчас'}</button><button class="btn ghost sm" data-act="tgUnlink" ${T.busy === 'unlink' ? 'disabled' : ''}>Отключить и стереть ключ</button></div>
 <span class="foot">${s.error ? `<span class="apr">Последняя проверка не удалась: ${esc(s.error)}.</span> ` : s.lastRun ? `Последняя проверка: ${esc(when(s.lastRun))}. ` : ''}Команды в Telegram: /svodka — сводка, /stop — отключить.</span></section>`;
   }
