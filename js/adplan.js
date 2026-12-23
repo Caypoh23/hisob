@@ -99,7 +99,7 @@ export function adStart(R = month(), now = nowT()) {
 }
 
 // ---------------- the page ----------------
-const goods = (sku, title, text = '', extra = '') => { const t = `<b class="adname">${esc(title)}</b>`; return `${thumb(sku && sku.image)}<span class="col grow" style="gap:3px;min-width:0">${sku ? `<a class="plink" href="#product/${esc(sku.skuId)}">${t}</a>` : t}${text ? `<span class="t2" style="font-size:14px">${text}</span>` : ''}${extra}</span>`; };
+const goods = (sku, title, text = '', extra = '') => { const one = sku && sku.variant && inShopSkus(sku.productId).length === 1 ? ` <span class="muted" style="font-weight:400;font-size:13px">${esc(sku.variant)}</span>` : '', t = `<b class="adname">${esc(title)}${one}</b>`; return `${thumb(sku && sku.image)}<span class="col grow" style="gap:3px;min-width:0">${sku ? `<a class="plink" href="#product/${esc(sku.skuId)}">${t}</a>` : t}${text ? `<span class="t2" style="font-size:14px">${text}</span>` : ''}${extra}</span>`; };
 const skipBtn = pid => `<button class="btn ghost sm" data-adp="skip" data-pid="${esc(pid)}" title="Спрятать совет на 14 дней">Не сейчас</button>`;
 const VERB = { loss: a => `Снизить до ${a.to}%`, lower: a => `Снизить до ${a.to}%`, off: () => 'Выключить', stock: () => 'Выключить', raise: a => `Поднять до ${a.to}%`, on: () => 'Включить снова' };
 function actionRow(a) {
