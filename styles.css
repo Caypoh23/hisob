@@ -657,11 +657,8 @@ a.pname { min-height: 24px; }
 }
 
 /* narrow laptops: product names and the ads verdict take less of the row, so the numbers fit */
-.vline { display: block; white-space: normal; font-size: var(--fs-13); line-height: 1.4; max-width: 380px; }
-.adcell { min-width: 240px; }
 @media (max-width: 1279px) and (min-width: 641px) {
   .card .tbl .pname .ellipsis { max-width: 170px !important; }
-  .vline { max-width: 250px; } .adcell { min-width: 200px; }
   .card .tbl th:not(:first-child):not(:last-child), .card .tbl td:not(:first-child):not(:last-child) { padding-left: 5px; padding-right: 5px; }
 }
 
@@ -673,3 +670,11 @@ a.pname { min-height: 24px; }
 .pickrow { gap: 4px; min-width: 0; } .pick { display: inline-flex; align-items: center; justify-content: center; flex: none; width: 36px; height: 44px; margin-left: -10px; cursor: pointer; }
 .pick input { width: 20px; height: 20px; margin: 0; accent-color: var(--gain); cursor: pointer; } .pick input:disabled { cursor: default; }
 .linkbtn { padding: 3px 0; border: 0; background: none; color: inherit; font: inherit; text-decoration: underline; text-underline-offset: 2px; cursor: pointer; } .linkbtn:hover { color: var(--t1); }
+
+/* «Реклама»: rows of advice, settings, folded tools */
+.adrow { display: flex; align-items: center; gap: var(--sp-3); padding: 12px 0; border-top: 1px solid var(--line); } .adrow:first-child { border-top: 0; }
+.adname { display: block; overflow-wrap: anywhere; } .adbtns { display: flex; align-items: center; gap: var(--sp-2); flex: none; }
+.adsets { gap: 0; } .adset { display: flex; align-items: center; gap: var(--sp-4); padding: 10px 0; } .adset + .adset { border-top: 1px solid var(--line); }
+.adsteps { margin: 0; padding-left: 22px; display: flex; flex-direction: column; gap: 10px; line-height: 1.6; } .adsteps .btn, .adsteps .chip { vertical-align: middle; }
+.adpill { border: 0; cursor: pointer; font-family: inherit; } .adfold > summary { flex-wrap: wrap; }
+@media (max-width: 720px) { .adrow:not(.one) { flex-wrap: wrap; } .adrow > .grow { flex: 1 1 200px; } .adbtns { width: 100%; padding-left: 52px; flex-wrap: wrap; } .adset { flex-wrap: wrap; gap: var(--sp-2); } .adset > .grow { flex: 1 1 100%; } }

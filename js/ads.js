@@ -4,16 +4,22 @@
 // деньги, когда покупатель получил товар. Здесь эти платежи раскладываются по товарам: сколько заказов дал Буст,
 // сколько он стоил и что остаётся с продажи после него. Сами платежи уже входят в «Расходы Uzum» (C.expenseRows) и в
 // чистую прибыль — здесь они ничего не вычитают второй раз, только показывают, из чего состоят.
+// Что с этим делать (список дел, кого рекламировать, журнал ставок, Буст в топ) — в adplan.js.
 // Второе: подбор ключевых фраз и минус-слов для рекламы в поиске (ответ модели через api.ai) — чистые списки,
 // готовые для вставки в кабинет Uzum.
-import { S } from './app.js?v=42';
-import * as C from './calc.js?v=42';
-import { api } from './api.js?v=42';
-import { esc, fs, fp, plural, thumb, ico, toast } from './ui.js?v=42';
+import { S } from './app.js?v=43';
+import * as C from './calc.js?v=43';
+import { api } from './api.js?v=43';
+import { esc, fs, plural, ico, toast } from './ui.js?v=43';
 
 const pname = s => s.title + (s.variant ? ' · ' + s.variant : '');
 const r0 = v => (v === null || v === undefined || !Number.isFinite(v) ? null : Math.round(v));
 const r1 = v => (v === null || v === undefined || !Number.isFinite(v) ? null : Math.round(v * 10) / 10);
+
+// Сколько процентов цены продавец хочет оставлять себе после рекламы: от этого считается потолок ставки.
+const TARGET = 'hisob.adtarget';
+export const adTarget = () => { const v = Number(localStorage.getItem(TARGET)); return localStorage.getItem(TARGET) !== null && v >= 0 && v <= 90 ? v : 10; };
+export const setAdTarget = v => localStorage.setItem(TARGET, String(v));
 
 // ---------------- платежи за рекламу ----------------
 const APO = "['ʻʼ`’‘]?";
@@ -52,8 +58,8 @@ function rowIndex() {
   rowsMemo = { src: S.fin, n: S.fin.length, map };
   return map;
 }
-const skusOf = pid => (S.idx && S.idx.product.get(String(pid))) || [];
-const inShopSkus = pid => S.skus.filter(s => String(s.productId) === String(pid));
+export const skusOf = pid => (S.idx && S.idx.product.get(String(pid))) || [];
+export const inShopSkus = pid => S.skus.filter(s => String(s.productId) === String(pid));
 
 // Прибыль продажи до рекламы — как в кабинете (C.itemMoney): выплата Uzum минус закупка. Без закупки — null.
 // Per sold unit: a row of 2 pieces is 2 sales; a row whose units all came back is a returned order.
@@ -71,10 +77,10 @@ function estimate(pid, price) {
 }
 
 // Отчёт за период [from, to). Суммы — ровно «Маркетинг» из расходов Uzum: те же даты, статусы и знаки (C.expenseRows).
-let repMemo = { k: null, v: null };
+const repMemo = new Map(); // the page asks for several periods at once
 export function adsReport(from, to) {
-  const k = `${S.drv}|${from}|${to}|${S.payments.length}|${S.fin.length}|${S.skus.length}`;
-  if (repMemo.k === k) return repMemo.v;
+  const k = `${S.drv}|${from}|${to}|${S.payments.length}|${S.fin.length}|${S.skus.length}|${adTarget()}`;
+  if (repMemo.has(k)) return repMemo.get(k);
   const idx = rowIndex(), groups = new Map(), charges = [];
   for (const p of S.payments || []) {
     if (!isMarketing(p)) continue;
@@ -84,14 +90,17 @@ export function adsReport(from, to) {
     if (!g) {
       const s = key === 'other' || key === 'unknown' ? null : (inShopSkus(key)[0] || skusOf(key)[0] || null);
       groups.set(key, g = { key, productId: key === 'other' || key === 'unknown' ? null : key, sku: s, title: key === 'other' ? 'Другая реклама Uzum' : key === 'unknown' ? 'Буст: товар не указан' : s ? s.title : `Товар ID ${key}`,
-        n: 0, orders: new Set(), spent: 0, refunds: 0, pctSum: 0, pctN: 0, price: 0, priceN: 0, pricedCost: 0, known: { n: 0, units: 0, price: 0, before: 0, cost: 0 }, est: 0, returned: 0, retCost: 0, noPurchase: 0 });
+        n: 0, orders: new Set(), spent: 0, refunds: 0, pctSum: 0, pctN: 0, last: null, price: 0, priceN: 0, pricedCost: 0, known: { n: 0, units: 0, price: 0, before: 0, cost: 0 }, est: 0, returned: 0, retCost: 0, noPurchase: 0 });
     }
     g.spent += e.cost;
     const c = { t: e.t, cost: e.cost, ...ad, group: key };
     charges.push(c);
     if (e.cost < 0) { g.refunds -= e.cost; continue; }
     g.n++; if (ad.orderId) g.orders.add(ad.orderId);
+    // the day of the show: the bid of that day is what Uzum charges, days or weeks later
+    const day = ad.shown ? Date.parse(ad.shown + 'T00:00:00+05:00') : e.t; c.day = Number.isFinite(day) ? day : e.t;
     if (ad.pct) { g.pctSum += ad.pct; g.pctN++; }
+    if (!g.last || c.day > g.last.day || (c.day === g.last.day && e.t > g.last.t)) g.last = { day: c.day, t: e.t, pct: ad.pct || (g.last && g.last.pct) || null };
     if (!ad.boost || !ad.productId) continue;
     // the sale this payment is for: same order and product; with several rows, the one whose price × bid fits the sum
     const cand = ad.orderId ? idx.get(`${ad.orderId}|${ad.productId}`) || [] : [];
@@ -101,6 +110,7 @@ export function adsReport(from, to) {
     const x = row ? rowProfit(row) : estimate(ad.productId, ad.pct ? e.cost / ad.pct * 100 : null);
     if (!row) g.est++;
     if (x.price) { g.price += x.price; g.priceN++; g.pricedCost += e.cost; }
+    c.before = x.returned ? 0 : x.before;
     // a charge for an order the buyer then returned: money without a sale, kept apart from the economics of a sale
     if (x.returned) { g.returned++; g.retCost += e.cost; }
     else if (x.before !== null && x.price && x.units) { g.known.n++; g.known.units += x.units; g.known.price += x.price; g.known.before += x.before; g.known.cost += e.cost; } else if (x.noPurchase) g.noPurchase++;
@@ -124,7 +134,8 @@ export function adsReport(from, to) {
     adShare: sum.orderCount ? Math.min(100, adOrders.size / sum.orderCount * 100) : null,
     afterTotal: known.length ? known.reduce((a, g) => a + g.afterSum, 0) : null, products, charges,
   };
-  repMemo = { k, v };
+  if (repMemo.size > 8) repMemo.clear();
+  repMemo.set(k, v);
   return v;
 }
 const fit = (row, ad, cost) => { const m = C.itemMoney(row), p = row.status === 'CANCELED' ? C.unitPrice(row) * (C.num(row.amountReturns) || 0) : m.revenue; return ad.pct && p ? Math.abs(p * ad.pct / 100 - cost) : row.status === 'CANCELED' ? 1e15 : 1e12; };
@@ -134,33 +145,35 @@ function derive(g, prodOrders) {
   const orders = g.key === 'other' ? null : g.orders.size || g.n, all = prodOrders.get(String(g.productId)), kn = g.known;
   // the bid Uzum wrote in the payments; without it — what the charges were of the sales
   const bid = g.pctN ? g.pctSum / g.pctN : g.priceN && g.price ? g.pricedCost / g.price * 100 : null;
-  // one sale = one unit: «при ставке 16% продажа в минус −3 200 сум»
-  const per = kn.units ? { price: kn.price / kn.units, before: kn.before / kn.units, after: (kn.before - kn.cost) / kn.units } : null;
-  const even = kn.n && kn.price ? kn.before / kn.price * 100 : null, m10 = kn.n && kn.price ? (kn.before - 0.1 * kn.price) / kn.price * 100 : null;
+  // one sale = one unit. Charges for orders the buyers returned are spread over the sales that stayed, so «после рекламы»
+  // and both limits of the bid answer the same question: does the product earn with this ad
+  const per = kn.units ? { price: kn.price / kn.units, before: kn.before / kn.units, after: (kn.before - kn.cost - g.retCost) / kn.units } : null;
+  const k = kn.cost > 0 ? 1 + g.retCost / kn.cost : 1, limit = keep => (kn.n && kn.price ? (kn.before / kn.price * 100 - keep) / k : null);
+  const even = limit(0), goal = limit(adTarget());
   const out = {
     key: g.key, productId: g.productId, sku: g.sku, title: g.title, orders, payments: g.n, spent: g.spent, refunds: g.refunds,
     share: all && all.size ? Math.min(100, orders / all.size * 100) : null, productOrders: all ? all.size : 0,
-    bid, adRevenue: g.price || null, pricePer: per && per.price, before: per && per.before, after: per && per.after,
+    bid, cur: (g.last && g.last.pct) || bid, lastDay: g.last && g.last.day, adRevenue: g.price || null, pricePer: per && per.price, before: per && per.before, after: per && per.after,
     // all ad money of the product against its sales: sold orders after their charges, minus charges for returned ones, plus refunds
     afterSum: kn.units ? kn.before - kn.cost - g.retCost + g.refunds : null,
-    even, m10, est: g.est, returned: g.returned, retCost: g.retCost, noPurchase: g.noPurchase, knownN: kn.n, soldUnits: kn.units,
+    even, goal, target: adTarget(), est: g.est, returned: g.returned, retCost: g.retCost, noPurchase: g.noPurchase, knownN: kn.n, soldUnits: kn.units,
   };
   out.verdict = verdict(out, g);
   return out;
 }
-const pctTxt = v => `${Math.round(v * 10) / 10}`.replace('.', ',') + '%';
+export const pctTxt = v => `${Math.round(v * 10) / 10}`.replace('.', ',') + '%';
 function verdict(x, g) {
   if (g.key === 'other') return { kind: 'info', text: 'не Буст заказов: Uzum не пишет, к какому товару относится', tag: 'не Буст' };
   if (g.key === 'unknown') return { kind: 'info', text: 'в платеже нет ID товара — сумма учтена, товар не определён', tag: 'товар не указан' };
   if (x.after === null) return { kind: 'unknown', text: g.noPurchase ? 'нет закупки — укажите её, чтобы посчитать прибыль после рекламы' : 'продажи этих заказов не найдены — прибыль не посчитать', tag: g.noPurchase ? 'нет закупки' : 'продажи не найдены' };
-  const bid = x.bid !== null ? pctTxt(x.bid) : 'нынешней';
+  const bid = x.bid !== null ? pctTxt(x.bid) : 'нынешней', to = x.goal >= 1 ? Math.floor(x.goal) : null, fixed = to !== null && x.cur !== null && x.cur <= x.goal;
   if (x.after < 0) {
-    const to = x.m10 !== null && x.m10 >= 1 ? Math.floor(x.m10) : x.even !== null && x.even >= 1 ? Math.floor(x.even) : null;
-    const short = `при ставке ${bid} продажа в минус ${fs(x.after)} сум${to ? ` — снизьте ставку до ${to}%` : ' — и без рекламы прибыли почти нет: сначала цена или закупка'}`;
-    return { kind: 'loss', text: `реклама съедает прибыль: ${short}`, short, tag: `в минус ${fs(x.after)} сум${to ? `, ставку до ${to}%` : ' с продажи'}` };
+    const what = fixed ? ` — сейчас ставка уже ${pctTxt(x.cur)}, при ней продажа в плюс` : to ? ` — снизьте ставку до ${to}%` : ' — выключите рекламу или поднимите цену';
+    const short = `при ставке ${bid} продажа в минус ${fs(x.after)} сум${what}`;
+    return { kind: 'loss', text: `реклама съедает прибыль: ${short}`, short, tag: `в минус ${fs(x.after)} сум${fixed ? '' : to ? `, ставку до ${to}%` : ' с продажи'}` };
   }
-  if (x.pricePer && x.after / x.pricePer < 0.1) return { kind: 'thin', tag: `впритык: ${fs(x.after)} сум с продажи`, text: `окупается впритык: после рекламы ${fs(x.after)} сум с продажи (${pctTxt(x.after / x.pricePer * 100)} цены)${x.m10 !== null && x.m10 >= 1 && x.bid !== null && x.bid > x.m10 ? ` — для маржи 10% ставка не выше ${Math.floor(x.m10)}%` : ''}` };
-  return { kind: 'ok', tag: `окупается: ${fs(x.after)} сум с продажи`, text: `окупается: после рекламы ${fs(x.after)} сум с продажи${x.returned ? `; ещё ${fs(x.retCost)} сум ушло за ${x.returned} ${plural(x.returned, 'заказ', 'заказа', 'заказов')}, которые вернули` : ''}` };
+  if (x.pricePer && x.after / x.pricePer * 100 < x.target - 0.05) return { kind: 'thin', tag: `мало: ${fs(x.after)} сум с продажи`, text: `после рекламы остаётся ${fs(x.after)} сум с продажи (${pctTxt(x.after / x.pricePer * 100)} цены, цель ${pctTxt(x.target)})${to && !fixed ? ` — ставка не выше ${to}%` : ''}` };
+  return { kind: 'ok', tag: `окупается: ${fs(x.after)} сум с продажи`, text: `окупается: после рекламы ${fs(x.after)} сум с продажи${x.returned ? `, уже с учётом ${x.returned} ${plural(x.returned, 'списания', 'списаний', 'списаний')} за возвращённые заказы` : ''}` };
 }
 
 // Буст по товару (для инструментов помощника): spend by product id in a period.
@@ -172,8 +185,8 @@ export function adsBrief(from, to, { productId = null, limit = 10 } = {}) {
   const list = R.products.filter(g => !productId || String(g.productId) === String(productId));
   const row = g => ({
     товар: g.sku ? g.sku.title : g.title, ...(g.productId && !productId ? { product_id: g.productId } : {}), заказов_с_рекламы: g.orders, ...(g.share !== null ? { доля_заказов_товара_проц: r1(g.share) } : {}),
-    потрачено: r0(g.spent), ...(g.refunds ? { возвращено_uzum: r0(g.refunds) } : {}), средняя_ставка_проц: r1(g.bid), выручка_рекламных_заказов: r0(g.adRevenue),
-    прибыль_с_продажи_до_рекламы: r0(g.before), прибыль_с_продажи_после_рекламы: r0(g.after), ставка_без_убытка_проц: r1(g.even), ставка_для_маржи_10_проц: r1(g.m10), вывод: g.verdict.text,
+    потрачено: r0(g.spent), ...(g.refunds ? { возвращено_uzum: r0(g.refunds) } : {}), средняя_ставка_проц: r1(g.bid), последняя_ставка_проц: r1(g.cur), выручка_рекламных_заказов: r0(g.adRevenue),
+    прибыль_с_продажи_до_рекламы: r0(g.before), прибыль_с_продажи_после_рекламы: r0(g.after), ставка_без_убытка_проц: r1(g.even), цель_оставлять_проц: g.target, ставка_для_цели_проц: r1(g.goal), вывод: g.verdict.text,
     ...(g.est ? { заказов_без_строки_продажи: g.est } : {}), ...(g.returned ? { списаний_за_возвращённые: g.returned, на_них_ушло: r0(g.retCost) } : {}), ...(g.noPurchase ? { заказов_без_закупки: g.noPurchase } : {}),
   });
   return {
@@ -181,36 +194,6 @@ export function adsBrief(from, to, { productId = null, limit = 10 } = {}) {
     заказов_с_буста: R.adOrders, всех_заказов: R.allOrders, доля_заказов_с_буста_проц: r1(R.adShare), прибыль_после_рекламы_по_рекламным_заказам: r0(R.afterTotal),
     товары: list.slice(0, limit).map(row), ...(list.length > limit ? { ещё_товаров: list.length - limit } : {}),
   };
-}
-
-// ---------------- страница «Реклама» ----------------
-const kpi = (l, v, sub = '') => `<div class="kpi"><span class="l">${l}</span><span class="v num">${v}</span><span class="muted" style="font-size:14px">${sub || '&nbsp;'}</span></div>`;
-const VCLS = { loss: 'apr', thin: '', ok: 'gain', unknown: 'muted', info: 'muted' };
-const prodCell = g => {
-  const s = g.sku, inner = `${thumb(s && s.image)}<span class="col" style="min-width:0"><b class="ellipsis" style="max-width:260px" title="${esc(g.title)}">${esc(g.title)}</b>${g.productId && s ? `<span class="muted" style="font-size:13px">${esc(inShopSkus(g.productId).length > 1 ? `${inShopSkus(g.productId).length} ${plural(inShopSkus(g.productId).length, 'вариант', 'варианта', 'вариантов')}` : s.variant || s.code || '')}</span>` : ''}</span>`;
-  return s ? `<a class="pname plink" href="#product/${esc(s.skuId)}" title="Открыть карточку товара">${inner}</a>` : `<span class="pname">${inner}</span>`;
-};
-const pc = v => (v === null || v === undefined ? '<span class="muted">—</span>' : fp(v, 1));
-const money = v => (v === null || v === undefined ? '<span class="muted">—</span>' : `<span class="${v < 0 ? 'apr' : ''}">${fs(v)}</span>`);
-
-export function adsReportCard(from, to) {
-  const R = adsReport(from, to);
-  if (!R.payments) return `<section class="card"><div class="chead"><h2>Буст заказов</h2></div><div class="empty">Списаний за рекламу за этот период нет</div>
-<span class="foot">Когда в кабинете Uzum включён «Буст заказов», Uzum списывает процент с каждой продажи после того, как покупатель получил товар. Эти списания приходят в расходах — Hisob разложит их здесь по товарам и посчитает, остаётся ли прибыль.</span></section>`;
-  const loss = R.products.filter(g => g.verdict.kind === 'loss');
-  const tiles = `<div class="kpis">${kpi('Потрачено на рекламу', `${fs(R.spend)} <span class="muted" style="font-size:16px">сум</span>`, `${fs(R.payments)} ${plural(R.payments, 'списание', 'списания', 'списаний')}`)}${kpi('Доля от выручки (ДРР)', R.drr === null ? '—' : fp(R.drr, 1), `выручка ${fs(R.revenue)} сум`)}${kpi('Заказы с Буста', `${fs(R.adOrders)}`, R.adShare === null ? '' : `${fp(R.adShare, 1)} из ${fs(R.allOrders)} ${plural(R.allOrders, 'заказа', 'заказов', 'заказов')}`)}${kpi('Прибыль после рекламы', R.afterTotal === null ? '—' : money(R.afterTotal), 'по рекламным заказам')}</div>`;
-  // the verdict stands under the product's name: a column of its own would squeeze it into one word per line
-  const verdictLine = g => `<span class="vline ${VCLS[g.verdict.kind] || ''}">${esc(g.verdict.text)}</span>`;
-  const rows = R.products.map(g => [`<div class="col adcell" style="gap:6px">${prodCell(g)}${verdictLine(g)}${g.productId && g.sku ? `<button class="chip" data-ads="kwfor" data-pid="${esc(g.productId)}" style="align-self:flex-start">${ico('search', 14)}Ключевые фразы</button>` : ''}</div>`,
-    g.orders === null ? '<span class="muted">—</span>' : fs(g.orders), pc(g.share), fs(g.spent), pc(g.bid), money(g.adRevenue === null ? null : g.adRevenue), money(g.after), pc(g.even), pc(g.m10)]);
-  const cols = [{ t: 'Товар и вывод' }, { t: 'Заказов<br>с рекламы', r: 1 }, { t: 'Доля<br>заказов', r: 1, title: 'Заказы с Буста из всех заказов товара за период', hm: 1 }, { t: 'Потрачено,<br>сум', r: 1 }, { t: 'Ставка', r: 1, title: 'Процент от продажи, который списывает Uzum (средний за период)' }, { t: 'Выручка<br>с рекламы, сум', r: 1, hm: 1 }, { t: 'С продажи после<br>рекламы, сум', r: 1, title: 'Выплата Uzum минус закупка минус списание за рекламу, на 1 проданную штуку' }, { t: 'Ставка<br>без убытка', r: 1, title: 'При такой ставке рекламная продажа в ноль' }, { t: 'Ставка для<br>маржи 10%', r: 1, title: 'При такой ставке после рекламы остаётся 10% цены', hm: 1 }];
-  const total = ['Итого', fs(R.adOrders), pc(R.adShare), fs(R.spend), '', money(R.products.reduce((a, g) => a + (g.adRevenue || 0), 0)), '', '', ''];
-  const lab = c => esc(String(c.t).replace(/<br\s*\/?>/gi, ' ').replace(/<[^>]*>/g, ''));
-  const tbl = `<div class="tbl-wrap"><table class="tbl sortable stack"><thead><tr>${cols.map(c => `<th class="${c.r ? 'r' : ''}${c.hm ? ' hm' : ''}" ${c.title ? `title="${esc(c.title)}"` : ''}>${c.t}</th>`).join('')}</tr></thead><tbody>${rows.map((r, i) => `<tr class="${R.products[i].verdict.kind === 'loss' ? 'hl' : ''}">${r.map((v, j) => `<td class="${cols[j].r ? 'r num' : ''}${cols[j].hm ? ' hm' : ''}" data-label="${lab(cols[j])}" style="vertical-align:top;padding-top:14px">${v}</td>`).join('')}</tr>`).join('')}</tbody><tfoot><tr class="tot">${total.map((v, j) => `<td class="${cols[j].r ? 'r num' : ''}${cols[j].hm ? ' hm' : ''}" data-label="${lab(cols[j])}">${v}</td>`).join('')}</tr></tfoot></table></div>`;
-  const say = loss.length ? `<div class="banner" style="font-size:15px"><b>${loss.length === 1 ? 'Реклама съедает прибыль одного товара' : `Реклама съедает прибыль ${loss.length} ${plural(loss.length, 'товара', 'товаров', 'товаров')}`}.</b> ${loss.slice(0, 3).map(g => `${esc(g.title)}: ${esc(g.verdict.short || g.verdict.text)}`).join('; ')}.</div>` : '';
-  const est = R.products.reduce((a, g) => a + g.est, 0);
-  return `<section class="card"><div class="chead"><h2>Буст заказов</h2><span class="muted">${fs(R.spend)} сум за период</span></div>${tiles}${say}${tbl}
-<span class="foot">Uzum списывает процент от продажи, когда покупатель получил товар. Эти списания уже вычтены в «Расходах Uzum» и в чистой прибыли — здесь они только разложены по товарам. Прибыль с продажи — по выплате Uzum и закупке этой продажи, минус списание за рекламу, на 1 шт.${est ? ` Для ${fs(est)} ${plural(est, 'списания', 'списаний', 'списаний')} продажа старше загруженных данных — прибыль оценена по нынешней экономике товара.` : ''}</span></section>`;
 }
 
 // ---------------- ключевые фразы и минус-слова ----------------
@@ -325,7 +308,7 @@ export const idleQueries = rep => rep.rows.filter(r => r.clicks !== undefined &&
 
 const KW = { pid: null, phrase: '', report: '', busy: false, out: null, raw: '', err: '', rep: null, title: '' };
 // one entry per product, the best sellers of 30 days first
-const products = () => { const m = new Map(); for (const s of S.skus) { const k = String(s.productId), r = (S.stats30.get(C.skuKey(s.skuId)) || {}).revenue || 0; const o = m.get(k); if (o) o.rev += r; else m.set(k, { s, rev: r }); } return [...m.values()].sort((a, b) => b.rev - a.rev || a.s.title.localeCompare(b.s.title, 'ru')).map(x => x.s); };
+export const adProducts = () => { const m = new Map(); for (const s of S.skus) { const k = String(s.productId), r = (S.stats30.get(C.skuKey(s.skuId)) || {}).revenue || 0; const o = m.get(k); if (o) o.rev += r; else m.set(k, { s, rev: r }); } return [...m.values()].sort((a, b) => b.rev - a.rev || a.s.title.localeCompare(b.s.title, 'ru')).map(x => x.s); };
 const linesOf = l => l.map(x => (typeof x === 'string' ? x : x.w)).join('\n');
 function groupHtml(key, title, list, fmt = x => esc(x)) {
   if (!list.length) return '';
@@ -348,21 +331,21 @@ ${idle.length ? `<span class="t2" style="font-size:14px">В отчёте ${fs(id
 ${o.dropped.length ? `<span class="muted" style="font-size:13px">Не стали предлагать в минус: ${o.dropped.map(esc).join(', ')} — эти слова есть в ключевых фразах.</span>` : ''}</div>`;
 }
 export function keywordsCard() {
-  const list = products(), sel = KW.pid === null ? (list[0] ? String(list[0].productId) : '') : KW.pid;
-  return `<section class="card" id="ads-kw"><div class="chead"><h2>Ключевые фразы и минус-слова</h2><span class="muted">для рекламы в поиске</span></div>
+  const list = adProducts(), sel = KW.pid === null ? (list[0] ? String(list[0].productId) : '') : KW.pid;
+  return `<section class="card" id="ads-kw"><details class="diag adfold" data-keep="adkw"${S.open.adkw ? ' open' : ''}><summary><b>Ключевые фразы и минус-слова</b><span class="muted">для «Буст в топ»</span></summary><div class="col" style="gap:14px;padding-top:14px">
 <span class="t2" style="font-size:15px">Выберите товар или напишите фразу. Если в рекламном кабинете Uzum есть отчёт по поисковым запросам кампании — вставьте его: помощник скажет, какие запросы оставить, а какие убрать в минус-слова.</span>
 <div class="row wrap" style="gap:10px"><select data-ads-in="pid" aria-label="Товар" style="flex:1 1 280px;min-width:0;padding:0 12px"><option value="">Без товара — только фраза</option>${list.map(s => `<option value="${esc(s.productId)}" ${String(s.productId) === sel ? 'selected' : ''}>${esc(s.title.length > 70 ? s.title.slice(0, 68) + '…' : s.title)}</option>`).join('')}</select>
 <input class="input" data-ads-in="phrase" value="${esc(KW.phrase)}" maxlength="200" placeholder="или фраза: «цепочка мужская»" aria-label="Фраза" style="flex:1 1 240px;width:auto"></div>
 <textarea class="input" data-ads-in="report" rows="4" maxlength="60000" placeholder="Отчёт по запросам (необязательно): один запрос в строке, можно с колонками «показы, клики, заказы»" aria-label="Отчёт по поисковым запросам">${esc(KW.report)}</textarea>
 <div class="row wrap" style="gap:10px"><button class="btn pri" data-ads="kw" ${KW.busy ? 'disabled' : ''}>${ico('search', 18)}Подобрать</button>${KW.out || KW.raw ? '<button class="btn ghost" data-ads="kw">Другой вариант</button>' : ''}</div>
 <div data-ads-kw-out>${kwOutHtml()}</div>
-<span class="foot">Помощник видит только название, категорию, варианты и цену товара и вставленные запросы. Транслит и вторая запись по-узбекски добавлены автоматически. Перед тем как вставить списки в кабинет Uzum, проверьте их: минус-слово выключит рекламу по всем запросам, где оно есть.</span></section>`;
+<span class="foot">Помощник видит только название, категорию, варианты и цену товара и вставленные запросы. Транслит и вторая запись по-узбекски добавлены автоматически. Перед тем как вставить списки в кабинет Uzum, проверьте их: минус-слово выключит рекламу по всем запросам, где оно есть.</span></div></details></section>`;
 }
 const kwPaint = () => { const el = document.querySelector('[data-ads-kw-out]'); if (el) el.innerHTML = kwOutHtml(); document.querySelectorAll('[data-ads="kw"]').forEach(b => { b.disabled = KW.busy; }); };
 
 export async function runKeywords() {
   if (KW.busy) return;
-  const pid = KW.pid === null ? (products()[0] ? String(products()[0].productId) : '') : KW.pid;
+  const pid = KW.pid === null ? (adProducts()[0] ? String(adProducts()[0].productId) : '') : KW.pid;
   const sku = pid ? inShopSkus(pid)[0] || null : null;
   if (!sku && !KW.phrase.trim()) { toast('Выберите товар или напишите фразу'); return; }
   const req = kwRequest({ sku, phrase: KW.phrase.trim(), report: KW.report });
@@ -382,12 +365,6 @@ function copyGroup(g) {
   (navigator.clipboard ? navigator.clipboard.writeText(text) : Promise.reject()).then(() => toast(`Скопировано: ${fs(list.length)} ${plural(list.length, 'строка', 'строки', 'строк')}`), () => toast('Не получилось скопировать — выделите текст вручную'));
 }
 
-// The whole page body (the cabinet adds the header and the period filter): report, then keywords.
-export function adsSection(r = S.range) {
-  const [from, to] = C.rangeOf(r, S.now || Date.now());
-  return `${adsReportCard(from, to)}${keywordsCard()}`;
-}
-
 if (typeof document !== 'undefined') {
   document.addEventListener('click', e => {
     const b = e.target.closest('[data-ads]'); if (!b) return;
@@ -398,7 +375,8 @@ if (typeof document !== 'undefined') {
       KW.pid = String(b.dataset.pid); KW.phrase = '';
       const sel = document.querySelector('[data-ads-in="pid"]'); if (sel) sel.value = KW.pid;
       const ph = document.querySelector('[data-ads-in="phrase"]'); if (ph) ph.value = '';
-      const card = document.getElementById('ads-kw'); if (card) card.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      const card = document.getElementById('ads-kw'), fold = card && card.querySelector('details'); if (fold) fold.open = true;
+      if (card) card.scrollIntoView({ behavior: 'smooth', block: 'start' });
     }
   });
   const keep = e => { const f = e.target.closest && e.target.closest('[data-ads-in]'); if (f) KW[f.dataset.adsIn] = f.value; };

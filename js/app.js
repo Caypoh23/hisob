@@ -1,13 +1,13 @@
-import { api, auth, ApiError, LOCAL, cancelPending, setProgress, limits } from './api.js?v=42';
-import * as C from './calc.js?v=42';
-import { esc, fs, fp, plural, timeHM, dateDM, dateLong, ico, orb, wordmark, thumb, delta, table, fitTables, sortTable, toast, ask, fmtMoney, moneyFields } from './ui.js?v=42';
-import { renderChat, bindChat, clearChat, syncFloat, refreshChat } from './chat.js?v=42';
-import { cache, keyFor } from './cache.js?v=42';
-import * as RV from './reviews.js?v=42';
-import { tgCard, tgAction, tgLoad, tgSyncPurchase, tgLinked } from './tg.js?v=42';
-import { adsSection } from './ads.js?v=42';
-import { pageSupply, supplyTodo, loadSupply, resetSupply } from './supply.js?v=42';
-import { ownCostsCard, ownCostsLine, pageStock, adLimitCard, moneyTodo, supply } from './money.js?v=42';
+import { api, auth, ApiError, LOCAL, cancelPending, setProgress, limits } from './api.js?v=43';
+import * as C from './calc.js?v=43';
+import { esc, fs, fp, plural, timeHM, dateDM, dateLong, ico, orb, wordmark, thumb, delta, table, fitTables, sortTable, toast, ask, fmtMoney, moneyFields } from './ui.js?v=43';
+import { renderChat, bindChat, clearChat, syncFloat, refreshChat } from './chat.js?v=43';
+import { cache, keyFor } from './cache.js?v=43';
+import * as RV from './reviews.js?v=43';
+import { tgCard, tgAction, tgLoad, tgSyncPurchase, tgLinked } from './tg.js?v=43';
+import { adsSection } from './adplan.js?v=43';
+import { pageSupply, supplyTodo, loadSupply, resetSupply } from './supply.js?v=43';
+import { ownCostsCard, ownCostsLine, pageStock, moneyTodo, supply } from './money.js?v=43';
 
 const DAY = C.DAY;
 export const S = {
@@ -861,8 +861,8 @@ ${days !== null && e.stock > 0 ? `<span class="w-track meter ${lvl}" style="marg
   return `${head(esc(s.title), updated(), '', backLink, 'long')}${toolbar()}${hero}${kpis}<div class="grid2">${econ}${stock}</div>${chart}${priceCard(s)}${reviewsCard(s)}${variants}${ret}${sales}`;
 }
 
-// ---------------- ads: «Буст заказов» from Uzum's expenses, keywords for search campaigns (js/ads.js) ----------------
-const pageAds = () => `${head('Реклама', updated())}${toolbar()}${errBanner(['expenses', 'finance'])}${adLimitCard()}${adsSection()}`;
+// ---------------- ads: «Буст заказов» from Uzum's expenses, keywords for search campaigns (js/ads.js, js/adplan.js) ----------------
+const pageAds = () => `${head('Реклама', updated())}${toolbar()}${errBanner(['expenses', 'finance'])}${adsSection()}`;
 
 // ---------------- finance: where the money went ----------------
 // The money of a period, counted once for every page: «Финансы», the tiles of «Сводка», «Сравнение периодов» and

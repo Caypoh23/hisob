@@ -1,11 +1,12 @@
 // The seller's own money: costs Uzum does not know about, stock («Остатки»: money in goods, slow goods, when to order)
 // and the monthly limit for ads. Counting is in calc.js; settings live in this browser only and never go to Uzum.
-import { S, render, dtable, col, C_NAME, head, updated, errBanner, expType, shopOf, needBtn } from './app.js?v=42';
-import { pickName, pickCol, pickBar, draftCards } from './draft.js?v=42';
-import { slotsCard } from './slots.js?v=42';
-import { ownStockCard, ownTodo } from './ownstock.js?v=42';
-import * as C from './calc.js?v=42';
-import { esc, fs, fp, plural, dateDM, dateLong, ico, toast, ask, moneyFields } from './ui.js?v=42';
+import { S, render, dtable, col, C_NAME, head, updated, errBanner, expType, shopOf, needBtn } from './app.js?v=43';
+import { pickName, pickCol, pickBar, draftCards } from './draft.js?v=43';
+import { slotsCard } from './slots.js?v=43';
+import { ownStockCard, ownTodo } from './ownstock.js?v=43';
+import { adTodo } from './adplan.js?v=43';
+import * as C from './calc.js?v=43';
+import { esc, fs, fp, plural, dateDM, dateLong, ico, toast, ask, moneyFields } from './ui.js?v=43';
 
 const TERMS = [1, 3, 7, 14, 21, 30, 60, 90]; // days to choose from in «Когда заказывать»
 const DAY = C.DAY, AHEAD = 60; // orders further than AHEAD days away are not listed: the pace of sales will change by then
@@ -117,7 +118,7 @@ export function supply() {
 }
 const forTable = s => ({ sku: s, img: s.image, title: s.title, variant: s.variant || s.code });
 // The seller's own warehouse counts as stock too. FBS goods lie there as well, so of the two numbers the larger one is taken.
-function withOwn(s, e) {
+export function withOwn(s, e) {
   const own = C.ownStock.get(s.skuId); if (!e || own <= s.stockFbs) return e;
   const stock = s.stockFbo + own; return { ...e, stock, days: e.perDay > 0 ? stock / e.perDay : null };
 }
@@ -166,13 +167,11 @@ export function adMonth(now = S.now || Date.now()) {
   const limit = Number(read(LIMIT, {})[S.shopSel]) || null, passed = C.dayOfMonth(now), days = C.daysInMonth(now);
   return { from, spent, limit, share: limit ? spent / limit * 100 : null, forecast: passed >= 3 ? spent / passed * days : null };
 }
-export function adLimitCard() {
-  const a = adMonth(), btn = `<button class="btn ghost sm" data-money-act="limit">${a.limit ? 'Изменить лимит' : 'Поставить лимит'}</button>`;
-  const lvl = a.share === null ? '' : a.share >= 100 ? 'crit' : a.share >= 80 ? 'warn' : 'ok';
-  const text = a.limit === null ? 'Поставьте лимит на месяц — Hisob предупредит на «Сводке», когда потратите 80%.' : a.share >= 100 ? `<b class="apr">Лимит превышен на ${fs(a.spent - a.limit)} сум.</b>` : `Осталось <b>${fs(a.limit - a.spent)} сум</b>.${a.forecast !== null && a.forecast > a.limit ? ` <span class="apr">С такой скоростью к концу месяца выйдет около ${fs(a.forecast)} сум.</span>` : ''}`;
-  return `<section class="card"><div class="chead"><h2>Реклама в этом месяце</h2>${btn}</div><div class="row wrap" style="gap:8px 12px;align-items:baseline"><b class="num bignum">${fs(a.spent)}</b><span class="muted">${a.limit ? `из ${fs(a.limit)} сум · ${fp(a.share, 0)}` : 'сум'}</span></div>
-${a.limit ? `<span class="w-track meter ${lvl}"><i style="width:${Math.max(2, Math.min(100, a.share)).toFixed(0)}%"></i></span>` : ''}<span class="t2">${text}</span>
-<span class="foot">По списаниям Uzum с ${dateLong(a.from)}. «Буст заказов» списывается, когда покупатель получил товар, поэтому часть расхода приходит позже. Сам Hisob рекламу не выключает.</span></section>`;
+// One line inside the first card of «Реклама»: how much of the month's limit is gone.
+export function adLimitLine() {
+  const a = adMonth(), lvl = a.share === null ? '' : a.share >= 100 ? 'crit' : a.share >= 80 ? 'warn' : 'ok', month = new Date(a.from + DAY * 2).toLocaleDateString('ru-RU', { month: 'long', timeZone: 'Asia/Tashkent' });
+  const text = a.limit === null ? 'Лимита нет. С лимитом Hisob предупредит на «Сводке», когда потратите 80%.' : a.share >= 100 ? `<b class="apr">Лимит превышен на ${fs(a.spent - a.limit)} сум</b>` : `Осталось ${fs(a.limit - a.spent)} сум${a.forecast !== null && a.forecast > a.limit ? `. <span class="apr">С такой скоростью за месяц выйдет около ${fs(a.forecast)} сум</span>` : ''}`;
+  return `<div class="adset"><span class="col grow" style="gap:4px"><span>За ${month}: <b class="num">${fs(a.spent)}</b>${a.limit ? ` из ${fs(a.limit)} сум` : ' сум'}</span>${a.limit ? `<span class="w-track meter ${lvl}"><i style="width:${Math.max(2, Math.min(100, a.share)).toFixed(0)}%"></i></span>` : ''}<span class="muted" style="font-size:13px">${text}</span></span><button class="btn ghost sm" data-money-act="limit">${a.limit ? 'Изменить лимит' : 'Поставить лимит'}</button></div>`;
 }
 function editLimit() {
   const cur = adMonth().limit;
@@ -188,6 +187,7 @@ function editLimit() {
 export function moneyTodo() {
   const out = [], a = adMonth();
   if (a.share !== null && a.share >= 80) out.push([ico('tag', 20, 'var(--apr)'), a.share >= 100 ? 'Лимит рекламы превышен' : `Потрачено ${fp(a.share, 0)} лимита рекламы`, `${fs(a.spent)} из ${fs(a.limit)} сум в этом месяце`, '#ads']);
+  out.push(...adTodo());
   if (supply().own) { // only with the seller's own delivery time: a guess is no reason to call for action
     const due = stockRows().orders.filter(o => o.due && o.e.stock > 0);
     if (due.length) out.push([ico('refresh', 20, 'var(--gain)'), `Пора заказать у поставщика: ${fs(due.length)} ${skuWord(due.length)}`, due.sort((x, y) => x.e.days - y.e.days).slice(0, 2).map(o => esc(o.title)).join('; '), '#stock']);

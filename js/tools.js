@@ -1,11 +1,11 @@
 // Инструменты помощника. Модель просит данные — браузер считает их по загруженным данным Uzum теми же функциями,
 // что и страницы кабинета. Поэтому цифры в ответе совпадают с кабинетом, а таблицы в чате строит код, не модель.
-import { S, ensureFrom, rangeLabel } from './app.js?v=42';
-import { ownCosts, adMonth, stockRows } from './money.js?v=42';
-import * as C from './calc.js?v=42';
-import * as RV from './reviews.js?v=42';
-import * as ADS from './ads.js?v=42';
-import { fs } from './ui.js?v=42';
+import { S, ensureFrom, rangeLabel } from './app.js?v=43';
+import { ownCosts, adMonth, stockRows } from './money.js?v=43';
+import * as C from './calc.js?v=43';
+import * as RV from './reviews.js?v=43';
+import * as ADS from './ads.js?v=43';
+import { fs } from './ui.js?v=43';
 
 const DAY = C.DAY;
 // «Остатки» in numbers: money in goods, slow goods, the nearest orders to the supplier.
@@ -491,7 +491,7 @@ export const TOOLS = [
   { name: 'returns_report', description: 'Возвраты (покупатель получил и вернул) и отмены (до получения) за период. Без товара: доли, причины, варианты, которые возвращают заметно чаще нормы (с лишними штуками и жалобой из отзывов). С товаром: каждый вариант (размер, цвет) против нормы (медиана других вариантов), причины, жалобы в отзывах с цитатами и упоминания вариантов.', input_schema: { type: 'object', properties: { period: PERIOD, sku_id: { type: 'string', description: 'любой sku_id товара — разбор по всем его вариантам' }, query: { type: 'string', description: 'название товара, если sku_id нет' }, what: { type: 'string', enum: ['returns', 'cancels', 'both'], description: 'что спросили: только возвраты, только отмены или всё' }, show: SHOW }, required: ['period'] } },
   { name: 'product_reviews', description: 'Отзывы покупателей с uzum.uz: по товару — оценки, за 30 дней, плохие без ответа, темы, жалобы рядом с возвратами по той же причине, короткие цитаты, упоминания размеров и цветов, тексты; без товара — оценки товаров, темы жалоб с цитатами, свежие плохие отзывы.', input_schema: { type: 'object', properties: { sku_id: { type: 'string' }, query: { type: 'string', description: 'название товара, если sku_id нет' }, only_negative: { type: 'boolean', description: 'только отзывы на 1–3 звезды' }, limit: { type: 'integer', description: 'сколько текстов отзывов, до 20' }, show: SHOW } } },
   { name: 'stock', description: 'Товары, которые скоро закончатся: остаток, продажи в день, на сколько дней хватит, сколько заказать на 30 дней, прибыль за 30 дней и с продажи, ABC — что пополнить первым. Ещё деньги в остатках, неликвид и даты заказа у поставщика.', input_schema: { type: 'object', properties: { max_days: { type: 'integer', description: 'показать товары, которых хватит не больше чем на столько дней (по умолчанию 14)' }, show: SHOW } } },
-  { name: 'ads_report', description: 'Реклама «Буст заказов» за период по списаниям Uzum: потрачено, доля от выручки (ДРР), заказы с Буста из всех; по товарам — заказы, ставка, прибыль с продажи (1 шт) до и после рекламы, ставка без убытка и для маржи 10%, вывод.', input_schema: { type: 'object', properties: { period: PERIOD, sku_id: { type: 'string' }, query: { type: 'string', description: 'название товара, если sku_id нет' } }, required: ['period'] } },
+  { name: 'ads_report', description: 'Реклама «Буст заказов» за период по списаниям Uzum: потрачено, доля от выручки (ДРР), заказы с Буста из всех; по товарам — заказы, ставка, прибыль с продажи (1 шт) до и после рекламы, ставка без убытка и ставка для цели продавца, вывод.', input_schema: { type: 'object', properties: { period: PERIOD, sku_id: { type: 'string' }, query: { type: 'string', description: 'название товара, если sku_id нет' } }, required: ['period'] } },
   { name: 'ad_keywords', description: 'Для рекламы в поиске Uzum: факты о товаре (название, категория, варианты, цена, Буст) и разбор вставленного продавцом отчёта по запросам — чтобы ты составил ключевые фразы и минус-слова.', input_schema: { type: 'object', properties: { sku_id: { type: 'string' }, query: { type: 'string', description: 'название товара' }, phrase: { type: 'string', description: 'фраза продавца, если товара нет' }, queries: { type: 'string', description: 'отчёт по поисковым запросам, как вставил продавец' } } } },
   { name: 'orders', description: 'Новые заказы, которые ждут подтверждения, и срок.', input_schema: { type: 'object', properties: {} } },
   { name: 'propose_price', description: 'Предложить продавцу новую цену товара: под ответом появится кнопка. Цена изменится, только если продавец нажмёт и подтвердит.', input_schema: { type: 'object', properties: { sku_id: { type: 'string' }, new_price: { type: 'integer', description: 'новая цена продажи в сумах' }, reason: { type: 'string' } }, required: ['sku_id', 'new_price'] } },
