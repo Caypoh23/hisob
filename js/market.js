@@ -1,10 +1,10 @@
 // «Аналитика»: the whole market of Uzum by niches, shops, goods and search phrases. The figures are collected once a day by
 // the local Hisob server (market.py) from what the storefront shows to every visitor. Sales of other shops are estimates:
 // the page says so, and «Точность» compares the same estimate with the real sales of the seller's own goods.
-import { S, render, head, dtable, col } from './app.js?v=48';
-import { form } from './money.js?v=48';
-import * as C from './calc.js?v=48';
-import { esc, fs, fp, plural, ico, toast, table, delta, dateDM, dateLong, timeHM } from './ui.js?v=48';
+import { S, render, head, dtable, col } from './app.js?v=49';
+import { form } from './money.js?v=49';
+import * as C from './calc.js?v=49';
+import { esc, fs, fp, plural, ico, toast, table, delta, dateDM, dateLong, timeHM } from './ui.js?v=49';
 
 const HERE = ['localhost', '127.0.0.1'].includes(location.hostname) || !!window.HISOB_LOCAL, LOCAL = 'http://localhost:8787/app.html#market', ROOT = 1;
 export const M = { on: null, st: null, box: new Map(), text: {}, timer: 0, own: '' };

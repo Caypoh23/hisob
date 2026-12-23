@@ -2,14 +2,14 @@
 // Uzum's official API has no methods for ads. Hisob says which bid to set; the seller sets it in the cabinet and presses
 // «Готово», or the local Hisob server does it (autobid.js, autobid.py). The next charges show whether the new bid is really in force.
 // The advice always looks at the last 30 days; the tiles and the table follow the period chosen on the page.
-import { S, render, dtable, col, needBtn } from './app.js?v=48';
-import { form, field, buttons, withOwn, adMonth, adBudget, adMonthName } from './money.js?v=48';
-import { adsReport, inShopSkus, skusOf, pctTxt, keywordsCard, adProducts } from './ads.js?v=48';
-import { auto, autoPill, autoRows, autoFold, marketFold, hoursOn, topList, cabAds, cabDo, isAuto } from './autobid.js?v=48';
-import { MODES, shopMode, ownMode, adMode, setMode, adTarget, setAdTarget } from './adrules.js?v=48';
-import { lift, hours, TEST, DAYS } from './adlab.js?v=48';
-import * as C from './calc.js?v=48';
-import { esc, fs, fp, plural, thumb, ico, toast, dateDM, delta } from './ui.js?v=48';
+import { S, render, dtable, col, needBtn } from './app.js?v=49';
+import { form, field, buttons, withOwn, adMonth, adBudget, adMonthName } from './money.js?v=49';
+import { adsReport, inShopSkus, skusOf, pctTxt, keywordsCard, adProducts } from './ads.js?v=49';
+import { auto, autoPill, autoRows, autoFold, marketFold, hoursOn, topList, cabAds, cabDo, isAuto } from './autobid.js?v=49';
+import { MODES, shopMode, ownMode, adMode, setMode, adTarget, setAdTarget } from './adrules.js?v=49';
+import { lift, hours, TEST, DAYS } from './adlab.js?v=49';
+import * as C from './calc.js?v=49';
+import { esc, fs, fp, plural, thumb, ico, toast, dateDM, delta } from './ui.js?v=49';
 
 const DAY = C.DAY, LOG = 'hisob.adlog', TOP = 'hisob.adtop', CABINET = 'https://seller.uzum.uz/';
 const LOW = 7;        // days of stock: fewer — the goods sell out without ads
