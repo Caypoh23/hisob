@@ -1,9 +1,9 @@
 // The seller's own money: costs Uzum does not know about, stock («Остатки»: money in goods, slow goods, when to order)
 // and the monthly limit for ads. Counting is in calc.js; settings live in this browser only and never go to Uzum.
-import { S, render, dtable, col, C_NAME, head, updated, errBanner, expType, shopOf, needBtn } from './app.js?v=37';
-import { pickName, pickCol, pickBar, draftCards } from './draft.js?v=37';
-import * as C from './calc.js?v=37';
-import { esc, fs, fp, plural, dateDM, dateLong, ico, toast, ask, moneyFields } from './ui.js?v=37';
+import { S, render, dtable, col, C_NAME, head, updated, errBanner, expType, shopOf, needBtn } from './app.js?v=38';
+import { pickName, pickCol, pickBar, draftCards } from './draft.js?v=38';
+import * as C from './calc.js?v=38';
+import { esc, fs, fp, plural, dateDM, dateLong, ico, toast, ask, moneyFields } from './ui.js?v=38';
 
 const TERMS = [1, 3, 7, 14, 21, 30, 60, 90]; // days to choose from in «Когда заказывать»
 const DAY = C.DAY, AHEAD = 60; // orders further than AHEAD days away are not listed: the pace of sales will change by then
@@ -138,9 +138,9 @@ ${kpi('Пора заказать', fs(due.length), skuWord(due.length), `при 
   const oCols = [pickName(), col('stock', 'Остаток, шт', o => o.e.stock, o => `${fs(o.e.stock)}${sub(`${rate(o)} в день`)}`, { title: 'Ниже: сколько продаётся в день, в среднем за 30 дней' }),
     col('days', 'Хватит', o => o.e.days, o => (o.e.stock <= 0 ? '<span class="apr">закончился</span>' : `${fs(Math.round(o.e.days))} дн.`), { d: 'asc' }), col('date', 'Заказать', o => o.date + o.e.days / 1e3, when, { d: 'asc' }),
     col('qty', 'Сколько, шт', o => o.qty), col('cost', 'Сумма, сум', o => o.cost, o => (o.cost === null ? needBtn(o.sku) : fs(o.cost))), pickCol];
-  // a day at a time in the field, or one of the usual terms at once
-  const inp = (k, v, l) => `<div class="dayset"><label class="row" style="gap:8px"><span class="t2 daylbl">${l}</span><input class="input num-in" style="width:76px" type="number" min="${k === 'lead' ? 0 : 1}" max="365" step="1" inputmode="numeric" data-money-in="${k}" value="${v}"></label><span class="seg" role="group" aria-label="${l}">${TERMS.map(n => `<button data-money-act="term" data-k="${k}" data-v="${n}" aria-pressed="${n === v}">${n}</button>`).join('')}</span></div>`;
-  const orderCard = `<section class="card"><div class="chead"><h2>Когда заказывать</h2></div><div class="col" style="gap:10px">${inp('lead', st.lead, 'Доставка от поставщика, дней')}${inp('cover', st.cover, 'Заказывать на, дней')}</div>
+  // one field: a day at a time by hand, or a usual term from the list behind the arrow inside it
+  const inp = (k, v, l) => `<div class="row" style="gap:8px"><span class="t2" style="font-size:14px">${l}</span><span class="dayfield"><input class="input num-in" type="number" min="${k === 'lead' ? 0 : 1}" max="365" step="1" inputmode="numeric" data-money-in="${k}" value="${v}" aria-label="${l}"><span class="dayarrow">${ico('chevd', 16)}<select data-money-in="${k}" aria-label="${l}: выбрать из списка">${TERMS.includes(v) ? '' : `<option value="${v}" selected hidden>${v}</option>`}${TERMS.map(n => `<option value="${n}"${n === v ? ' selected' : ''}>${n} ${plural(n, 'день', 'дня', 'дней')}</option>`).join('')}</select></span></span></div>`;
+  const orderCard = `<section class="card"><div class="chead"><h2>Когда заказывать</h2></div><div class="row wrap" style="gap:10px 24px">${inp('lead', st.lead, 'Доставка от поставщика, дней')}${inp('cover', st.cover, 'Заказывать на, дней')}</div>
 ${orders.length ? pickBar(orders) + dtable('restock', oCols, orders, { sort: { k: 'date', dir: 'asc' }, hl: o => o.due }) : `<div class="empty">${later ? `В ближайшие ${AHEAD} дней заказывать ничего не нужно` : 'За 30 дней продаж нет — считать не из чего'}</div>`}
 <span class="foot">${st.own ? '' : '<b>Сейчас стоит примерный срок 14 дней: впишите свой.</b> '}Дата = когда закончится остаток (FBO + FBS) минус срок доставки. Количество = продажи в день × дни. То, что уже заказано или едет на склад, Hisob не знает.${orders.length && later ? ` Ещё ${fs(later)} ${skuWord(later)} можно не заказывать в ближайшие ${AHEAD} дней.` : ''}</span></section>`;
   const why = h => [h.idle ? '<span class="apr">нет продаж 30 дней</span>' : `<span class="apr">хватит на ${fs(Math.round(h.e.days))} дн.</span>`, h.last ? `последняя продажа ${dateDM(h.last)}` : `не продавался с ${dateDM(S.loadedFrom || Date.now())}`].join('<br>');
@@ -188,17 +188,14 @@ export function moneyTodo() {
   return out;
 }
 
-function setTerm(k, v) {
-  const st = supply();
-  localStorage.setItem(SUPPLY, JSON.stringify({ ...(st.own ? { lead: st.lead } : {}), cover: st.cover, [k]: v })); render();
-}
 document.addEventListener('click', e => {
   const b = e.target.closest('[data-money-act]'); if (!b) return;
-  if (b.dataset.moneyAct === 'cost') editCost(b.dataset.id); else if (b.dataset.moneyAct === 'limit') editLimit(); else if (b.dataset.moneyAct === 'term') setTerm(b.dataset.k, Number(b.dataset.v));
+  if (b.dataset.moneyAct === 'cost') editCost(b.dataset.id); else if (b.dataset.moneyAct === 'limit') editLimit();
 });
 document.addEventListener('change', e => {
   const k = e.target.dataset && e.target.dataset.moneyIn; if (!k) return;
   const v = Number(e.target.value), min = k === 'lead' ? 0 : 1;
   if (e.target.value === '' || !Number.isInteger(v) || v < min || v > 365) { toast(`Укажите целое число от ${min} до 365`); render(); return; }
-  setTerm(k, v);
+  const st = supply();
+  localStorage.setItem(SUPPLY, JSON.stringify({ ...(st.own ? { lead: st.lead } : {}), cover: st.cover, [k]: v })); render();
 });
