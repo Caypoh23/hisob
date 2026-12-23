@@ -119,6 +119,12 @@ b, strong { font-weight: var(--fw-bold); }
 /* a table inside a column of a card bleeds to the card's edge on the outer side only */
 .card .grid2 .tbl-wrap { margin-right: 0; } .card .grid2 .tbl th:last-child, .card .grid2 .tbl td:last-child { padding-right: 0; }
 .card .grid2 table.tbl, .mk2 table.tbl { min-width: 0; } .mk2 .tbl th { white-space: normal; } .card .grid2 .tbl th { white-space: normal; } /* and fits its column: headers wrap instead of scrolling */
+/* «Аналитика»: the map of the money by categories */
+.mkmap { position: relative; width: 100%; }
+.mktile { position: absolute; padding: 2px; color: var(--t1); text-decoration: none; }
+.mktile > span { display: flex; flex-direction: column; gap: 2px; width: 100%; height: 100%; padding: 8px 10px; border-radius: 8px; overflow: hidden; background: color-mix(in srgb, var(--gain) var(--k), var(--s1)); line-height: 1.25; font-size: 13px; overflow-wrap: anywhere; }
+.mktile:hover > span, .mktile:focus-visible > span { outline: 2px solid var(--gain); outline-offset: -2px; }
+.mkbar { display: block; height: 4px; margin-top: 6px; border-radius: 2px; background: var(--s3); } .mkbar i { display: block; height: 100%; border-radius: 2px; background: var(--gain); }
 .kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: var(--sp-4); }
 /* four cards: one row, or two by two — never three plus one */
 .kpis:has(> :nth-child(4):last-child) { grid-template-columns: repeat(4, minmax(0, 1fr)); }

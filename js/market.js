@@ -4,7 +4,7 @@
 import { S, render, head, dtable, col } from './app.js?v=48';
 import { form } from './money.js?v=48';
 import * as C from './calc.js?v=48';
-import { esc, fs, fp, plural, ico, toast, table, delta, dateDM, dateLong, timeHM } from './ui.js?v=48';
+import { esc, fs, fp, plural, ico, toast, table, dateDM, dateLong, timeHM } from './ui.js?v=48';
 
 const HERE = ['localhost', '127.0.0.1'].includes(location.hostname) || !!window.HISOB_LOCAL, LOCAL = 'http://localhost:8787/app.html#market', ROOT = 1;
 export const M = { on: null, st: null, box: new Map(), text: {}, timer: 0, own: '' };
@@ -97,6 +97,45 @@ ${kpi('Продаж за неделю', fs(about(m.u)), m.u ? `средний ч
 ${kpi('Собрано товаров', fs(m.goods), `${m.total ? `из ${fs(m.total)}, ` : ''}открыто ${fs(m.opened)}`, 'Продажи точно известны только у открытых товаров')}
 ${kpi('Продавцов', fs(m.shops), m.top === null || m.shops <= 10 ? 'у открытых товаров' : `у 10 крупнейших ${fp(m.top * 100, 0)} денег`, 'Продавец виден на странице товара')}</div>`;
 }
+// The map of the money: the area of a tile is the revenue. Rows of tiles are laid along the shorter side while that makes them squarer.
+export function tiles(list, w, h) {
+  const rows = list.filter(r => r.r > 0).sort((a, b) => b.r - a.r), all = rows.reduce((s, r) => s + r.r, 0), out = [];
+  const area = r => r.r / all * w * h;
+  let x = 0, y = 0, W = w, H = h, i = 0;
+  while (i < rows.length) {
+    const side = Math.min(W, H), worst = (sum, big, small) => Math.max(side * side * big / (sum * sum), sum * sum / (side * side * small));
+    let n = 1, total = area(rows[i]), bad = worst(total, total, total);
+    while (i + n < rows.length) { const a = area(rows[i + n]), next = worst(total + a, area(rows[i]), a); if (next > bad) break; bad = next; total += a; n++; }
+    const deep = total / side; let at = 0;
+    for (const r of rows.slice(i, i + n)) {
+      const len = area(r) / deep;
+      out.push(W >= H ? { r, x, y: y + at, w: deep, h: len } : { r, x: x + at, y, w: len, h: deep });
+      at += len;
+    }
+    if (W >= H) { x += deep; W -= deep; } else { y += deep; H -= deep; }
+    i += n;
+  }
+  return out;
+}
+function moneyMap(d) {
+  const w = innerWidth < 700 ? 340 : innerWidth < 1100 ? 700 : 1080, h = innerWidth < 700 ? 420 : 340, sorted = d.rows.filter(r => r.r > 0).sort((a, b) => b.r - a.r);
+  if (sorted.length < 3) return '';
+  const all = sorted.reduce((s, r) => s + r.r, 0), big = sorted[0].r;
+  const html = tiles(sorted.slice(0, 40), w, h).map(t => {
+    const share = fp(t.r.r / all * 100, 1), name = esc(t.r.title), p = v => (v * 100).toFixed(3) + '%';
+    return `<a class="mktile" href="#market/c${t.r.id}" title="${name}: ${sum(t.r.r)} сум за неделю, ${share}" aria-label="${name}: ${sum(t.r.r)} сум за неделю, ${share}" style="left:${p(t.x / w)};top:${p(t.y / h)};width:${p(t.w / w)};height:${p(t.h / h)}"><span style="--k:${Math.round(10 + 34 * Math.sqrt(t.r.r / big))}%">${t.w > 64 && t.h > 34 ? `<b>${name}</b>` : ''}${t.w > 112 && t.h > 62 ? `<small class="num">${sum(t.r.r)} · ${share}</small>` : ''}</span></a>`;
+  }).join('');
+  return cardBox('Где деньги', 'чем больше плитка, тем больше выручка за неделю', `<div class="mkmap" style="height:${h}px">${html}</div>`, sorted.length > 40 ? 'Показаны 40 категорий с самой большой выручкой.' : '');
+}
+// The leaders on the first page: the same lists as in «Магазины» and «Товары», ten lines each.
+function leaders(d) {
+  const all = d.me.r || 0, a = load('/market/shops?text='), b = load('/market/find?text=');
+  const shops = a.d && a.d.shops.filter(s => s.r).sort((p, q) => q.r - p.r).slice(0, 10), goods = b.d && b.d.goods.filter(g => measured(g) && g.r).sort((p, q) => q.r - p.r).slice(0, 10);
+  const bar = v => `<span class="mkbar"><i style="width:${Math.max(2, v * 100).toFixed(1)}%"></i></span>`;
+  const list = (rows, name) => table([{ t: '№' }, { t: name }, { t: 'За неделю, сум', r: 1 }, { t: 'Доля', r: 1 }], rows.map((r, i) => [i + 1, `${name === 'Магазин' ? shopLink(r) : `<a class="pname plink" href="#market/p${r.pid}"><b class="ellipsis">${esc(r.title)}</b>${mine(r.pid) ? tag('ваш') : ''}</a>`}${bar(r.r / rows[0].r)}`, sum(r.r), all ? fp(r.r / all * 100, 1) : '—']));
+  const box = (title, x, rows, name, tab) => cardBox(title, '', !x.d ? wait(x) : rows.length ? list(rows, name) : nodata, `<a class="linkbtn" href="#market/${tab}">Показать все</a>`);
+  return `<div class="grid2 mk2">${box('Топ магазинов', a, shops, 'Магазин', 'shops')}${box('Топ товаров', b, goods, 'Товар', 'goods')}</div>`;
+}
 function nicheTable(d, id = 'mk-cats') {
   const all = d.all || 0, part = d.me.r || 0;
   const cols = [{ k: 'name', t: 'Категория', v: r => r.title, d: 'asc', h: r => `<a class="pname plink" href="#market/c${r.id}"><span class="col" style="gap:2px"><b>${esc(r.title)}</b><span class="muted" style="font-size:12px">${r.up ? esc(r.up) : ''}${r.up && r.total ? ' · ' : ''}${r.total ? `${fs(r.total)} ${goodsW(r.total)}` : ''}</span></span></a>` },
@@ -113,9 +152,9 @@ function pageNiches(id) {
   const x = load('/market/cats?id=' + id), d = x.d; if (!d) return wait(x);
   if (!d.me) return cardBox('Ниши', '', nodata);
   const top = `${crumbs(d.path)}${d.me.goods ? nicheKpis(d) : ''}`;
-  if (id === ROOT) return `${top}${allNiches(d)}`;
+  if (id === ROOT) return `${top}${moneyMap(d)}${allNiches(d)}${d.me.goods ? leaders(d) : ''}`;
   const list = d.rows.length ? cardBox('Подкатегории', `${fs(d.rows.length)}`, nicheTable(d), 'Нажмите на категорию, чтобы увидеть, что внутри. Столбцы сортируются по нажатию на заголовок.') : '';
-  return `${top}<div class="row wrap" style="gap:8px">${out(uzum('cat', id), 'Открыть нишу в Uzum')}</div>${list}${inside(id)}`;
+  return `${top}<div class="row wrap" style="gap:8px">${out(uzum('cat', id), 'Открыть нишу в Uzum')}</div>${moneyMap(d)}${list}${inside(id)}`;
 }
 // The first page: the big sections, or every niche of the market in one table with a search over their names.
 function allNiches(d) {
