@@ -176,6 +176,14 @@ export const api = {
     return out;
   },
 
+  // Supply invoices (FBO) of all shops of the seller with their goods: sent and accepted. Read only, 50 a page.
+  async invoices(maxPages = 10) {
+    const out = [];
+    for (let page = 0; page < maxPages; page++) { const l = arr(await uz('/v1/invoice', { query: { page, size: 50 } })); out.push(...l); if (l.length < 50) return out; }
+    out.truncated = true;
+    return out;
+  },
+
   sendPrice: (shopId, productId, skuList) => uz(`/v1/product/${encodeURIComponent(shopId)}/sendPriceData`, { method: 'POST', body: { productId, skuList } }),
 
   // Reviews of one product of the shop (uzum.uz's public reviews through the Hisob proxy): 100 a page, no buyers' names.
