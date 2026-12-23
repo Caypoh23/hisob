@@ -1,9 +1,9 @@
 // «Свой склад» on the page «Остатки»: goods the seller keeps at home or in a storeroom before they go to Uzum.
 // Entered by hand or from Excel and kept in this browser only (calc.js, ownStock).
-import { S, render, dtable, col, C_NAME, errText, xlsxLib } from './app.js?v=43';
-import { form, field } from './money.js?v=43';
-import * as C from './calc.js?v=43';
-import { esc, fs, plural, dateDM, timeHM, ico, toast, table } from './ui.js?v=43';
+import { S, render, dtable, col, C_NAME, errText, xlsxLib } from './app.js?v=44';
+import { form, field } from './money.js?v=44';
+import * as C from './calc.js?v=44';
+import { esc, fs, plural, dateDM, timeHM, ico, toast, table } from './ui.js?v=44';
 
 const SOON = 7, skuWord = n => plural(n, 'позиция', 'позиции', 'позиций');
 const label = s => `${s.title}${s.variant ? `, ${s.variant}` : ''} · ${s.code}`;
