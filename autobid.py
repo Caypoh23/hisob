@@ -183,9 +183,11 @@ def pick(rows, top, cur, goal, even, share, level):
     seller asked for. level: "+" in the hours when people buy (one rung up), "-" in quiet hours or to save the month's
     limit (half of the shows).
     """
+    if rows is None:
+        return None, "Uzum не ответил на запрос прогноза"
     good = sorted((r for r in rows if r["share"] is not None and r["bid"] is not None), key=lambda r: r["bid"])
     if not good:
-        return None, "Uzum не показал прогноз доли показов"
+        return None, "у Uzum нет прогноза для этого товара"
     within = []
     for r in good:  # a dearer rung that shows no more is of no use
         if r["bid"] <= top and (not within or r["share"] > within[-1]["share"]):
@@ -275,7 +277,9 @@ class Autobid:
     def __init__(self, folder, fetch, clock=time.time, gap=GAP):
         self.market = Box(os.path.join(folder, "market.json"))
         self.box, self.cab, self.clock = Box(os.path.join(folder, "autobid.json")), Cabinet(Box(os.path.join(folder, "cabinet.json")), fetch, gap), clock
-        self.problem, self.checked, self.view, self.top, self.top_error, self.top_at = "", None, {}, [], "", 0.0
+        self.problem, self.checked, self.view, self.top, self.top_error, self.stat_error, self.top_at = "", None, {}, [], "", "", 0.0
+        self.cabinet_shops = []
+        self.others = {"shops": 0, "ads": 0}  # of the same cabinet, but not in Hisob
         self.run_lock, self.wake, self.waiting = threading.Lock(), threading.Event(), 0
 
     # ---------------- settings and log ----------------
@@ -315,7 +319,8 @@ class Autobid:
                 b = {**{k: num(b.get(k)) or 0.0 for k in ("limit", "spent", "tail", "rate")}, "month": str(b.get("month"))}
                 if b["limit"] <= 0:
                     raise ValueError("неверный лимит месяца")
-            new["limits"] = {"t": self.clock(), "items": items, "hours": hours, "budget": b}
+            shops = [int(x) for x in d.get("shops") or []][:1000]
+            new["limits"] = {"t": self.clock(), "items": items, "hours": hours, "budget": b, "shops": shops}
         self.box.put(**new)
         self.wake.set()
 
@@ -343,11 +348,12 @@ class Autobid:
         return plan[now.weekday() * 24 + now.hour].replace("0", "") if plan else ""
 
     def campaigns_limit(self, stage):
-        """The limit is for all ads: with a stop the campaigns of «Буст в топ» wait for the next month too."""
+        """The limit is for all ads: with a stop the campaigns of «Буст в топ» wait for the next month too. The cabinet
+        lists them for all its shops together, so they are left alone when Hisob knows only a part of the shops."""
         held = self.box.get("held", [])
         for c in self.top:
             c["plan"] = ""
-            if stage == "stop" and c["status"] == "ACTIVE" and c["id"] not in held:  # one started again by hand is left alone
+            if stage == "stop" and not self.others["shops"] and c["status"] == "ACTIVE" and c["id"] not in held:  # one started again by hand is left alone
                 if self.mode == "on":
                     self.campaign(c["id"], "pause")
                     held = held + [c["id"]]
@@ -364,7 +370,7 @@ class Autobid:
     def sign_out(self):
         self.box.put(mode="off")
         self.cab.box.put(access="", refresh="")
-        self.view, self.top, self.problem, self.checked = {}, [], "", None
+        self.view, self.top, self.problem, self.checked, self.others = {}, [], "", None, {"shops": 0, "ads": 0}
 
     def _log(self, ad, kind, to, why, trial=False, by="auto", lvl=""):
         now, code = self.clock(), why.split(":")[0]
@@ -386,9 +392,20 @@ class Autobid:
             raise CabinetError("Список магазинов пришёл в незнакомом формате")
         return [int(s["id"]) for s in d if isinstance(s, dict) and s.get("id")]
 
+    def _own(self, ads, lim):
+        """The ads of the shops that Hisob knows; the rest are only counted."""
+        items, known = lim.get("items", {}), set(lim.get("shops") or [])
+        if not items and not known:
+            return ads
+        known |= {a["shop"] for a in ads if str(a["pid"]) in items}
+        own = [a for a in ads if a["shop"] in known]
+        self.others = {"shops": len(set(self.cabinet_shops) - known), "ads": len(ads) - len(own)}
+        return own
+
     def fetch(self):
-        """Every ad of «Буст заказов» in all shops."""
+        """Every ad of «Буст заказов» in all shops of the cabinet."""
         shops, out = self.shops(), {}
+        self.cabinet_shops = shops
         for page in range(50):
             d = self.cab.call("POST", "/seller/cpo/advertisements/search", {"page": page, "size": 50, "activeOnly": False, "shopIds": shops}, {"requiresAttentionLimit": 0})
             p = d.get("payload") if isinstance(d, dict) else None
@@ -402,20 +419,20 @@ class Autobid:
                     raise CabinetError("Объявление пришло в незнакомом формате")
                 t = (a.get("productDetails") or {}).get("title")
                 t = (t.get("ru") or t.get("uz")) if isinstance(t, dict) else t
-                out[a["id"]] = {"id": a["id"], "pid": int(a["productId"]), "shop": a["shopId"], "seller": a.get("ownerSellerId"), "status": str(a.get("status") or ""), "bid": bid,
+                out[a["id"]] = {"id": a["id"], "pid": int(a["productId"]), "shop": int(a["shopId"]), "seller": a.get("ownerSellerId"), "status": str(a.get("status") or ""), "bid": bid,
                                 "min": num(a.get("minCpoCommission")), "max": num(a.get("maxCpoCommission")), "version": a["version"], "title": str(t or f"Товар {a['productId']}")}
             if len(rows) < 50 or len(out) == before:
                 break
         return list(out.values())
 
     def ladder(self, pid):
-        """Uzum's hint: which bid gives which share of shows."""
+        """Uzum's hint: which bid gives which share of shows; None when the request was refused."""
         try:
             d = self.cab.call("POST", f"/seller/cpo/advertising/leaderboard/product/{pid}")
         except (SignedOut, TooFast):
             raise
         except CabinetError:
-            return []
+            return None
         p = d.get("payload") if isinstance(d, dict) else None
         rows = p.get("entries") if isinstance(p, dict) else None
         return [{"bid": num(r.get("cpoCommission")), "share": num(r.get("trafficPercent"))} for r in rows or [] if isinstance(r, dict)]
@@ -458,7 +475,7 @@ class Autobid:
 
     def _once(self):
         mode, now, lim, done, errors = self.mode, self.clock(), self.box.get("limits", {}), [], 0
-        ads, items, skip = self.fetch(), lim.get("items", {}), set(self.box.get("skip", []))
+        ads, items, skip = self._own(self.fetch(), lim), lim.get("items", {}), set(self.box.get("skip", []))
         fresh, seen, view = now - lim.get("t", 0) < STALE, self.box.get("last", {}), {}
         stage, hour = self.stage() if fresh else "", self.hour() if fresh else ""
         if stage == "stop" and mode == "on":
@@ -502,7 +519,7 @@ class Autobid:
                     if errors >= 3:
                         self._remember(ads, view)
                         raise CabinetError(f"три ошибки за проход, остановился: {e}")
-            view[ad["id"]] = {"act": act, "to": to, "why": why.split(": ", 1)[-1] if act == "pause" else why, "rows": rows}
+            view[ad["id"]] = {"act": act, "to": to, "why": why.split(": ", 1)[-1] if act == "pause" else why, "rows": rows or []}
         self._remember(ads, view)
         return done
 
@@ -528,22 +545,21 @@ class Autobid:
 
     def stats(self):
         """Shows and orders by product, and the campaigns of «Буст в топ». A failure here does not stop the bids."""
-        if self.clock() - self.top_at < 3 * 3600 or not self.view:
+        if self.clock() - self.top_at < (1800 if self.top_error or self.stat_error else 3 * 3600) or not self.view:
             return
-        self.top_at, self.top_error = self.clock(), ""
+        self.top_at, self.top_error, self.stat_error, ads = self.clock(), "", "", list(self.view.values())
+        # The statistics have a sign-in check of their own: a refusal is not the end of ours.
         try:
-            ads, top = list(self.view.values()), []
             for i in range(0, len(ads), 100):
                 got = self._cube(CPO, "product_id", ("impressions", "clicks", "ordered", "spendings"), "day", [a["pid"] for a in ads[i:i + 100]])
                 for a in ads[i:i + 100]:
                     a["stat"] = got.get(str(a["pid"]))
-            for seller in {a["seller"] for a in ads if a["seller"]}:
-                d = self.cab.call("GET", "/seller/advertising/management/ad-campaign", None, {"sellerId": seller, "page": 0, "size": 50})
-                p = d.get("payload") if isinstance(d, dict) else None
-                rows = next((v for v in p.values() if isinstance(v, list)), None) if isinstance(p, dict) else p
-                if not isinstance(rows, list):
-                    raise CabinetError("Список кампаний пришёл в незнакомом формате")
-                top += [{"id": c["id"], "title": str(c.get("title") or c["id"]), "status": str(c.get("status") or "")} for c in rows if c.get("id") is not None]
+        except TooFast:
+            raise
+        except CabinetError as e:
+            self.stat_error = str(e)
+        try:
+            top = [c for seller in {a["seller"] for a in ads if a["seller"]} for c in self.campaigns(seller)]
             if top:
                 s = self._cube(TOP, "ad_campaign_id", ("impressions_sum", "clicks_sum", "sold_quantity_sum", "expenses_sum", "revenue_final"), "date", [c["id"] for c in top])
                 for c in top:
@@ -552,8 +568,24 @@ class Autobid:
             self.top = top
         except TooFast:
             raise
-        except CabinetError as e:  # the statistics have a sign-in check of their own: a refusal is not the end of ours
+        except CabinetError as e:
             self.top_error = str(e)
+
+    def campaigns(self, seller):
+        """The campaigns of «Буст в топ», page by page, asked the way the cabinet itself does it."""
+        today, out = datetime.fromtimestamp(self.clock(), TZ).date(), {}
+        for page in range(50):
+            d = self.cab.call("GET", "/seller/advertising/management/ad-campaign", None,
+                              {"sellerId": seller, "page": page, "size": 20, "from": str(today - timedelta(days=29)), "to": str(today), "statusGroup": "ALL"})
+            p = d.get("payload") if isinstance(d, dict) else None
+            rows = next((v for v in p.values() if isinstance(v, list)), None) if isinstance(p, dict) else p
+            if not isinstance(rows, list):
+                raise CabinetError("Список кампаний пришёл в незнакомом формате")
+            before = len(out)
+            out.update({c["id"]: {"id": c["id"], "title": str(c.get("title") or c["id"]), "status": str(c.get("status") or "")} for c in rows if c.get("id") is not None})
+            if len(rows) < 20 or len(out) == before:
+                break
+        return list(out.values())
 
     # ---------------- presses on the page ----------------
     def _first(self):
@@ -630,7 +662,8 @@ class Autobid:
     def state(self):
         b, ms = self.box, lambda t: t and int(t * 1000)
         return {"signed": self.cab.ready, "mode": self.mode, "share": b.get("share", 50), "skip": b.get("skip", []), "problem": self.problem, "stage": self.stage(), "hour": self.hour(), "changed": len(b.get("orig", {})),
-                "checked": ms(self.checked), "limitsAt": ms(b.get("limits", {}).get("t")), "ads": list(self.view.values()), "log": b.get("log", [])[-100:], "top": self.top, "topError": self.top_error}
+                "checked": ms(self.checked), "limitsAt": ms(b.get("limits", {}).get("t")), "ads": list(self.view.values()), "log": b.get("log", [])[-100:], "top": self.top, "topError": self.top_error,
+                "statError": self.stat_error, "others": self.others}
 
     def handle(self, path, d):
         """The page's requests: (status, answer)."""

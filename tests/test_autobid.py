@@ -24,7 +24,7 @@ class Fake:
         self.ads = {1: self.mk(1, 10, 10.0), 2: self.mk(2, 20, 15.0)}
         self.valid, self.renew, self.puts, self.camp, self.fail, self.lie, self.bad, self.hook = "A", "R", [], [], None, False, False, None
 
-        self.pages, self.logins, self.throttle = [], [], False
+        self.pages, self.logins, self.throttle, self.shops, self.no_hint = [], [], False, [5], False
 
     def mk(self, i, pid, bid):
         return {"id": i, "productId": pid, "shopId": 5, "ownerSellerId": 7, "status": "ACTIVE", "commissionPercentage": bid, "minCpoCommission": 3, "maxCpoCommission": 40, "version": 1, "productDetails": {"title": {"ru": f"Товар {pid}"}}}
@@ -54,11 +54,12 @@ class Fake:
         if headers["Authorization"] != "Bearer " + self.valid:
             return 401, {}
         if p.endswith("/seller/shop/"):
-            return 200, [{"id": 5}]
+            return 200, [{"id": i} for i in self.shops]
         if p.endswith("/advertisements/search"):
             return 200, {"payload": {"x": 1} if self.bad else {"advertisements": list(self.ads.values())}}
         if "/leaderboard/product/" in p:
             if self.hook: self.hook()
+            if self.no_hint: return 400, {}
             return 200, {"payload": {"entries": [{"cpoCommission": r["bid"], "trafficPercent": r["share"]} for r in ROWS]}}
         if method == "PUT":
             b, a = json.loads(body), self.ads[int(p.rsplit("/", 1)[1])]
@@ -71,7 +72,9 @@ class Fake:
             q = json.loads(body)["query"]
             return 200, {"data": [{**{m: "5" for m in q["measures"]}, q["dimensions"][0]: v} for v in q["filters"][0]["values"]]}
         if p.endswith("/ad-campaign"):
-            return 200, {"payload": {"content": [{"id": 77, "title": "К", "status": {"pause": "PAUSED"}.get((self.camp or [""])[-1], "ACTIVE")}]}}
+            q = dict(urlparse.parse_qsl(u.query))
+            if q.get("statusGroup") != "ALL" or len(q.get("from", "")) != 10 or len(q.get("to", "")) != 10: return 400, {"errors": [{"message": "Bad request"}]}
+            return 200, {"payload": [{"id": 77, "title": "К", "status": {"pause": "PAUSED"}.get((self.camp or [""])[-1], "ACTIVE")}]}
         if "/ad-campaign/77/" in p:
             self.camp.append(p.rsplit("/", 1)[1])
             return 200, {"payload": {}}
@@ -162,6 +165,16 @@ class Work(unittest.TestCase):
         self.budget(a, 5000, limit=5000); a.tick(); self.assertEqual(a.stage(), "stop"); now[0] += 40 * 86400
         self.assertEqual(a.stage(), ""); n = len(f.puts); a.tick(); self.assertEqual((len(f.puts), len(f.camp)), (n, 3))  # old data: nothing is changed
         self.budget(a, 0, limit=5000); a.tick(); self.assertEqual((len(f.puts), len(f.camp)), (n + 2, 4))
+
+    def test_other_shops_are_left_alone(self):
+        f, a, _ = self.env(); f.shops = [5, 6, 8]; f.ads[3] = {**f.mk(3, 30, 25.0), "shopId": 6}
+        self.budget(a, 2000, shops=[5]); a.tick(); s = a.state()
+        self.assertEqual(([x["pid"] for x in s["ads"]], s["others"], f.ads[3]["status"], f.camp), ([10, 20], {"shops": 2, "ads": 1}, "ACTIVE", []))
+        self.assertEqual({i for i, _ in f.puts}, {1, 2}); self.assertEqual(len(s["top"]), 1)
+
+    def test_no_hint_keeps_only_the_ceiling(self):
+        f, a, _ = self.env(top=12); f.no_hint = True; a.once()
+        self.assertEqual(f.puts, [(2, {"commissionPercentage": 12.0, "version": 1})]); self.assertIn("не ответил", a.state()["ads"][0]["why"])
 
     def test_limit_stage(self):
         f, a, now = self.env("off")

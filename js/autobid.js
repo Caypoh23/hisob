@@ -2,13 +2,13 @@
 // in the cabinet, where it has a sign-in of its own. The page gives it the ceiling of the bid and the days of stock of
 // every product, shows what it did and lets the seller start or stop it. The published site has no such server: there
 // the card only says where the autobid lives, and everything else in «Реклама» works as before.
-import { S, render, dtable, col } from './app.js?v=47';
-import { form, field, buttons, adBudget } from './money.js?v=47';
-import { skusOf, pctTxt } from './ads.js?v=47';
-import { capOf, evenOf, stockOf, mergeLog, goods, fold } from './adplan.js?v=47';
-import { adMode, adTarget } from './adrules.js?v=47';
-import { hours } from './adlab.js?v=47';
-import { esc, fs, fp, plural, ico, toast, ask, dateDM } from './ui.js?v=47';
+import { S, render, dtable, col } from './app.js?v=48';
+import { form, field, buttons, adBudget } from './money.js?v=48';
+import { skusOf, pctTxt } from './ads.js?v=48';
+import { capOf, evenOf, stockOf, mergeLog, goods, fold } from './adplan.js?v=48';
+import { adMode, adTarget } from './adrules.js?v=48';
+import { hours } from './adlab.js?v=48';
+import { esc, fs, fp, plural, ico, toast, ask, dateDM } from './ui.js?v=48';
 
 const HERE = ['localhost', '127.0.0.1'].includes(location.hostname) || !!window.HISOB_LOCAL, LOCAL = 'http://localhost:8787/app.html#ads', EVERY = 60e3, RESEND = 30 * 60e3;
 export const auto = { on: null, data: null, busy: false, at: 0, sent: '', sentAt: 0 };
@@ -35,7 +35,7 @@ function limits() {
     out.push({ pid: Number(pid), title: (skusOf(pid)[0] || {}).title || '', max: cap === null ? null : Math.max(-1000, Math.min(99, cap)), days: !(st.stock > 0) ? 0 : st.days === null ? 365 : Math.floor(st.days), goal: adMode(pid), even: evenOf(pid) });
   }
   const b = adBudget(), h = hoursOn() ? hours() : null;
-  return { limits: out, hours: h && h.ok ? h.plan : '', budget: b ? { limit: b.limit, spent: Math.round(b.spent), tail: Math.round(b.tail), rate: Math.round(b.rate), month: new Date(b.from + 864e5).toISOString().slice(0, 7) } : null };
+  return { limits: out, shops: S.shops.map(s => Number(s.id)).filter(Boolean), hours: h && h.ok ? h.plan : '', budget: b ? { limit: b.limit, spent: Math.round(b.spent), tail: Math.round(b.tail), rate: Math.round(b.rate), month: new Date(b.from + 864e5).toISOString().slice(0, 7) } : null };
 }
 async function sync(force = false) {
   if (!HERE || auto.busy || (!force && Date.now() - auto.at < EVERY)) return;
@@ -106,7 +106,9 @@ export function autoRows(own) {
 const part = (key, title, note, body) => `<details class="diag adfold" data-keep="${key}"${S.open[key] ? ' open' : ''}><summary><b>${title}</b><span class="muted">${note}</span></summary><div class="adbody">${body}</div></details>`;
 export function autoFold() {
   if (!ready() || !auto.data.ads.length) return ''; const D = auto.data, todo = D.ads.filter(a => a.act && a.act !== 'hold').length;
-  return part('botads', 'Ставки в кабинете', D.mode === 'trial' && todo ? `Hisob поменял бы ${fs(todo)}` : `${fs(D.ads.length)} ${plural(D.ads.length, 'объявление', 'объявления', 'объявлений')}`, `${autoTable(D)}${D.mode === 'off' ? '' : `<span class="foot">Потолок считается от вашей закупки и цели, сейчас это не меньше ${pctTxt(adTarget())} цены вам. Товар без закупки автоставка не трогает. Если запаса меньше 7 дней или реклама в минус, она её выключит, а потом включит обратно. Ставку, которую вы поменяли сами, не трогает сутки, если она не выше потолка. Товары, которые ведёте сами, не остановит и лимит. Работает, пока Hisob открыт на компьютере.</span>`}`);
+  const far = D.others && D.others.ads ? `<span class="muted" style="font-size:13px">Ещё ${fs(D.others.ads)} ${plural(D.others.ads, 'объявление', 'объявления', 'объявлений')} в других магазинах кабинета. Hisob их не видит и не трогает.</span>` : '';
+  const noStat = D.statError && !D.ads.some(a => a.stat) ? `<span class="muted" style="font-size:13px">Показы и клики из кабинета не загрузились: ${esc(D.statError)}</span>` : '';
+  return part('botads', 'Ставки в кабинете', D.mode === 'trial' && todo ? `Hisob поменял бы ${fs(todo)}` : `${fs(D.ads.length)} ${plural(D.ads.length, 'объявление', 'объявления', 'объявлений')}`, `${autoTable(D)}${far}${noStat}${D.mode === 'off' ? '' : `<span class="foot">Потолок считается от вашей закупки и цели, сейчас это не меньше ${pctTxt(adTarget())} цены вам. Товар без закупки автоставка не трогает. Если запаса меньше 7 дней или реклама в минус, она её выключит, а потом включит обратно. Ставку, которую вы поменяли сами, не трогает сутки, если она не выше потолка. Товары, которые ведёте сами, не остановит и лимит. Работает, пока Hisob открыт на компьютере.</span>`}`);
 }
 // What others pay: Uzum names no sellers, it only says which share of shows each bid gives. When the same share costs more
 // than a week ago, others have raised their bids.
@@ -132,7 +134,7 @@ export function topList() {
     const on = c.status === 'ACTIVE', lim = c.held || (D.mode === 'trial' && c.plan === 'pause'), drr = c.revenue ? c.spend / c.revenue * 100 : null, bad = c.clicks >= 100 && !c.orders;
     return `<div class="adrow"><span class="col grow" style="gap:3px;min-width:0"><b class="adname">${esc(c.title)}</b><span class="t2" style="font-size:14px">${fs(c.shows)} показов, ${fs(c.clicks)} ${plural(c.clicks, 'клик', 'клика', 'кликов')}, ${fs(c.orders)} ${plural(c.orders, 'заказ', 'заказа', 'заказов')}. Расход ${fs(c.spend)} сум${drr === null ? '' : `, это ${fp(drr, 1)} выручки`}</span>${bad ? '<span class="apr" style="font-size:13px">Больше 100 кликов и ни одного заказа</span>' : ''}${lim ? `<span class="muted" style="font-size:13px">${c.held ? 'Остановлена до нового месяца: лимит потрачен' : 'Hisob остановил бы: лимит месяца потрачен'}</span>` : ''}</span><span class="adbtns"><span class="pill ${on ? 'ok' : 'idle'}">${on ? 'Идёт' : c.status === 'PAUSED' ? 'На паузе' : c.status === 'COMPLETED' ? 'Завершена' : c.status === 'LIMIT_REACHED' ? 'Лимит потрачен' : c.status === 'SCHEDULED' ? 'Запланирована' : 'Не идёт'}</span>${on || c.status === 'PAUSED' ? btn('camp', on ? 'Остановить' : 'Продолжить', bad ? 'pri' : 'ghost', ` data-id="${esc(c.id)}" data-kind="${on ? 'pause' : 'resume'}"`) : ''}</span></div>`;
   };
-  return `<div class="col"><span class="muted" style="font-size:13px">Из кабинета, за 30 дней</span>${fold('bottop', D.top.map(row), 5)}</div>`;
+  return `<div class="col"><span class="muted" style="font-size:13px">Из кабинета, за 30 дней${D.others && D.others.shops ? '. Здесь кампании всех магазинов кабинета, поэтому лимит месяца их не останавливает' : ''}</span>${fold('bottop', D.top.map(row), 5)}</div>`;
 }
 
 function editShare() {
