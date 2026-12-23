@@ -1,13 +1,13 @@
-import { api, auth, ApiError, LOCAL, cancelPending, setProgress, limits } from './api.js?v=39';
-import { resetSlots } from './slots.js?v=39';
-import * as C from './calc.js?v=39';
-import { esc, fs, fp, plural, timeHM, dateDM, dateLong, ico, orb, wordmark, thumb, delta, table, fitTables, sortTable, toast, ask, fmtMoney, moneyFields } from './ui.js?v=39';
-import { renderChat, bindChat, clearChat, syncFloat, refreshChat } from './chat.js?v=39';
-import { cache, keyFor } from './cache.js?v=39';
-import * as RV from './reviews.js?v=39';
-import { tgCard, tgAction, tgLoad, tgSyncPurchase, tgLinked } from './tg.js?v=39';
-import { adsSection } from './ads.js?v=39';
-import { ownCostsCard, ownCostsLine, pageStock, adLimitCard, moneyTodo, supply } from './money.js?v=39';
+import { api, auth, ApiError, LOCAL, cancelPending, setProgress, limits } from './api.js?v=40';
+import { resetSlots } from './slots.js?v=40';
+import * as C from './calc.js?v=40';
+import { esc, fs, fp, plural, timeHM, dateDM, dateLong, ico, orb, wordmark, thumb, delta, table, fitTables, sortTable, toast, ask, fmtMoney, moneyFields } from './ui.js?v=40';
+import { renderChat, bindChat, clearChat, syncFloat, refreshChat } from './chat.js?v=40';
+import { cache, keyFor } from './cache.js?v=40';
+import * as RV from './reviews.js?v=40';
+import { tgCard, tgAction, tgLoad, tgSyncPurchase, tgLinked } from './tg.js?v=40';
+import { adsSection } from './ads.js?v=40';
+import { ownCostsCard, ownCostsLine, pageStock, adLimitCard, moneyTodo, supply } from './money.js?v=40';
 
 const DAY = C.DAY;
 export const S = {

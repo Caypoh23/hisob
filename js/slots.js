@@ -1,12 +1,12 @@
 // «Накладные и время поставки» on the page «Остатки»: supply invoices that wait for delivery, with the time booked for each,
 // and a button that hands an invoice to the seller's own Telegram bot (it searches Uzum for a free time and books it).
 // Hisob only reads invoices. The bot's name is kept in this browser; its token is never asked for here.
-import { S, render, errText } from './app.js?v=39';
-import { form, field, buttons } from './money.js?v=39';
-import { created } from './draft.js?v=39';
-import { api } from './api.js?v=39';
-import * as C from './calc.js?v=39';
-import { esc, fs, plural, dateDM, dateLong, timeHM, ico, toast, table } from './ui.js?v=39';
+import { S, render, errText } from './app.js?v=40';
+import { form, field, buttons } from './money.js?v=40';
+import { created } from './draft.js?v=40';
+import { api } from './api.js?v=40';
+import * as C from './calc.js?v=40';
+import { esc, fs, plural, dateDM, dateLong, timeHM, ico, toast, table } from './ui.js?v=40';
 
 const BOT = 'hisob.slotbot', FRESH = 5 * 60000;
 const bot = () => { const n = localStorage.getItem(BOT) || ''; return /^[A-Za-z]\w{4,31}$/.test(n) ? n : ''; };
