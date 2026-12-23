@@ -7,6 +7,7 @@ import * as RV from './reviews.js?v=48';
 import { tgCard, tgAction, tgLoad, tgSyncPurchase, tgLinked } from './tg.js?v=48';
 import { adsSection } from './adplan.js?v=48';
 import { pageSupply, supplyTodo, loadSupply, resetSupply } from './supply.js?v=48';
+import { pageMarket } from './market.js?v=48';
 import { ownCostsCard, ownCostsLine, pageStock, moneyTodo, supply } from './money.js?v=48';
 
 const DAY = C.DAY;
@@ -289,8 +290,8 @@ function toolbar(r = S.range) {
 
 // ---------------- shell ----------------
 // [page, icon, name, short name for the narrow menu]. On a phone those in MORE sit under «Ещё», the others are tabs.
-const PAGES = [['home', 'home', 'Сводка'], ['orders', 'bag', 'Заказы'], ['products', 'box', 'Товары'], ['stock', 'table', 'Остатки'], ['supply', 'truck', 'Накладные и потери', 'Накладные'], ['finance', 'chart', 'Финансы'], ['ads', 'tag', 'Реклама'], ['returns', 'undo', 'Возвраты и отзывы', 'Возвраты']];
-const MORE = ['stock', 'supply', 'ads', 'returns', 'ai', 'settings'];
+const PAGES = [['home', 'home', 'Сводка'], ['orders', 'bag', 'Заказы'], ['products', 'box', 'Товары'], ['stock', 'table', 'Остатки'], ['supply', 'truck', 'Накладные и потери', 'Накладные'], ['finance', 'chart', 'Финансы'], ['ads', 'tag', 'Реклама'], ['market', 'grid', 'Аналитика'], ['returns', 'undo', 'Возвраты и отзывы', 'Возвраты']];
+const MORE = ['stock', 'supply', 'ads', 'market', 'returns', 'ai', 'settings'];
 function shopSelect(style = '') {
   const all = S.shops.length > 1 ? `<option value="all" ${S.shopSel === 'all' ? 'selected' : ''}>Все магазины</option>` : '';
   return `<select data-act="shop" aria-label="Магазин" style="${style}">${all}${S.shops.map(s => `<option value="${esc(s.id)}" ${String(S.shopSel) === String(s.id) ? 'selected' : ''}>${esc(s.name || 'Магазин ' + s.id)}</option>`).join('')}</select>`;
@@ -1296,7 +1297,7 @@ export function render() {
   // a new day: «today» and «this month» move, so everything is counted again before it is drawn
   if (S.periods && S.now && C.startOfDay(S.now) !== C.startOfDay(Date.now())) derive();
   const main = !S.periods ? skeleton()
-    : ({ home: pageHome, orders: pageOrders, products: pageProducts, product: () => pageProduct(sub), stock: pageStock, supply: pageSupply, finance: pageFinance, drill: pageDrill, ads: pageAds, returns: pageReturns, settings: pageSettings }[page] || pageHome)();
+    : ({ home: pageHome, orders: pageOrders, products: pageProducts, product: () => pageProduct(sub), stock: pageStock, supply: pageSupply, finance: pageFinance, drill: pageDrill, ads: pageAds, market: () => pageMarket(sub), returns: pageReturns, settings: pageSettings }[page] || pageHome)();
   const y = window.scrollY, fe = document.activeElement, fk = focusKey(fe), sel = fk && 'selectionStart' in fe ? [fe.selectionStart, fe.selectionEnd] : null;
   app.innerHTML = `<div class="app">${rail()}<main class="main"><div class="page">${main}</div></main></div>`;
   window.scrollTo(0, y);

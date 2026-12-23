@@ -118,7 +118,7 @@ b, strong { font-weight: var(--fw-bold); }
 .grid2 { display: flex; flex-wrap: wrap; gap: var(--sp-6); align-items: stretch; } .grid2 > * { flex: 1 1 420px; min-width: 0; }
 /* a table inside a column of a card bleeds to the card's edge on the outer side only */
 .card .grid2 .tbl-wrap { margin-right: 0; } .card .grid2 .tbl th:last-child, .card .grid2 .tbl td:last-child { padding-right: 0; }
-.card .grid2 table.tbl { min-width: 0; } .card .grid2 .tbl th { white-space: normal; } /* and fits its column: headers wrap instead of scrolling */
+.card .grid2 table.tbl, .mk2 table.tbl { min-width: 0; } .mk2 .tbl th { white-space: normal; } .card .grid2 .tbl th { white-space: normal; } /* and fits its column: headers wrap instead of scrolling */
 .kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: var(--sp-4); }
 /* four cards: one row, or two by two — never three plus one */
 .kpis:has(> :nth-child(4):last-child) { grid-template-columns: repeat(4, minmax(0, 1fr)); }

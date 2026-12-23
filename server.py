@@ -10,6 +10,7 @@ import hashlib, json, os, re, ssl, sys, time, threading, webbrowser
 from http.server import ThreadingHTTPServer, BaseHTTPRequestHandler
 from urllib import request as urlreq, error as urlerr, parse as urlparse
 from autobid import Autobid
+from market import Market
 
 ROOT = os.path.dirname(os.path.abspath(__file__))
 UZUM = "https://api-seller.uzum.uz/api/seller-openapi"
@@ -319,6 +320,8 @@ def clean_tools(raw):
 
 
 ADS = Autobid(os.path.join(ROOT, "data"), fetch)
+MARKET = Market(os.path.join(ROOT, "data"), fetch)
+EXTENSION = "chrome-extension://ojklfhfcdpfokjohlllhhlgpacoiloke"  # the folder extension/: the key in manifest.json gives it the same address everywhere
 
 
 class H(BaseHTTPRequestHandler):
@@ -357,6 +360,8 @@ class H(BaseHTTPRequestHandler):
             return self.uzum()
         if path == "/ads" or path.startswith("/ads/"):
             return self.ads(path)
+        if path == "/market" or path.startswith("/market/"):
+            return self.market(path)
         # The Telegram bot needs a server that runs while the cabinet is closed: only the online version has it.
         if path.startswith("/tg/"):
             if path == "/tg/status" and self.command == "GET":
@@ -407,6 +412,23 @@ class H(BaseHTTPRequestHandler):
         if not isinstance(d, dict) or (self.command == "POST") != (path != "/ads"):
             return self.send(400, "application/json", json.dumps({"error": "неверный запрос"}, ensure_ascii=False).encode())
         status, out = ADS.handle(path, d)
+        self.send(status, "application/json", json.dumps(out, ensure_ascii=False).encode())
+
+    def market(self, path):
+        # the page itself and the Hisob extension, no other site (see ads)
+        origin = self.headers.get("Origin")
+        if self.headers.get("X-Hisob") != "1" or (origin and origin not in (f"http://localhost:{PORT}", f"http://127.0.0.1:{PORT}", EXTENSION)):
+            return self.send(403, "application/json", json.dumps({"error": "нет доступа"}, ensure_ascii=False).encode())
+        d = dict(urlparse.parse_qsl(self.path.split("?", 1)[1])) if "?" in self.path else {}
+        if self.command == "POST":
+            try:
+                d = json.loads(self.body() or b"{}")
+            except ValueError:
+                d = None
+        changes = path in ("/market/follow", "/market/phrase", "/market/press", "/market/on", "/market/look", "/market/goods")
+        if not isinstance(d, dict) or (changes and self.command != "POST"):
+            return self.send(400, "application/json", json.dumps({"error": "неверный запрос"}, ensure_ascii=False).encode())
+        status, out = MARKET.handle(path, d)
         self.send(status, "application/json", json.dumps(out, ensure_ascii=False).encode())
 
     def reviews(self, shop_id, product_id):
@@ -477,6 +499,7 @@ class H(BaseHTTPRequestHandler):
 if __name__ == "__main__":
     srv = ThreadingHTTPServer(("127.0.0.1", PORT), H)
     ADS.start()
+    MARKET.start()
     url = f"http://localhost:{PORT}/app.html"
     print(f"\n  Hisob запущен: {url}\n  Помощник: {'включён, модель ' + MODEL if KEY else 'выключен — добавьте ANTHROPIC_API_KEY в .env'}\n  Остановить: Ctrl+C\n")
     if "--no-browser" not in sys.argv:

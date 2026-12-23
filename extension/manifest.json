@@ -1,0 +1,11 @@
+{
+  "manifest_version": 3,
+  "name": "Hisob для Uzum",
+  "version": "1.0",
+  "description": "Продажи, выручка и остатки прямо на страницах uzum.uz. Цифры берёт из Hisob на вашем компьютере.",
+  "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAsGk9mkLDOjgpG3t7lN1s8YS8rQgHMAC2Y1RBiMT+MIUnMnBYqXREioEcKOlJlxF+vKf29rnWA8l0RSOnEQHoyFrz6fIuYcTGLa7rfSy+EN/I8TrgDhONATCMkP53yFGiymfbvwA3JHzynXpl3HActr5VG9z9gTFfXHpwNnd+gw/hyfKkFWQP0/KJNv3iVDCe2GaZ7NsmzjAwRGsyNXdZhQKdSLm7sHYrG/4R+26fEw1qhwHNazp1qctQYIQsYrGoXNVt+QP6XeXfkMSRepS1MYLBVvPf9DU9zv0EgT+gHA18AzgxKKQhCaGThfUQ0GdKDpYB0NKPJc+09Ymp36jE5wIDAQAB",
+  "permissions": [],
+  "host_permissions": ["http://localhost:8787/*"],
+  "background": { "service_worker": "back.js" },
+  "content_scripts": [{ "matches": ["https://uzum.uz/*"], "js": ["page.js"], "run_at": "document_idle" }]
+}
