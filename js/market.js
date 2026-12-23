@@ -1,10 +1,10 @@
 // «Аналитика»: the market of Uzum by niches, goods, shops and search phrases, from the pages of uzum.uz that the seller has
 // opened in Chrome. The extension (extension/) saves them into the local Hisob server (market.py). Sales of other shops are
 // estimates: the page says so, shows how much of a niche has been seen and which goods to open next.
-import { S, render, head, dtable, col } from './app.js?v=48';
-import { form } from './money.js?v=48';
-import * as C from './calc.js?v=48';
-import { esc, fs, fp, plural, ico, toast, table, delta, dateDM, dateLong, timeHM } from './ui.js?v=48';
+import { S, render, head, dtable, col } from './app.js?v=50';
+import { form } from './money.js?v=50';
+import * as C from './calc.js?v=50';
+import { esc, fs, fp, plural, ico, toast, table, delta, dateDM, dateLong, timeHM } from './ui.js?v=50';
 
 const HERE = ['localhost', '127.0.0.1'].includes(location.hostname) || !!window.HISOB_LOCAL, LOCAL = 'http://localhost:8787/app.html#market', ROOT = 1;
 export const M = { on: null, st: null, box: new Map(), text: {}, timer: 0, own: '' };
