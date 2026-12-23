@@ -1,12 +1,12 @@
 // «Накладные и время поставки» on the page «Остатки»: supply invoices that wait for delivery, with the time booked for each,
 // and a button that hands an invoice to the seller's own Telegram bot (it searches Uzum for a free time and books it).
 // Hisob only reads invoices. The bot's name is kept in this browser; its token is never asked for here.
-import { S, render } from './app.js?v=41';
-import { form, field, buttons } from './money.js?v=41';
-import { created } from './draft.js?v=41';
-import { invoices, loadSupply } from './supply.js?v=41';
-import * as C from './calc.js?v=41';
-import { esc, fs, plural, dateDM, dateLong, timeHM, ico, toast, table } from './ui.js?v=41';
+import { S, render } from './app.js?v=42';
+import { form, field, buttons } from './money.js?v=42';
+import { created } from './draft.js?v=42';
+import { invoices, loadSupply, supplyNote } from './supply.js?v=42';
+import * as C from './calc.js?v=42';
+import { esc, fs, plural, dateDM, dateLong, timeHM, ico, toast, table } from './ui.js?v=42';
 
 const BOT = 'hisob.slotbot';
 const bot = () => { const n = localStorage.getItem(BOT) || ''; return /^[A-Za-z]\w{4,31}$/.test(n) ? n : ''; };
@@ -35,7 +35,7 @@ export function slotsCard() {
     fs(x.sent), esc(x.stock || '—'), x.slot ? slotTxt(x.slot) : '<span class="apr">не выбрано</span>', x.slot ? '' : seekBtn(x)]);
   const body = !ready ? (data && data.err ? '' : '<span class="muted">Загружаем накладные…</span>') : rows.length ? table([{ t: 'Накладная' }, { t: 'Товара, шт', r: 1 }, { t: 'Склад' }, { t: 'Время поставки' }, { t: '', lbl: '', r: 1 }], rows, { stack: true }) : '<div class="empty">Накладных, которые ждут поставки, нет</div>';
   return `<section class="card" id="slots"><div class="chead"><h2>Накладные и время поставки</h2><div class="row wrap" style="gap:10px">${none ? `<span class="muted">без времени: ${fs(none)}</span>` : ''}<button class="btn ghost sm" data-slot-act="reload">${ico('refresh', 16)}Обновить</button></div></div>
-${data && data.err ? `<div class="banner">Накладные не загрузились: ${esc(data.err)}</div>` : ''}${body}
+${supplyNote()}${body}
 <span class="foot">«Искать время» откроет вашего бота в Telegram: нажмите там «Старт», и он начнёт искать свободное время по своим настройкам. Бот должен быть запущен. ${bot() ? `Сейчас подключён @${esc(bot())}. ` : ''}<button class="linkbtn" data-slot-act="bot">${bot() ? 'Сменить бота' : 'Подключить бота'}</button>${list.length > 50 ? ` Показаны 50 накладных из ${fs(list.length)}.` : ''}</span></section>`;
 }
 

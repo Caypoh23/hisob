@@ -1,12 +1,12 @@
 // «Накладные»: supply invoices to Uzum's warehouse and what was not accepted, goods lost or damaged at the warehouse, the sum
 // Uzum should pay back, and the papers for a claim. Uzum's API only reads invoices, so the seller sends a claim himself.
 // Counting is in calc.js; claims and «разобрано» marks live in this browser only.
-import { S, render, dtable, col, C_NAME, head, updated, errBanner, errText, xlsxLib } from './app.js?v=41';
-import { form } from './money.js?v=41';
-import { seekBtn } from './slots.js?v=41';
-import { api } from './api.js?v=41';
-import * as C from './calc.js?v=41';
-import { esc, fs, plural, dateDM, dateLong, timeHM, ico, toast, ask, table, thumb } from './ui.js?v=41';
+import { S, render, dtable, col, C_NAME, head, updated, errBanner, errText, xlsxLib } from './app.js?v=42';
+import { form } from './money.js?v=42';
+import { seekBtn } from './slots.js?v=42';
+import { api } from './api.js?v=42';
+import * as C from './calc.js?v=42';
+import { esc, fs, plural, dateDM, dateLong, timeHM, ico, toast, ask, table, thumb } from './ui.js?v=42';
 
 const DAY = C.DAY, FRESH = 10 * 60000, DONE = 'hisob.supplydone', MAIL = 'partners@uzum.uz', MANUAL = 'https://seller.uzum.uz/manual/';
 const invWord = n => plural(n, 'накладная', 'накладные', 'накладных');
@@ -20,10 +20,12 @@ export function loadSupply(force = false) {
   if (job) return job;
   if (!force && S.supply && Date.now() - S.supply.t < FRESH) return Promise.resolve();
   const my = ++seq;
-  job = api.invoices().then(list => ({ t: Date.now(), list, truncated: !!list.truncated, err: null }), e => ({ t: e.status === -1 ? 0 : Date.now(), list: (S.supply && S.supply.list) || null, truncated: !!(S.supply && S.supply.truncated), err: e.status === -1 ? null : errText(e) })) // a cancelled load (a refresh began) starts again on the next draw
+  job = api.invoices().then(list => ({ t: Date.now(), list, truncated: !!list.truncated, err: null }), e => ({ t: e.status === -1 ? 0 : Date.now(), list: (S.supply && S.supply.list) || null, truncated: !!(S.supply && S.supply.truncated), err: e.status === -1 ? null : errText(e), old: e.status === 404 && /не пересылает/.test(e.detail) })) // a cancelled load (a refresh began) starts again on the next draw
     .then(v => { if (my !== seq) return; job = null; S.supply = v; if (['supply', 'home', 'stock'].includes(S.page)) render(); });
   return job;
 }
+// Why the invoices are missing. A server that has no invoice route yet (`old`) is not an error of the seller's or of Uzum's.
+export const supplyNote = (retry = '') => (!S.supply || !S.supply.err ? '' : S.supply.old ? '<div class="empty">Накладные появятся здесь после обновления сервера Hisob. Остальные разделы работают как обычно.</div>' : `<div class="banner">Накладные не загрузились: ${esc(S.supply.err)} ${retry}</div>`);
 export function invoices() {
   if (!S.supply || !S.supply.list) return [];
   const find = C.invoiceFinder(S.allSkus), shops = new Set(S.shops.map(s => String(s.id)));
@@ -142,7 +144,7 @@ function invoiceCard(list) {
     col('sent', 'Отправили, шт', x => x.sent), col('got', 'Приняли, шт', x => (x.done ? x.got : null), x => (x.done ? fs(x.got) : '—')), col('diff', 'Разница, шт', x => (x.done ? x.short + x.extra : null), x => (x.done ? diffTxt(x) : '—'))];
   const body = !sup || !sup.list ? (sup && sup.err ? '' : '<span class="muted">Загружаем накладные…</span>') : list.length ? dtable('invoices', cols, list, { sort: { k: 'created', dir: 'desc' }, hl: x => x.short > 0 }) : '<div class="empty">Накладных поставки нет</div>';
   return `<section class="card"><div class="chead"><h2>Накладные поставки</h2><span class="muted">${list.length ? `${fs(list.length)} ${invWord(list.length)}` : ''}</span></div>
-${sup && sup.err ? `<div class="banner">Накладные не загрузились: ${esc(sup.err)} ${act('retry', null, 'Повторить')}</div>` : ''}${body}
+${supplyNote(act('retry', null, 'Повторить'))}${body}
 <span class="foot">${sup && sup.truncated ? 'Показаны первые 500 накладных, которые отдал Uzum. ' : ''}Нажмите на номер, чтобы увидеть состав. Создать накладную здесь нельзя: Uzum разрешает это только в своём кабинете. «Искать время» передаёт накладную вашему боту в Telegram.</span></section>`;
 }
 
@@ -150,10 +152,11 @@ export function pageSupply() {
   loadSupply();
   const list = invoices(), open = list.filter(x => x.open), dis = disputes(list), rows = losses(), cl = myClaims(), wait = cl.filter(waits), paid = cl.filter(c => c.state === 'paid');
   const ready = !!(S.supply && S.supply.list), sum = (l, f) => l.reduce((a, x) => a + (f(x) || 0), 0);
+  const failed = !ready && !!(S.supply && S.supply.err), none = failed ? '—' : '…';
   const kpi = (l, v, s) => `<div class="kpi"><span class="l">${l}</span><span class="v num">${v}</span><span class="muted" style="font-size:14px">${s}</span></div>`;
   const left = sum(rows, r => r.left), short = sum(dis, x => x.short);
   return `${head('Накладные и потери', updated())}${errBanner(['products', 'finance'])}
-<div class="kpis">${kpi('Ждут приёмки', ready ? `${fs(sum(open, x => x.sent))} шт` : '…', ready ? `${fs(open.length)} ${invWord(open.length)}` : 'загружаем')}${kpi('Не приняли', ready ? `<span class="${short ? 'apr' : ''}">${fs(short)} шт</span>` : '…', 'ещё можно оспорить')}
+<div class="kpis">${kpi('Ждут приёмки', ready ? `${fs(sum(open, x => x.sent))} шт` : none, ready ? `${fs(open.length)} ${invWord(open.length)}` : failed ? 'нет данных' : 'загружаем')}${kpi('Не приняли', ready ? `<span class="${short ? 'apr' : ''}">${fs(short)} шт</span>` : none, failed ? 'нет данных' : 'ещё можно оспорить')}
 ${kpi('Пропало на складе', `<span class="${left ? 'apr' : ''}">${fs(left)} шт</span>`, `к возмещению ≈ ${fs(sum(rows, r => (r.comp ? r.left * r.comp.unit : 0)))} сум`)}${kpi('Ждём от Uzum', `${fs(sum(wait, c => c.sum))} <small class="muted">сум</small>`, paid.length ? `уже вернули ${fs(sum(paid, c => c.paid))} сум` : wait.length ? `${fs(wait.length)} ${plural(wait.length, 'претензия', 'претензии', 'претензий')}` : 'претензий нет')}</div>
 ${urgentCard(dis, rows, cl)}${ready ? disputeCard(list) : ''}${lossCard(rows)}${claimsCard(cl)}${ready ? frequentCard(list, rows) : ''}${invoiceCard(list)}`;
 }
