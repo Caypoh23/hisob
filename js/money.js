@@ -1,12 +1,12 @@
 // The seller's own money: costs Uzum does not know about, stock («Остатки»: money in goods, slow goods, when to order)
 // and the monthly limit for ads. Counting is in calc.js; settings live in this browser only and never go to Uzum.
-import { S, render, dtable, col, C_NAME, head, updated, errBanner, expType, shopOf, needBtn } from './app.js?v=44';
-import { pickName, pickCol, pickBar, draftCards } from './draft.js?v=44';
-import { slotsCard } from './slots.js?v=44';
-import { ownStockCard, ownTodo } from './ownstock.js?v=44';
-import { adTodo } from './adplan.js?v=44';
-import * as C from './calc.js?v=44';
-import { esc, fs, fp, plural, dateDM, dateLong, ico, toast, ask, moneyFields } from './ui.js?v=44';
+import { S, render, dtable, col, C_NAME, head, updated, errBanner, expType, shopOf, needBtn } from './app.js?v=45';
+import { pickName, pickCol, pickBar, draftCards } from './draft.js?v=45';
+import { slotsCard } from './slots.js?v=45';
+import { ownStockCard, ownTodo } from './ownstock.js?v=45';
+import { adTodo } from './adplan.js?v=45';
+import * as C from './calc.js?v=45';
+import { esc, fs, fp, plural, dateDM, dateLong, ico, toast, ask, moneyFields } from './ui.js?v=45';
 
 const TERMS = [1, 3, 7, 14, 21, 30, 60, 90]; // days to choose from in «Когда заказывать»
 const DAY = C.DAY, AHEAD = 60; // orders further than AHEAD days away are not listed: the pace of sales will change by then

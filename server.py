@@ -3,11 +3,13 @@
 
 Run:  python3 server.py      then open http://localhost:8787/app.html
 Needs a .env file next to it with ANTHROPIC_API_KEY=... (only for the assistant).
+The bids of the ads are changed by autobid.py, which runs inside this server.
 Uses only the Python standard library.
 """
 import hashlib, json, os, re, ssl, sys, time, threading, webbrowser
 from http.server import ThreadingHTTPServer, BaseHTTPRequestHandler
 from urllib import request as urlreq, error as urlerr, parse as urlparse
+from autobid import Autobid
 
 ROOT = os.path.dirname(os.path.abspath(__file__))
 UZUM = "https://api-seller.uzum.uz/api/seller-openapi"
@@ -316,6 +318,9 @@ def clean_tools(raw):
     return out
 
 
+ADS = Autobid(os.path.join(ROOT, "data"), fetch)
+
+
 class H(BaseHTTPRequestHandler):
     server_version = "Hisob"
 
@@ -350,6 +355,8 @@ class H(BaseHTTPRequestHandler):
         path = self.path.split("?")[0]
         if path.startswith("/uzum/"):
             return self.uzum()
+        if path == "/ads" or path.startswith("/ads/"):
+            return self.ads(path)
         # The Telegram bot needs a server that runs while the cabinet is closed: only the online version has it.
         if path.startswith("/tg/"):
             if path == "/tg/status" and self.command == "GET":
@@ -384,6 +391,23 @@ class H(BaseHTTPRequestHandler):
         extra = {k: h.get(k) for k in ("Retry-After", "X-RateLimit-Remaining", "X-RateLimit-Replenish-Rate", "X-RateLimit-Burst-Capacity",
                                        "X-RateLimit-Requested-Tokens", "X-RateLimit-Limit-Per-Day", "X-RateLimit-Remaining-Per-Day") if h and h.get(k) is not None}
         self.send(status, ctype, out, extra)
+
+    def ads(self, path):
+        # Another site open in the browser can't send this header without a permission that this server never gives.
+        origin = self.headers.get("Origin")
+        if self.headers.get("X-Hisob") != "1" or (origin and origin not in (f"http://localhost:{PORT}", f"http://127.0.0.1:{PORT}")):
+            return self.send(403, "application/json", json.dumps({"error": "нет доступа"}, ensure_ascii=False).encode())
+        d = {}
+        if self.command == "POST":
+            n = int(self.headers.get("Content-Length") or 0)
+            try:
+                d = json.loads(self.rfile.read(n)) if 0 < n <= 2_000_000 else None
+            except ValueError:
+                d = None
+        if not isinstance(d, dict) or (self.command == "POST") != (path != "/ads"):
+            return self.send(400, "application/json", json.dumps({"error": "неверный запрос"}, ensure_ascii=False).encode())
+        status, out = ADS.handle(path, d)
+        self.send(status, "application/json", json.dumps(out, ensure_ascii=False).encode())
 
     def reviews(self, shop_id, product_id):
         err = lambda st, msg: self.send(st, "application/json", json.dumps({"error": {"message": msg}}, ensure_ascii=False).encode())
@@ -452,6 +476,7 @@ class H(BaseHTTPRequestHandler):
 
 if __name__ == "__main__":
     srv = ThreadingHTTPServer(("127.0.0.1", PORT), H)
+    ADS.start()
     url = f"http://localhost:{PORT}/app.html"
     print(f"\n  Hisob запущен: {url}\n  Помощник: {'включён, модель ' + MODEL if KEY else 'выключен — добавьте ANTHROPIC_API_KEY в .env'}\n  Остановить: Ctrl+C\n")
     if "--no-browser" not in sys.argv:

@@ -1,6 +1,6 @@
 // The free profit calculator (calc.html): no key, no requests to Uzum — everything is counted on this page.
-import { money, quote } from './calc.js?v=44';
-import { fs, fp, esc, wordmark, moneyFields } from './ui.js?v=44';
+import { money, quote } from './calc.js?v=45';
+import { fs, fp, esc, wordmark, moneyFields } from './ui.js?v=45';
 
 const saved = localStorage.getItem('hisob.theme');
 document.documentElement.dataset.theme = saved === 'light' || saved === 'dark' ? saved : matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark';

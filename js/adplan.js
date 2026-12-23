@@ -1,13 +1,13 @@
 // «Реклама»: what to do with the ads and why. The report itself (which charge belongs to which sale) is in ads.js.
 // Uzum's official API has no methods for ads. Hisob says which bid to set; the seller sets it in the cabinet and presses
-// «Готово», or the seller's own bot does it (autobid.js). The next charges show whether the new bid is really in force.
+// «Готово», or the local Hisob server does it (autobid.js, autobid.py). The next charges show whether the new bid is really in force.
 // The advice always looks at the last 30 days; the tiles and the table follow the period chosen on the page.
-import { S, render, dtable, col, needBtn } from './app.js?v=44';
-import { form, field, buttons, withOwn, adLimitLine } from './money.js?v=44';
-import { adsReport, adTarget, setAdTarget, inShopSkus, skusOf, pctTxt, keywordsCard, adProducts } from './ads.js?v=44';
-import { botCard, botTop, botAds, botDo, isAuto } from './autobid.js?v=44';
-import * as C from './calc.js?v=44';
-import { esc, fs, fp, plural, thumb, ico, toast, dateDM, delta } from './ui.js?v=44';
+import { S, render, dtable, col, needBtn } from './app.js?v=45';
+import { form, field, buttons, withOwn, adLimitLine } from './money.js?v=45';
+import { adsReport, adTarget, setAdTarget, inShopSkus, skusOf, pctTxt, keywordsCard, adProducts } from './ads.js?v=45';
+import { autoCard, topList, cabAds, cabDo, isAuto } from './autobid.js?v=45';
+import * as C from './calc.js?v=45';
+import { esc, fs, fp, plural, thumb, ico, toast, dateDM, delta } from './ui.js?v=45';
 
 const DAY = C.DAY, LOG = 'hisob.adlog', TOP = 'hisob.adtop', CABINET = 'https://seller.uzum.uz/';
 const LOW = 7;        // days of stock: fewer — the goods sell out without ads
@@ -31,7 +31,7 @@ export function stockOf(pid) {
   for (const s of inShopSkus(pid)) { const e = withOwn(s, S.econ.get(s.skuId)); if (e) { stock += e.stock || 0; perDay += e.perDay || 0; } }
   return { stock, perDay, days: perDay > 0 ? stock / perDay : null };
 }
-// The bot's own changes go to the same log: that is how their result is seen. A press is already there.
+// The changes of the autobid go to the same log: that is how their result is seen. A press is already there.
 export function mergeLog(list) {
   const own = read(LOG), have = new Set(own.map(x => x.id)), add = [];
   for (const x of list || []) { const key = `b${x.t}-${x.pid}`; if (!x.trial && x.by === 'auto' && !have.has(key)) add.push({ id: key, t: x.t, pid: String(x.pid), title: x.title, kind: { pause: 'off', resume: 'on' }[x.kind] || 'bid', why: /^товара на/.test(x.why) ? 'stock' : 'auto', from: x.from, to: x.kind === 'resume' ? x.from : x.to, auto: 1 }); }
@@ -71,7 +71,7 @@ export function adPlan(now = nowT()) {
     else if (Math.floor(g.goal) - cur >= 2 && (st.days === null ? st.stock > 0 : st.days >= ENOUGH) && !(lc && now - lc.t < WAIT * DAY)) add({ kind: 'raise', to: Math.min(Math.floor(g.goal), Math.floor(cur) + STEP), text: `Вам остаётся ${pctTxt(left)} цены${st.days === null ? '' : `, товара на ${fs(st.days)} ${dayW(Math.round(st.days))}`}. Если нужно больше заказов, ставку можно поднять, потолок ${Math.floor(g.goal)}%.` });
     else state.set(pid, 'ok');
   }
-  // what the bot does itself is not advice; a product it has just switched off comes back by itself
+  // what the autobid does itself is not advice; a product it has just switched off comes back by itself
   const mine = actions.filter(a => { const l = lastChange(a.pid); if (a.kind === 'cost' || !(isAuto(a.pid) || (a.kind === 'on' && l && l.auto))) return true; state.set(a.pid, 'auto'); return false; });
   actions.splice(0, actions.length, ...mine);
   actions.sort((a, b) => RANK[a.kind] - RANK[b.kind] || (b.save || 0) - (a.save || 0) || b.g.spent - a.g.spent);
@@ -113,7 +113,7 @@ export function adStart(R = month(), now = nowT()) {
   for (const pid of by) {
     if (skipped(pid, now) || (lastChange(pid) && now - lastChange(pid).t < 30 * DAY)) continue;
     const st = stockOf(pid); if (!(st.stock > 0) || (st.days !== null && st.days < ENOUGH)) continue;
-    const m = roomOf(pid); if (!m || botAds(pid).some(x => x.status === 'ACTIVE')) continue;
+    const m = roomOf(pid); if (!m || cabAds(pid).some(x => x.status === 'ACTIVE')) continue;
     const { left, price, sku } = m;
     const max = Math.floor(left - adTarget()); if (max < 5) continue;
     out.push({ pid, sku, title: sku.title, left, max, st, price, score: st.stock * price * max / 100 });
@@ -145,7 +145,7 @@ function summaryCard(R, prev) {
   return [tiles, `<section class="card adsets">${adLimitLine()}<div class="adset"><span class="col grow" style="gap:4px"><span>Оставлять себе после рекламы: <b class="num">${pctTxt(target)}</b> цены</span><span class="muted" style="font-size:13px">От этого считаются все советы и потолок ставки</span></span><button class="btn ghost sm" data-adp="target">Изменить</button></div></section>`];
 }
 
-const PILL = { loss: ['bad', 'Снизить ставку'], off: ['bad', 'Выключить'], stock: ['bad', 'Товар кончается'], lower: ['bad', 'Снизить ставку'], cost: ['idle', 'Нет закупки'], raise: ['ok', 'Можно поднять'], on: ['ok', 'Можно включить'], wait: ['idle', 'Ждём результат'], ok: ['ok', 'Хорошо'], stopped: ['idle', 'Выключена'], silent: ['idle', 'Нет показов'], skipped: ['idle', 'Отложено'], auto: ['ok', 'Ведёт бот'] };
+const PILL = { loss: ['bad', 'Снизить ставку'], off: ['bad', 'Выключить'], stock: ['bad', 'Товар кончается'], lower: ['bad', 'Снизить ставку'], cost: ['idle', 'Нет закупки'], raise: ['ok', 'Можно поднять'], on: ['ok', 'Можно включить'], wait: ['idle', 'Ждём результат'], ok: ['ok', 'Хорошо'], stopped: ['idle', 'Выключена'], silent: ['idle', 'Нет показов'], skipped: ['idle', 'Отложено'], auto: ['ok', 'Автоставка'] };
 function table(R, P) {
   if (!R.payments) return `<section class="card"><h2>По товарам</h2><div class="empty">Списаний за рекламу за этот период нет</div></section>`;
   const dash = '<span class="muted">—</span>', est = R.products.reduce((a, g) => a + g.est, 0);
@@ -189,7 +189,7 @@ function logCard() {
 }
 
 // ---------------- «Буст в топ» ----------------
-// The official API gives no figures of these campaigns. The bot reads them from the cabinet (botTop); the check for one
+// The official API gives no figures of these campaigns. The local server reads them in the cabinet (topList); the check for one
 // product takes four numbers typed by the seller.
 export function topCheck({ shows, clicks, orders, spend }, { price, before, boost = 0 }, target = adTarget()) {
   const room = before - (target + boost) / 100 * price, per = v => (v > 0 && Number.isFinite(v) ? v : null); // money one order may cost
@@ -210,7 +210,7 @@ function topBase(pid) {
 function topCard(R) {
   const list = read(TOP).filter(x => skusOf(x.pid).length).reverse(), open = S.open.adtop ?? list.length > 0;
   const row = x => { const b = topBase(x.pid), s = skusOf(x.pid)[0], r = b && topCheck(x, b); return `<div class="adrow">${goods(s, s.title, r ? r.text : 'Укажите закупку товара, и Hisob посчитает, окупается ли кампания.', `<span class="muted" style="font-size:13px">${dateDM(x.t)}: ${fs(x.spend)} сум, ${fs(x.shows)} показов, ${fs(x.clicks)} кликов, ${fs(x.orders)} ${plural(x.orders, 'заказ', 'заказа', 'заказов')}${b && b.boost ? `. Учтён и «Буст заказов» ${pctTxt(b.boost)}` : ''}</span>`)}<span class="adbtns">${r ? `<span class="pill ${r.kind}">${r.title}</span>` : needBtn(s)}<button class="btn ghost sm" data-adp="untop" data-id="${esc(x.id)}" title="Убрать" aria-label="Убрать проверку">${ico('trash', 16)}</button></span></div>`; };
-  return `<section class="card"><details class="diag adfold" data-keep="adtop"${open ? ' open' : ''}><summary><b>Буст в топ</b><span class="muted">окупается ли кампания</span></summary><div class="col" style="gap:14px;padding-top:14px">${botTop()}<span class="t2" style="font-size:15px">Перепишите из кабинета четыре числа по кампании с одним товаром, и Hisob скажет, окупается ли она и какую ставку держать.${R.otherSpend ? ` За выбранный период списаний без товара: <b>${fs(R.otherSpend)} сум</b>.` : ''}</span>
+  return `<section class="card"><details class="diag adfold" data-keep="adtop"${open ? ' open' : ''}><summary><b>Буст в топ</b><span class="muted">окупается ли кампания</span></summary><div class="col" style="gap:14px;padding-top:14px">${topList()}<span class="t2" style="font-size:15px">Перепишите из кабинета четыре числа по кампании с одним товаром, и Hisob скажет, окупается ли она и какую ставку держать.${R.otherSpend ? ` За выбранный период списаний без товара: <b>${fs(R.otherSpend)} сум</b>.` : ''}</span>
 <button class="btn pri sm" data-adp="top" style="align-self:flex-start">${ico('plus', 16)}Проверить кампанию</button>${list.length ? `<div class="col">${fold('adtops', list.map(row), 5)}</div>` : ''}</div></details></section>`;
 }
 
@@ -218,7 +218,7 @@ export function adsSection(r = S.range) {
   const now = nowT(), [from, to] = C.rangeOf(r, now), [pf, pt] = C.prevRange(r, now), R = adsReport(from, to), P = adPlan(now);
   const prev = S.loadedFrom && pf >= S.loadedFrom ? adsReport(pf, pt) : null;
   const [tiles, settings] = summaryCard(R, prev);
-  return `${tiles}${botCard()}${planCard(P)}${settings}${table(R, P)}${startCard(adStart(P.R, now))}${logCard()}${topCard(R)}${keywordsCard()}`;
+  return `${tiles}${autoCard()}${planCard(P)}${settings}${table(R, P)}${startCard(adStart(P.R, now))}${logCard()}${topCard(R)}${keywordsCard()}`;
 }
 
 // ---------------- dialogs ----------------
@@ -227,10 +227,10 @@ const cab = `<a class="btn ghost sm" href="${CABINET}" target="_blank" rel="noop
 const bidOf = fd => Number(String(fd.get('bid')).replace(',', '.').replace(/[\s%]/g, ''));
 const save = x => { write(LOG, [...read(LOG), { id: id(), t: Date.now(), ...x }]); render(); };
 const done = 'Готово';
-// With the bot running the change is one press: the bot makes it in the cabinet, and only then it is written down.
+// With a sign-in to the cabinet the change is one press: it is made there, and only then it is written down.
 const direct = (d, pid, run) => {
-  if (!botAds(pid).length) return; const ok = d.querySelector('button[value="ok"]'); if (!ok) return;
-  const st = d.querySelector('.adsteps'), nm = document.createElement('b'), lb = d.querySelector('label .muted'); nm.textContent = botAds(pid)[0].title; st.replaceWith(nm); if (lb) lb.textContent = 'Новая ставка, %'; ok.type = 'button'; ok.removeAttribute('value'); ok.textContent = 'Сделать в кабинете';
+  if (!cabAds(pid).length) return; const ok = d.querySelector('button[value="ok"]'); if (!ok) return;
+  const st = d.querySelector('.adsteps'), nm = document.createElement('b'), lb = d.querySelector('label .muted'); nm.textContent = cabAds(pid)[0].title; st.replaceWith(nm); if (lb) lb.textContent = 'Новая ставка, %'; ok.type = 'button'; ok.removeAttribute('value'); ok.textContent = 'Сделать в кабинете';
   ok.addEventListener('click', async () => { const f = new FormData(d.querySelector('form')), err = d.querySelector('.err'); ok.disabled = true; err.textContent = ''; const e = await run(f); ok.disabled = false; if (e) err.textContent = e; else { d.close(); d.remove(); render(); } });
 };
 const okText = (d, t = done) => { const b = d.querySelector('button[value="ok"]'); if (b) b.textContent = t; };
@@ -244,7 +244,7 @@ function doAction(pid) {
   }); okText(d);
   direct(d, a.pid, async fd => {
     const to = off ? null : bidOf(fd); if (!off && !(to > 0 && to < 100)) return 'Укажите ставку от 1 до 99%.';
-    let e = ''; if (a.kind === 'on') e = await botDo(a.pid, 'resume'); if (!e) e = off ? await botDo(a.pid, 'pause') : await botDo(a.pid, 'bid', to);
+    let e = ''; if (a.kind === 'on') e = await cabDo(a.pid, 'resume'); if (!e) e = off ? await cabDo(a.pid, 'pause') : await cabDo(a.pid, 'bid', to);
     if (e) return e; save({ pid: a.pid, title: a.g.title, kind: off ? 'off' : a.kind === 'on' ? 'on' : 'bid', why: a.kind, from: a.g.cur, to }); toast('Готово, изменение в кабинете'); return '';
   });
 }
