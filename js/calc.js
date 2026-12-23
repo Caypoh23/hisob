@@ -458,3 +458,42 @@ export function supplyInvoice(inv, find) {
     stock: (inv.stock && (inv.stock.title || inv.stock.address)) || '', slot: slotOf(inv.timeSlotReservation), lines, sent, got, short, extra, fine: (short + extra) * CLAIM.fine,
     shortCost: lines.some(l => l.diff < 0 && l.purchase === null) || (short && !lines.length) ? null : sum(l => Math.max(0, -l.diff) * (l.purchase || 0)) };
 }
+
+// What Uzum pays back for one lost or damaged unit: the average sale price of 30 days (90 if there were no sales, then the
+// last price, then the card's price) minus the commission. rows — the SKU's own finance rows. Returned sales do not count.
+export function compensation(sku, rows, now = Date.now()) {
+  const sales = (rows || []).filter(it => live(it)).map(it => ({ ...itemMoney(it), price: unitPrice(it) })).filter(m => m.qty > 0 && !m.ret && m.price > 0 && m.date !== null && m.date <= now).sort((a, b) => b.date - a.date);
+  const of = (list, basis) => { const q = list.reduce((s, m) => s + m.qty, 0), v = list.reduce((s, m) => s + m.revenue, 0), c = list.reduce((s, m) => s + m.commission, 0); return { basis, value: v / q, commission: c / q, unit: Math.max(0, Math.round((v - c) / q)) }; };
+  for (const d of [30, 90]) { const l = sales.filter(m => m.date >= now - d * DAY); if (l.length) return of(l, d); }
+  if (sales.length) return of(sales.slice(0, 1), 'last');
+  if (!(sku.price > 0)) return null;
+  const c = commissionUnit(sku, null, sku.price);
+  return c === null || c === undefined ? null : { basis: 'card', value: sku.price, commission: c, unit: Math.max(0, Math.round(sku.price - c)) };
+}
+
+const claimStore = jsonStore('hisob.claims', []);
+export const claims = {
+  all: () => (Array.isArray(claimStore.all()) ? claimStore.all() : []),
+  put(c) { const l = this.all(); claimStore.save(l.some(x => x.id === c.id) ? l.map(x => (x.id === c.id ? c : x)) : l.concat(c)); },
+  remove(id) { claimStore.save(this.all().filter(x => x.id !== id)); },
+};
+// Units already named in a claim that was not refused. kind: 'missing' | 'defected'.
+export const claimed = (skuId, kind, list = claims.all()) => list.filter(c => c.state !== 'refused').flatMap(c => c.items).filter(i => String(i.skuId) === String(skuId) && i.kind === kind).reduce((s, i) => s + i.qty, 0);
+
+// The seller's own warehouse, kept in this browser: { items: { skuId: units }, log: [{ t, id, d, q, why }], shipped: [invoice ids] }.
+const ownStore = jsonStore('hisob.ownstock', {});
+export const ownStock = {
+  all() { const v = ownStore.all() || {}; return { items: v.items || {}, log: v.log || [], shipped: v.shipped || [] }; },
+  get(id) { return this.all().items[String(id)] || 0; },
+  // changes: [{ id, d }] adds or takes, [{ id, set }] a recount. Never below zero. Returns how many units really moved.
+  move(changes, why, shipped = null, now = Date.now()) {
+    const v = this.all(), items = { ...v.items }, log = []; let moved = 0;
+    for (const c of changes) {
+      const id = String(c.id), was = items[id] || 0, q = Math.max(0, Math.round(c.set ?? was + c.d));
+      if (q) items[id] = q; else delete items[id];
+      if (q !== was) { log.push({ t: now, id, d: q - was, q, why }); moved += Math.abs(q - was); }
+    }
+    ownStore.save({ items, log: log.concat(v.log).slice(0, 300), shipped: shipped === null ? v.shipped : v.shipped.concat(String(shipped)) });
+    return moved;
+  },
+};

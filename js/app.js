@@ -1,5 +1,4 @@
 import { api, auth, ApiError, LOCAL, cancelPending, setProgress, limits } from './api.js?v=40';
-import { resetSlots } from './slots.js?v=40';
 import * as C from './calc.js?v=40';
 import { esc, fs, fp, plural, timeHM, dateDM, dateLong, ico, orb, wordmark, thumb, delta, table, fitTables, sortTable, toast, ask, fmtMoney, moneyFields } from './ui.js?v=40';
 import { renderChat, bindChat, clearChat, syncFloat, refreshChat } from './chat.js?v=40';
@@ -7,6 +6,7 @@ import { cache, keyFor } from './cache.js?v=40';
 import * as RV from './reviews.js?v=40';
 import { tgCard, tgAction, tgLoad, tgSyncPurchase, tgLinked } from './tg.js?v=40';
 import { adsSection } from './ads.js?v=40';
+import { pageSupply, supplyTodo, loadSupply, resetSupply } from './supply.js?v=40';
 import { ownCostsCard, ownCostsLine, pageStock, adLimitCard, moneyTodo, supply } from './money.js?v=40';
 
 const DAY = C.DAY;
@@ -181,9 +181,9 @@ export async function loadAll({ background = false, recheck = false } = {}) {
   S.loadedFrom = fin.status === 'fulfilled' ? from : (background ? S.loadedFrom : from);
   S.meta = { sig: unchanged ? S.meta.sig : sig(all), requests: limits.done - base, ids };
   S.diag = { ...S.diag, requests: S.meta.requests };
-  if (unchanged) { softUpdate(); save(); prefetchReviews(); loadWarehouse(); tgSyncPurchase(); return; }
+  if (unchanged) { softUpdate(); save(); prefetchReviews(); loadWarehouse(); loadSupply(); tgSyncPurchase(); return; }
   ingest(all); render(); save(); tgSyncPurchase();
-  ensureRange(); prefetchReviews(); loadWarehouse();
+  ensureRange(); prefetchReviews(); loadWarehouse(); loadSupply();
 }
 
 // A chosen period older than the loaded data: the missing days are asked from Uzum and added. The assistant
@@ -289,8 +289,8 @@ function toolbar(r = S.range) {
 
 // ---------------- shell ----------------
 // [page, icon, name, short name for the narrow menu]. On a phone those in MORE sit under «Ещё», the others are tabs.
-const PAGES = [['home', 'home', 'Сводка'], ['orders', 'bag', 'Заказы'], ['products', 'box', 'Товары'], ['stock', 'table', 'Остатки'], ['finance', 'chart', 'Финансы'], ['ads', 'tag', 'Реклама'], ['returns', 'undo', 'Возвраты и отзывы', 'Возвраты']];
-const MORE = ['stock', 'ads', 'returns', 'ai', 'settings'];
+const PAGES = [['home', 'home', 'Сводка'], ['orders', 'bag', 'Заказы'], ['products', 'box', 'Товары'], ['stock', 'table', 'Остатки'], ['supply', 'truck', 'Накладные и потери', 'Накладные'], ['finance', 'chart', 'Финансы'], ['ads', 'tag', 'Реклама'], ['returns', 'undo', 'Возвраты и отзывы', 'Возвраты']];
+const MORE = ['stock', 'supply', 'ads', 'returns', 'ai', 'settings'];
 function shopSelect(style = '') {
   const all = S.shops.length > 1 ? `<option value="all" ${S.shopSel === 'all' ? 'selected' : ''}>Все магазины</option>` : '';
   return `<select data-act="shop" aria-label="Магазин" style="${style}">${all}${S.shops.map(s => `<option value="${esc(s.id)}" ${String(S.shopSel) === String(s.id) ? 'selected' : ''}>${esc(s.name || 'Магазин ' + s.id)}</option>`).join('')}</select>`;
@@ -449,11 +449,11 @@ function todoCard() {
     const bad = reviewProducts().flatMap(p => { const R = RV.get(p.productId); return R ? R.list.filter(r => RV.isBad(r) && !r.reply && r.date >= Date.now() - 30 * DAY).map(r => ({ r, p })) : []; });
     if (bad.length) items.push([ico('info', 20, 'var(--apr)'), `${bad.length} ${plural(bad.length, 'плохой отзыв', 'плохих отзыва', 'плохих отзывов')} за 30 дней без ответа`, [...new Set(bad.map(x => x.p.s.title))].slice(0, 2).map(esc).join('; '), '#returns']);
   }
-  items.push(...moneyTodo());
+  items.push(...moneyTodo(), ...supplyTodo());
   const np = S.skus.filter(s => C.purchaseOf(s, null) === null);
   if (np.length) items.push([ico('tag', 20, 'var(--ai)'), `Нет закупки у ${np.length} ${plural(np.length, 'товара', 'товаров', 'товаров')}`, 'без неё прибыль не посчитать', '#products', 'nopurchase']);
   const def = S.skus.filter(s => s.defected + s.missing > 0);
-  if (def.length) items.push([ico('info', 20, 'var(--apr)'), `Брак или недостача у ${def.length} ${plural(def.length, 'товара', 'товаров', 'товаров')}`, 'по данным склада Uzum', '#returns']);
+  if (def.length) items.push([ico('info', 20, 'var(--apr)'), `Брак или недостача у ${def.length} ${plural(def.length, 'товара', 'товаров', 'товаров')}`, 'по данным склада Uzum', '#supply']);
   const body = items.length ? items.map(([i, t, s, h, f], k) => `<a href="${h}" ${f ? `data-filter="${f}"` : ''} class="row" style="gap:14px;padding:14px 0;text-decoration:none;${k ? 'border-top:1px solid var(--line)' : ''}"><span class="thumb">${i}</span><span class="col grow" style="gap:2px"><b>${t}</b><span class="muted ellipsis" style="font-size:14px">${s}</span></span>${ico('chev', 16, 'var(--t3)')}</a>`).join('') : '<div class="empty">Всё сделано</div>';
   return `<section class="card"><h2>Нужно сделать</h2><div class="col">${body}</div></section>`;
 }
@@ -1008,7 +1008,7 @@ function dropDrillPeriod() {
   history.replaceState(null, '', h);
   if (cameFrom[old]) cameFrom[h] = cameFrom[old];
 }
-const PAGE_NAME = { home: 'Сводка', orders: 'Заказы', products: 'Товары', stock: 'Остатки', finance: 'Финансы', ads: 'Реклама', returns: 'Возвраты и отзывы', ai: 'Помощник', settings: 'Подключения' };
+const PAGE_NAME = { home: 'Сводка', orders: 'Заказы', products: 'Товары', stock: 'Остатки', supply: 'Накладные и потери', finance: 'Финансы', ads: 'Реклама', returns: 'Возвраты и отзывы', ai: 'Помощник', settings: 'Подключения' };
 function hashName(h, dflt = 'Назад') { const [p, k] = String(h || '').slice(1).split('/'); return p === 'drill' ? (DRILL[k] || 'Финансы') : p === 'product' ? 'Товар' : PAGE_NAME[p] || dflt; }
 
 // Every sale row of the period with exactly what the totals count from it: C.aggregate over that one row applies the
@@ -1202,7 +1202,7 @@ ${reviewsOverview()}
 ${(S.wh && S.wh.list) || whJob ? '' : (loadWarehouse(), '')}${whCard()}
 ${ce.length ? `<section class="card"><h2>Почему возвращают</h2>${causeList(ce, cp)}</section>` : ''}
 ${cc.length ? `<section class="card"><h2>Почему отменяют до получения</h2>${causeList(cc, ccp)}</section>` : ''}
-<section class="card"><h2>Брак и недостача на складе Uzum</h2>${t2}</section>`;
+<section class="card"><div class="chead"><h2>Брак и недостача на складе Uzum</h2>${def.length ? '<a class="btn ghost sm" href="#supply">Посчитать возмещение</a>' : ''}</div>${t2}</section>`;
 }
 
 function pageSettings() {
@@ -1235,7 +1235,7 @@ ${tgCard()}
 
 // ---------------- render ----------------
 // Shown until the first data arrives: the page's own shape in grey, so nothing jumps when the numbers come.
-const TITLES = { home: 'Сводка', orders: 'Заказы', products: 'Товары', product: 'Товар', stock: 'Остатки', finance: 'Финансы', drill: 'Финансы', ads: 'Реклама', returns: 'Возвраты и отзывы', settings: 'Подключения' };
+const TITLES = { home: 'Сводка', orders: 'Заказы', products: 'Товары', product: 'Товар', stock: 'Остатки', supply: 'Накладные и потери', finance: 'Финансы', drill: 'Финансы', ads: 'Реклама', returns: 'Возвраты и отзывы', settings: 'Подключения' };
 function skeleton() {
   const sk = (w, h = 14, r = 8) => `<span class="sk" style="width:${w};height:${h}px;border-radius:${r}px"></span>`;
   const kpi = '<div class="kpi">' + sk('45%') + sk('70%', 30) + sk('55%', 12) + '</div>', kpis = `<div class="kpis">${kpi.repeat(4)}</div>`;
@@ -1244,7 +1244,7 @@ function skeleton() {
   const page = S.page in TITLES ? S.page : 'home';
   const body = page === 'home' ? `${sk('100%', 64, 22)}${kpis}<div class="grid2">${card()}${rows(3)}</div>${rows(5)}` : page === 'finance' || page === 'drill' ? `${card(260)}${card()}` : rows(8);
   return `<header class="phead"><div class="col" style="gap:6px;min-width:0"><h1>${page === 'drill' ? esc(DRILL[drillRoute().metric]) : TITLES[page]}</h1><span class="sub" id="loadProgress">Загружаем данные Uzum…${S.progress ? ` ${S.progress} ${plural(S.progress, 'запрос', 'запроса', 'запросов')}` : ''}</span></div></header>
-${['settings', 'orders', 'stock'].includes(page) ? '' : toolbar()}<div class="col skel" aria-busy="true" style="gap:28px">${body}</div>`;
+${['settings', 'orders', 'stock', 'supply'].includes(page) ? '' : toolbar()}<div class="col skel" aria-busy="true" style="gap:28px">${body}</div>`;
 }
 
 function loginView(err = '') {
@@ -1296,7 +1296,7 @@ export function render() {
   // a new day: «today» and «this month» move, so everything is counted again before it is drawn
   if (S.periods && S.now && C.startOfDay(S.now) !== C.startOfDay(Date.now())) derive();
   const main = !S.periods ? skeleton()
-    : ({ home: pageHome, orders: pageOrders, products: pageProducts, product: () => pageProduct(sub), stock: pageStock, finance: pageFinance, drill: pageDrill, ads: pageAds, returns: pageReturns, settings: pageSettings }[page] || pageHome)();
+    : ({ home: pageHome, orders: pageOrders, products: pageProducts, product: () => pageProduct(sub), stock: pageStock, supply: pageSupply, finance: pageFinance, drill: pageDrill, ads: pageAds, returns: pageReturns, settings: pageSettings }[page] || pageHome)();
   const y = window.scrollY, fe = document.activeElement, fk = focusKey(fe), sel = fk && 'selectionStart' in fe ? [fe.selectionStart, fe.selectionEnd] : null;
   app.innerHTML = `<div class="app">${rail()}<main class="main"><div class="page">${main}</div></main></div>`;
   window.scrollTo(0, y);
@@ -1479,7 +1479,7 @@ async function importPurchase(file) {
 }
 
 function logout() {
-  gen++; cancelPending(); auth.token = ''; cache.clear(); resetSlots();
+  gen++; cancelPending(); auth.token = ''; cache.clear(); resetSupply();
   Object.assign(S, { wh: null, rvErr: null, rvMore: null, all: { cards: [], fin: [], orders: [], payments: [] }, allSkus: [], shops: [], cards: [], skus: [], skuMap: new Map(), idx: null, fin: [], orders: [], payments: [], ordersCache: {}, periods: null, stats30: new Map(), econ: new Map(), abc: new Map(), checks: null, sample: {}, diag: {}, err: {}, warn: {}, loading: false, loginErr: '', importMsg: '', shopSel: 'all', loadedAt: null, closedShops: [], finIdx: null, cacheKey: null, meta: {}, loadedFrom: null, refreshing: false, extending: false, statsR: new Map(), abcR: new Map() });
   clearChat(); localStorage.removeItem('hisob.shop'); localStorage.removeItem('hisob.closed'); sessionStorage.removeItem('hisob.q');
   history.replaceState(null, '', location.pathname + location.search);
@@ -1503,14 +1503,14 @@ document.addEventListener('click', async e => {
   if (act === 'more') moreSheet(document.getElementById('moresheet').hidden);
   else if (act === 'theme') { theme.set(theme.get() === 'dark' ? 'light' : 'dark'); render(); }
   else if (act === 'themeset') { theme.set(b.dataset.v); render(); }
-  else if (act === 'logout') { if (await ask('Выйти?', 'Ключ и история чата будут удалены из этого браузера. Закупочные цены, ваши расходы, лимиты и сборная накладная останутся.', [{ t: 'Отмена', v: '' }, { t: 'Выйти', v: 'ok', kind: 'pri' }]) === 'ok') logout(); }
+  else if (act === 'logout') { if (await ask('Выйти?', 'Ключ и история чата будут удалены из этого браузера. Закупочные цены, ваши расходы, лимиты, сборная накладная, свой склад и записи о претензиях останутся.', [{ t: 'Отмена', v: '' }, { t: 'Выйти', v: 'ok', kind: 'pri' }]) === 'ok') logout(); }
   else if (act === 'logoutNow') logout();
   else if (act === 'pasteKey') { // reading the clipboard needs the browser's permission; without it the field gets focus
     const f = document.getElementById('tok');
     try { const t = (await navigator.clipboard.readText()).trim().replace(/^Bearer\s+/i, ''); if (t && f) { f.value = t; if (/^\S{20,}$/.test(t)) f.form.requestSubmit(); else f.focus(); return; } } catch {}
     if (f) { f.focus(); toast('Вставьте ключ: Ctrl+V или долгое нажатие'); }
   }
-  else if (act === 'reload') { resetSlots(); loadAll({ background: true }); }
+  else if (act === 'reload') { loadAll({ background: true }); loadSupply(true); }
   else if (act === 'recheck') loadAll({ background: true, recheck: true });
   else if (act === 'range') setRange({ key: b.dataset.v });
   else if (act === 'rangecustom') pickRange();
