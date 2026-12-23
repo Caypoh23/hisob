@@ -7,19 +7,15 @@
 // Что с этим делать (список дел, кого рекламировать, журнал ставок, Буст в топ) — в adplan.js.
 // Второе: подбор ключевых фраз и минус-слов для рекламы в поиске (ответ модели через api.ai) — чистые списки,
 // готовые для вставки в кабинет Uzum.
-import { S } from './app.js?v=46';
-import * as C from './calc.js?v=46';
-import { api } from './api.js?v=46';
-import { esc, fs, plural, ico, toast } from './ui.js?v=46';
+import { S } from './app.js?v=47';
+import { adTarget, rulesKey } from './adrules.js?v=47';
+import * as C from './calc.js?v=47';
+import { api } from './api.js?v=47';
+import { esc, fs, plural, ico, toast } from './ui.js?v=47';
 
 const pname = s => s.title + (s.variant ? ' · ' + s.variant : '');
 const r0 = v => (v === null || v === undefined || !Number.isFinite(v) ? null : Math.round(v));
 const r1 = v => (v === null || v === undefined || !Number.isFinite(v) ? null : Math.round(v * 10) / 10);
-
-// Сколько процентов цены продавец хочет оставлять себе после рекламы: от этого считается потолок ставки.
-const TARGET = 'hisob.adtarget';
-export const adTarget = () => { const v = Number(localStorage.getItem(TARGET)); return localStorage.getItem(TARGET) !== null && v >= 0 && v <= 90 ? v : 10; };
-export const setAdTarget = v => localStorage.setItem(TARGET, String(v));
 
 // ---------------- платежи за рекламу ----------------
 const APO = "['ʻʼ`’‘]?";
@@ -79,7 +75,7 @@ function estimate(pid, price) {
 // Отчёт за период [from, to). Суммы — ровно «Маркетинг» из расходов Uzum: те же даты, статусы и знаки (C.expenseRows).
 const repMemo = new Map(); // the page asks for several periods at once
 export function adsReport(from, to) {
-  const k = `${S.drv}|${from}|${to}|${S.payments.length}|${S.fin.length}|${S.skus.length}|${adTarget()}`;
+  const k = `${S.drv}|${from}|${to}|${S.payments.length}|${S.fin.length}|${S.skus.length}|${rulesKey()}`;
   if (repMemo.has(k)) return repMemo.get(k);
   const idx = rowIndex(), groups = new Map(), charges = [];
   for (const p of S.payments || []) {
@@ -149,14 +145,14 @@ function derive(g, prodOrders) {
   // and both limits of the bid answer the same question: does the product earn with this ad
   const per = kn.units ? { price: kn.price / kn.units, before: kn.before / kn.units, after: (kn.before - kn.cost - g.retCost) / kn.units } : null;
   const k = kn.cost > 0 ? 1 + g.retCost / kn.cost : 1, limit = keep => (kn.n && kn.price ? (kn.before / kn.price * 100 - keep) / k : null);
-  const even = limit(0), goal = limit(adTarget());
+  const even = limit(0), target = adTarget(g.productId), goal = limit(target);
   const out = {
     key: g.key, productId: g.productId, sku: g.sku, title: g.title, orders, payments: g.n, spent: g.spent, refunds: g.refunds,
     share: all && all.size ? Math.min(100, orders / all.size * 100) : null, productOrders: all ? all.size : 0,
     bid, cur: (g.last && g.last.pct) || bid, lastDay: g.last && g.last.day, adRevenue: g.price || null, pricePer: per && per.price, before: per && per.before, after: per && per.after,
     // all ad money of the product against its sales: sold orders after their charges, minus charges for returned ones, plus refunds
     afterSum: kn.units ? kn.before - kn.cost - g.retCost + g.refunds : null,
-    even, goal, target: adTarget(), est: g.est, returned: g.returned, retCost: g.retCost, noPurchase: g.noPurchase, knownN: kn.n, soldUnits: kn.units,
+    even, goal, target, est: g.est, returned: g.returned, retCost: g.retCost, noPurchase: g.noPurchase, knownN: kn.n, soldUnits: kn.units,
   };
   out.verdict = verdict(out, g);
   return out;
@@ -332,14 +328,14 @@ ${o.dropped.length ? `<span class="muted" style="font-size:13px">Не стали
 }
 export function keywordsCard() {
   const list = adProducts(), sel = KW.pid === null ? (list[0] ? String(list[0].productId) : '') : KW.pid;
-  return `<section class="card" id="ads-kw"><details class="diag adfold" data-keep="adkw"${S.open.adkw ? ' open' : ''}><summary><b>Ключевые фразы и минус-слова</b><span class="muted">для «Буст в топ»</span></summary><div class="col" style="gap:14px;padding-top:14px">
+  return `<details class="diag adfold" id="ads-kw" data-keep="adkw"${S.open.adkw ? ' open' : ''}><summary><b>Ключевые фразы и минус-слова</b><span class="muted">для «Буст в топ»</span></summary><div class="col" style="gap:14px;padding-top:14px">
 <span class="t2" style="font-size:15px">Выберите товар или напишите фразу. Если в рекламном кабинете Uzum есть отчёт по поисковым запросам кампании — вставьте его: помощник скажет, какие запросы оставить, а какие убрать в минус-слова.</span>
 <div class="row wrap" style="gap:10px"><select data-ads-in="pid" aria-label="Товар" style="flex:1 1 280px;min-width:0;padding:0 12px"><option value="">Без товара — только фраза</option>${list.map(s => `<option value="${esc(s.productId)}" ${String(s.productId) === sel ? 'selected' : ''}>${esc(s.title.length > 70 ? s.title.slice(0, 68) + '…' : s.title)}</option>`).join('')}</select>
 <input class="input" data-ads-in="phrase" value="${esc(KW.phrase)}" maxlength="200" placeholder="или фраза: «цепочка мужская»" aria-label="Фраза" style="flex:1 1 240px;width:auto"></div>
 <textarea class="input" data-ads-in="report" rows="4" maxlength="60000" placeholder="Отчёт по запросам (необязательно): один запрос в строке, можно с колонками «показы, клики, заказы»" aria-label="Отчёт по поисковым запросам">${esc(KW.report)}</textarea>
 <div class="row wrap" style="gap:10px"><button class="btn pri" data-ads="kw" ${KW.busy ? 'disabled' : ''}>${ico('search', 18)}Подобрать</button>${KW.out || KW.raw ? '<button class="btn ghost" data-ads="kw">Другой вариант</button>' : ''}</div>
 <div data-ads-kw-out>${kwOutHtml()}</div>
-<span class="foot">Помощник видит только название, категорию, варианты и цену товара и вставленные запросы. Транслит и вторая запись по-узбекски добавлены автоматически. Перед тем как вставить списки в кабинет Uzum, проверьте их: минус-слово выключит рекламу по всем запросам, где оно есть.</span></div></details></section>`;
+<span class="foot">Помощник видит только название, категорию, варианты и цену товара и вставленные запросы. Транслит и вторая запись по-узбекски добавлены автоматически. Перед тем как вставить списки в кабинет Uzum, проверьте их: минус-слово выключит рекламу по всем запросам, где оно есть.</span></div></details>`;
 }
 const kwPaint = () => { const el = document.querySelector('[data-ads-kw-out]'); if (el) el.innerHTML = kwOutHtml(); document.querySelectorAll('[data-ads="kw"]').forEach(b => { b.disabled = KW.busy; }); };
 
@@ -375,7 +371,7 @@ if (typeof document !== 'undefined') {
       KW.pid = String(b.dataset.pid); KW.phrase = '';
       const sel = document.querySelector('[data-ads-in="pid"]'); if (sel) sel.value = KW.pid;
       const ph = document.querySelector('[data-ads-in="phrase"]'); if (ph) ph.value = '';
-      const card = document.getElementById('ads-kw'), fold = card && card.querySelector('details'); if (fold) fold.open = true;
+      const card = document.getElementById('ads-kw'); if (card) card.open = true;
       if (card) card.scrollIntoView({ behavior: 'smooth', block: 'start' });
     }
   });

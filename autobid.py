@@ -15,6 +15,7 @@ SITE = "https://seller.uzum.uz"
 ANALYTICS = "https://analytics-seller.uzum.uz/cubejs-api/v1"
 TZ = timezone(timedelta(hours=5))
 MODES = ("off", "trial", "on")
+GOALS = ("profit", "sales", "clear", "own")
 EVERY = 1800            # seconds between passes
 RAISE_EVERY = 6 * 3600  # a bid goes up no more often
 HANDS_OFF = 24 * 3600   # a change made by a person is left alone
@@ -175,60 +176,104 @@ class Cabinet:
         return d
 
 
-def decide(ad, limit, rows, share, now, last=None, fresh=True, spent_out=False):
+def pick(rows, top, cur, goal, even, share, level):
+    """Which bid of Uzum's hint suits the goal of the product: (bid | None, why).
+
+    profit: the most money left, share of shows × (break-even bid − bid); sales, clear: the most shows; own: the share the
+    seller asked for. level: "+" in the hours when people buy (one rung up), "-" in quiet hours or to save the month's
+    limit (half of the shows).
+    """
+    good = sorted((r for r in rows if r["share"] is not None and r["bid"] is not None), key=lambda r: r["bid"])
+    if not good:
+        return None, "Uzum не показал прогноз доли показов"
+    within = []
+    for r in good:  # a dearer rung that shows no more is of no use
+        if r["bid"] <= top and (not within or r["share"] > within[-1]["share"]):
+            within.append(r)
+    if not within:
+        return None, "до первой ступени показов не хватает потолка"
+    most = max(r["share"] for r in good)
+    if goal == "own":
+        base = next((r for r in within if r["share"] >= share), within[-1])
+        why = f"доля показов до {pct(base['share'])}" if base["share"] >= min(share, most) else f"до цели не хватает потолка, доля до {pct(base['share'])}"
+    elif goal == "profit":
+        even = top if even is None else even
+        base = max(within, key=lambda r: r["share"] * (even - r["bid"]))
+        now = [r for r in within if r["bid"] <= cur + 0.01]
+        if now and cur <= top and base["share"] * (even - base["bid"]) < 1.03 * now[-1]["share"] * (even - cur):
+            base = {"bid": cur, "share": now[-1]["share"]}  # nearly the same money: not worth a change
+        why = f"больше всего прибыли, доля показов до {pct(base['share'])}"
+    else:
+        base = within[-1]
+        why = f"доля показов до {pct(base['share'])}" if base["share"] >= most else f"до большей доли не хватает потолка, доля до {pct(base['share'])}"
+    if level == "+":
+        up = next((r for r in within if r["share"] > base["share"]), None)
+        if up:
+            return up["bid"], f"сейчас покупают чаще, доля показов до {pct(up['share'])}"
+    elif level in ("-", "save"):
+        down = next(r for r in within if r["share"] >= base["share"] / 2)
+        if down["bid"] < base["bid"]:
+            return down["bid"], f"{'берегу лимит месяца' if level == 'save' else 'сейчас покупают редко'}, доля показов до {pct(down['share'])}"
+    return base["bid"], why
+
+
+def decide(ad, limit, rows, share, now, last=None, fresh=True, stage="", hour=""):
     """What to do with an ad: (hold | bid | pause | resume, new bid, why).
 
-    limit: max (ceiling), days (of stock); rows: Uzum's hint [{bid, share}]; last: our last change {t, seen, to, kind, why}.
+    limit: max (ceiling), days (of stock), goal, even (break-even bid); rows: Uzum's hint [{bid, share}]; last: our last
+    change {t, seen, to, kind, why, lvl, high}; stage of the month's limit: "", "save", "stop"; hour: "", "+", "-".
     """
     top, low, cur, days = num(limit.get("max")), ad["min"] or 1.0, ad["bid"], num(limit.get("days"))
+    goal, level = limit.get("goal") or "own", "save" if stage == "save" else hour
+    few = 1 if goal == "clear" else LOW  # what is being sold out is advertised to the last piece
     if ad["status"] != "ACTIVE":
-        ours = last and last.get("kind") == "pause" and fresh and top is not None
-        if ours and last.get("why") == "stock" and days is not None and days >= ENOUGH and top >= low:
-            return "resume", None, "товар снова на складе"
-        if ours and last.get("why") == "loss" and top >= low + 1:
-            return "resume", None, "реклама снова окупается"
+        ours = last and last.get("kind") == "pause" and fresh
+        if ours and last.get("why") == "limit" and stage != "stop" and (days is None or days >= few) and (top is None or top >= low):
+            return "resume", None, "лимит на месяц снова есть"
+        if ours and stage != "stop" and top is not None:
+            if last.get("why") == "stock" and days is not None and days >= (1 if goal == "clear" else ENOUGH) and top >= low:
+                return "resume", None, "товар снова на складе"
+            if last.get("why") == "loss" and top >= low + 1:
+                return "resume", None, "реклама снова окупается"
         return "hold", None, "выключена"
     if last and last.get("kind") == "pause" and now - last.get("seen", now) < HANDS_OFF:
         return "hold", None, "вы включили сами, не трогаю сутки"
+    if fresh and stage == "stop":
+        return "pause", None, "limit: лимит месяца потрачен"
     if top is None:
         return "hold", None, "нет закупки"
     if not fresh:
         return "hold", None, "данные устарели, обновите Hisob"
     if top < low:
         return "pause", None, f"loss: даже минимальная ставка {pct(low)} выше потолка"
-    if days is not None and days < LOW:
+    if days is not None and days < few:
         return "pause", None, f"stock: товара на {max(0, int(days))} дн."
-    top, good = min(top, ad["max"] or top), []
+    top = min(top, ad["max"] or top)
     if cur > top:  # the ceiling comes first, also over a bid set by hand
         want, why = top, f"потолок {pct(top)}"
     else:
         if last and last.get("kind") == "bid" and abs(last["to"] - cur) >= 0.05 and now - last.get("seen", now) < HANDS_OFF:
             return "hold", None, "ставку поменяли вручную, не трогаю сутки"
-        good = sorted((r for r in rows if r["share"] is not None and r["bid"] is not None), key=lambda r: r["bid"])
-        if not good:
-            return "hold", None, "Uzum не показал прогноз доли показов"
-        enough, within = [r for r in good if r["share"] >= share], [r for r in good if r["bid"] <= top]
-        if enough and enough[0]["bid"] <= top:
-            want, why = enough[0]["bid"], f"доля показов до {pct(enough[0]['share'])}"
-        elif within:  # out of reach: the best share under the ceiling, at its lowest bid
-            best = max(r["share"] for r in within)
-            want, why = next(r["bid"] for r in within if r["share"] == best), f"до цели не хватает потолка, доля до {pct(best)}"
-        else:
-            return "hold", None, "до первой ступени показов не хватает потолка"
+        want, why = pick(rows, top, cur, goal, num(limit.get("even")), share, level)
+        if want is None:
+            return "hold", None, why
     want = max(low, want)
     if want > cur:
-        if spent_out:
-            return "hold", None, "лимит месяца потрачен, не поднимаю"
-        if last and now - last["t"] < RAISE_EVERY:
+        if level == "save":
+            return "hold", None, "берегу лимит месяца, не поднимаю"
+        turned = last and last.get("lvl", "") != level  # the hours have changed: the bid may come back at once
+        if last and now - last["t"] < RAISE_EVERY and not turned:
             return "hold", None, "недавно менял"
-        if want > cur + STEP:  # a bid between two steps of the hint costs more and shows no more
-            want = max([r["bid"] for r in good if cur < r["bid"] <= cur + STEP], default=cur + STEP)
+        reach = max(cur + STEP, min(top, (last or {}).get("high") or 0))
+        if want > reach:  # a bid between two steps of the hint costs more and shows no more
+            want = max([r["bid"] for r in rows if r["bid"] is not None and cur < r["bid"] <= reach], default=reach)
     want = round(want, 2)
     return ("hold", None, why) if abs(want - cur) < 0.1 else ("bid", want, why)
 
 
 class Autobid:
     def __init__(self, folder, fetch, clock=time.time, gap=GAP):
+        self.market = Box(os.path.join(folder, "market.json"))
         self.box, self.cab, self.clock = Box(os.path.join(folder, "autobid.json")), Cabinet(Box(os.path.join(folder, "cabinet.json")), fetch, gap), clock
         self.problem, self.checked, self.view, self.top, self.top_error, self.top_at = "", None, {}, [], "", 0.0
         self.run_lock, self.wake, self.waiting = threading.Lock(), threading.Event(), 0
@@ -259,8 +304,18 @@ class Autobid:
                 m, days = num(x.get("max")), num(x.get("days"))
                 if m is not None and not -1000 <= m <= 99:
                     raise ValueError("потолок ставки вне границ")
-                items[str(int(x["pid"]))] = {"max": m, "days": days}
-            new["limits"] = {"t": self.clock(), "spent_out": bool(d.get("spentOut")), "items": items}
+                if x.get("goal", "own") not in GOALS:
+                    raise ValueError("неизвестная цель")
+                items[str(int(x["pid"]))] = {"max": m, "days": days, "goal": x.get("goal", "own"), "even": num(x.get("even"))}
+            hours = d.get("hours") or ""
+            if hours and not re.fullmatch(r"[-+0]{168}", str(hours)):
+                raise ValueError("неверное расписание")
+            b = d.get("budget") or None
+            if b:
+                b = {**{k: num(b.get(k)) or 0.0 for k in ("limit", "spent", "tail", "rate")}, "month": str(b.get("month"))}
+                if b["limit"] <= 0:
+                    raise ValueError("неверный лимит месяца")
+            new["limits"] = {"t": self.clock(), "items": items, "hours": hours, "budget": b}
         self.box.put(**new)
         self.wake.set()
 
@@ -269,17 +324,57 @@ class Autobid:
         self.problem = ""
         self.wake.set()
 
+    # ---------------- the month's limit and the hours ----------------
+    def stage(self):
+        """"" — go on; "save" — 80% is gone and the month will not fit; "stop" — the limit is spent, together with the
+        charges still to come. A stop holds till the end of the month or till the limit is changed."""
+        lim, now = self.box.get("limits", {}), datetime.fromtimestamp(self.clock(), TZ)
+        b, month = lim.get("budget"), f"{now:%Y-%m}"
+        if not b or b["month"] != month:
+            return ""
+        days = (now.replace(month=now.month % 12 + 1, day=1, year=now.year + now.month // 12) - now).total_seconds() / 86400
+        spent = b["spent"] + b["rate"] * (self.clock() - lim["t"]) / 86400  # the page may have been closed since then
+        if self.box.get("stop") == [month, b["limit"]] or spent + b["tail"] >= b["limit"]:
+            return "stop"
+        return "save" if spent + b["tail"] >= 0.8 * b["limit"] and spent + b["rate"] * days > b["limit"] else ""
+
+    def hour(self):
+        plan, now = self.box.get("limits", {}).get("hours") or "", datetime.fromtimestamp(self.clock(), TZ)
+        return plan[now.weekday() * 24 + now.hour].replace("0", "") if plan else ""
+
+    def campaigns_limit(self, stage):
+        """The limit is for all ads: with a stop the campaigns of «Буст в топ» wait for the next month too."""
+        held = self.box.get("held", [])
+        for c in self.top:
+            c["plan"] = ""
+            if stage == "stop" and c["status"] == "ACTIVE" and c["id"] not in held:  # one started again by hand is left alone
+                if self.mode == "on":
+                    self.campaign(c["id"], "pause")
+                    held = held + [c["id"]]
+                    self.box.put(held=held)
+                else:
+                    c["plan"] = "pause"
+            elif stage != "stop" and self.mode == "on" and c["id"] in held:
+                if c["status"] == "PAUSED":
+                    self.campaign(c["id"], "resume")
+                held = [x for x in held if x != c["id"]]
+                self.box.put(held=held)
+            c["held"] = c["id"] in held and c["status"] == "PAUSED"
+
     def sign_out(self):
         self.box.put(mode="off")
         self.cab.box.put(access="", refresh="")
         self.view, self.top, self.problem, self.checked = {}, [], "", None
 
-    def _log(self, ad, kind, to, why, trial=False, by="auto"):
+    def _log(self, ad, kind, to, why, trial=False, by="auto", lvl=""):
         now, code = self.clock(), why.split(":")[0]
         row = {"t": int(now * 1000), "pid": ad["pid"], "title": ad["title"], "kind": kind, "from": ad["bid"], "to": to, "why": why.split(": ", 1)[-1], "trial": trial, "by": by}
         self.box.put(log=(self.box.get("log", []) + [row])[-300:])
         if not trial:
-            self.box.put(last={**self.box.get("last", {}), str(ad["id"]): {"t": now, "seen": now, "kind": kind, "to": to, "why": code}})
+            old, high = self.box.get("last", {}).get(str(ad["id"])) or {}, None
+            if kind == "bid" and by == "auto":  # the bid before the quiet hours, to come back to it without steps
+                high = max(ad["bid"], old.get("high") or 0) if to < ad["bid"] and lvl in ("-", "save") else (old.get("high") or 0) if (old.get("high") or 0) > to > ad["bid"] else None
+            self.box.put(last={**self.box.get("last", {}), str(ad["id"]): {"t": now, "seen": now, "kind": kind, "to": to, "why": code, "lvl": lvl, "high": high}})
         return row
 
     # ---------------- the cabinet ----------------
@@ -365,6 +460,9 @@ class Autobid:
         mode, now, lim, done, errors = self.mode, self.clock(), self.box.get("limits", {}), [], 0
         ads, items, skip = self.fetch(), lim.get("items", {}), set(self.box.get("skip", []))
         fresh, seen, view = now - lim.get("t", 0) < STALE, self.box.get("last", {}), {}
+        stage, hour = self.stage() if fresh else "", self.hour() if fresh else ""
+        if stage == "stop" and mode == "on":
+            self.box.put(stop=[lim["budget"]["month"], lim["budget"]["limit"]])
         for ad in ads:
             x = seen.get(str(ad["id"]))
             if x and (abs(x["to"] - ad["bid"]) < 0.05 if x["kind"] == "bid" else x["kind"] == "pause" and ad["status"] != "ACTIVE"):
@@ -384,7 +482,8 @@ class Autobid:
                     limit["days"] = max(0, limit["days"] - (now - lim.get("t", now)) / 86400)
                 if ad["status"] == "ACTIVE" and fresh and limit.get("max") is not None:
                     rows = self.ladder(ad["pid"])
-                act, to, why = decide(ad, limit, rows, self.box.get("share", 50), now, seen.get(str(ad["id"])), fresh, lim.get("spent_out"))
+                    self._market(ad["pid"], rows)
+                act, to, why = decide(ad, limit, rows, self.box.get("share", 50), now, seen.get(str(ad["id"])), fresh, stage, hour)
             if act != "hold" and mode == "trial":
                 old = next((x for x in reversed(self.box.get("log", [])) if x["pid"] == ad["pid"]), None)
                 if not (old and old["trial"] and (old["kind"], old["to"], old["from"]) == (act, to, ad["bid"])):
@@ -394,7 +493,7 @@ class Autobid:
                 try:
                     self._keep(ad)
                     self._change(ad, *(("commissionPercentage", to) if act == "bid" else ("status", "PAUSED" if act == "pause" else "ACTIVE")))
-                    done.append(self._log(was, act, to, why))
+                    done.append(self._log(was, act, to, why, lvl="save" if stage == "save" else hour))
                     act, to, why = "hold", None, why.split(": ", 1)[-1]  # done, no longer a plan
                 except (SignedOut, TooFast):
                     raise
@@ -407,9 +506,24 @@ class Autobid:
         self._remember(ads, view)
         return done
 
+    def _market(self, pid, rows):
+        """The hint once a day for a month: when its bids go up, other sellers pay more."""
+        if not rows:
+            return
+        day, m = f"{datetime.fromtimestamp(self.clock(), TZ):%Y-%m-%d}", self.market.get("days", {})
+        have = m.get(str(pid), [])
+        if not have or have[-1]["d"] != day:
+            self.market.put(days={**m, str(pid): (have + [{"d": day, "rows": rows}])[-31:]})
+
+    def _before(self, pid):
+        """The hint of a week ago, or the oldest one that is at least two days old."""
+        have, today = self.market.get("days", {}).get(str(pid), []), datetime.fromtimestamp(self.clock(), TZ).date()
+        old = [x for x in have if 2 <= (today - datetime.strptime(x["d"], "%Y-%m-%d").date()).days <= 10]
+        return next((x for x in reversed(old) if (today - datetime.strptime(x["d"], "%Y-%m-%d").date()).days >= 7), old[0] if old else None)
+
     def _remember(self, ads, view):
         old = self.view
-        self.view = {a["id"]: {**{k: v for k, v in (old.get(a["id"]) or {}).items() if k in ("act", "to", "why", "rows", "stat")}, **a, **view.get(a["id"], {})} for a in ads}
+        self.view = {a["id"]: {**{k: v for k, v in (old.get(a["id"]) or {}).items() if k in ("act", "to", "why", "rows", "stat")}, **a, **view.get(a["id"], {}), "was": self._before(a["pid"])} for a in ads}
         self.checked = self.clock()
 
     def stats(self):
@@ -498,6 +612,12 @@ class Autobid:
                 self.box.put(orig=orig)  # after a failure the next press goes on with the rest
                 self.view[ad["id"]] = {**self.view.get(ad["id"], {}), **ad, "act": "hold", "to": None, "why": "вернули как было"}
             self.box.put(orig={})
+            for cid in self.box.get("held", []):
+                if any(c["id"] == cid and c["status"] == "PAUSED" for c in self.top):
+                    self.campaign(cid, "resume")
+            self.box.put(held=[])
+            for c in self.top:
+                c["held"] = False
 
     def campaign(self, cid, kind):
         c = next((c for c in self.top if str(c["id"]) == str(cid)), None)
@@ -509,7 +629,7 @@ class Autobid:
     # ---------------- the page and the background ----------------
     def state(self):
         b, ms = self.box, lambda t: t and int(t * 1000)
-        return {"signed": self.cab.ready, "mode": self.mode, "share": b.get("share", 50), "skip": b.get("skip", []), "problem": self.problem, "changed": len(b.get("orig", {})),
+        return {"signed": self.cab.ready, "mode": self.mode, "share": b.get("share", 50), "skip": b.get("skip", []), "problem": self.problem, "stage": self.stage(), "hour": self.hour(), "changed": len(b.get("orig", {})),
                 "checked": ms(self.checked), "limitsAt": ms(b.get("limits", {}).get("t")), "ads": list(self.view.values()), "log": b.get("log", [])[-100:], "top": self.top, "topError": self.top_error}
 
     def handle(self, path, d):
@@ -536,6 +656,8 @@ class Autobid:
             self.once()
             self.problem = ""
             self.stats()
+            if self.clock() - self.box.get("limits", {}).get("t", 0) < STALE:
+                self.campaigns_limit(self.stage())
         except TooFast:
             self.problem = "Uzum ограничил частоту запросов, жду час"
             return 3600

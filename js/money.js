@@ -1,12 +1,13 @@
 // The seller's own money: costs Uzum does not know about, stock («Остатки»: money in goods, slow goods, when to order)
 // and the monthly limit for ads. Counting is in calc.js; settings live in this browser only and never go to Uzum.
-import { S, render, dtable, col, C_NAME, head, updated, errBanner, expType, shopOf, needBtn } from './app.js?v=46';
-import { pickName, pickCol, pickBar, draftCards } from './draft.js?v=46';
-import { slotsCard } from './slots.js?v=46';
-import { ownStockCard, ownTodo } from './ownstock.js?v=46';
-import { adTodo } from './adplan.js?v=46';
-import * as C from './calc.js?v=46';
-import { esc, fs, fp, plural, dateDM, dateLong, ico, toast, ask, moneyFields } from './ui.js?v=46';
+import { S, render, dtable, col, C_NAME, head, updated, errBanner, expType, shopOf, needBtn } from './app.js?v=47';
+import { pickName, pickCol, pickBar, draftCards } from './draft.js?v=47';
+import { slotsCard } from './slots.js?v=47';
+import { ownStockCard, ownTodo } from './ownstock.js?v=47';
+import { adTodo } from './adplan.js?v=47';
+import { tail } from './adlab.js?v=47';
+import * as C from './calc.js?v=47';
+import { esc, fs, fp, plural, dateDM, dateLong, ico, toast, ask, moneyFields } from './ui.js?v=47';
 
 const TERMS = [1, 3, 7, 14, 21, 30, 60, 90]; // days to choose from in «Когда заказывать»
 const DAY = C.DAY, AHEAD = 60; // orders further than AHEAD days away are not listed: the pace of sales will change by then
@@ -167,12 +168,14 @@ export function adMonth(now = S.now || Date.now()) {
   const limit = Number(read(LIMIT, {})[S.shopSel]) || null, passed = C.dayOfMonth(now), days = C.daysInMonth(now);
   return { from, spent, limit, share: limit ? spent / limit * 100 : null, forecast: passed >= 3 ? spent / passed * days : null };
 }
-// One line inside the first card of «Реклама»: how much of the month's limit is gone.
-export function adLimitLine() {
-  const a = adMonth(), lvl = a.share === null ? '' : a.share >= 100 ? 'crit' : a.share >= 80 ? 'warn' : 'ok', month = new Date(a.from + DAY * 2).toLocaleDateString('ru-RU', { month: 'long', timeZone: 'Asia/Tashkent' });
-  const text = a.limit === null ? 'Лимита нет. С лимитом Hisob предупредит на «Сводке», когда потратите 80%.' : a.share >= 100 ? `<b class="apr">Лимит превышен на ${fs(a.spent - a.limit)} сум</b>` : `Осталось ${fs(a.limit - a.spent)} сум${a.forecast !== null && a.forecast > a.limit ? `. <span class="apr">С такой скоростью за месяц выйдет около ${fs(a.forecast)} сум</span>` : ''}`;
-  return `<div class="adset"><span class="col grow" style="gap:4px"><span>За ${month}: <b class="num">${fs(a.spent)}</b>${a.limit ? ` из ${fs(a.limit)} сум` : ' сум'}</span>${a.limit ? `<span class="w-track meter ${lvl}"><i style="width:${Math.max(2, Math.min(100, a.share)).toFixed(0)}%"></i></span>` : ''}<span class="muted" style="font-size:13px">${text}</span></span><button class="btn ghost sm" data-money-act="limit">${a.limit ? 'Изменить лимит' : 'Поставить лимит'}</button></div>`;
+// How the month goes against the limit: «save» — 80% is gone and the month will not fit, «stop» — the limit is spent, counting
+// the money Uzum will still take for shows already made. The local server (autobid.py) uses the same rule.
+export function adBudget(now = S.now || Date.now()) {
+  const a = adMonth(now); if (!a.limit) return null;
+  const left = C.daysInMonth(now) - (now - a.from) / DAY, t = tail(left, now), rate = a.forecast === null ? 0 : a.forecast / C.daysInMonth(now), sum = a.spent + t;
+  return { ...a, left, tail: t, rate, stage: sum >= a.limit ? 'stop' : sum >= 0.8 * a.limit && a.spent + rate * left > a.limit ? 'save' : '' };
 }
+export const adMonthName = now => new Date(C.monthStart(now) + DAY * 2).toLocaleDateString('ru-RU', { month: 'long', timeZone: 'Asia/Tashkent' });
 function editLimit() {
   const cur = adMonth().limit;
   const d = form(`<h2 class="h2">Лимит рекламы на месяц</h2><span class="t2">${S.shopSel === 'all' ? 'Для всех магазинов вместе' : esc(shopName(S.shopSel))}. Действует каждый месяц, пока не измените.</span>${field('Лимит, сум', `<input class="input num-in" name="v" inputmode="numeric" autocomplete="off" data-money value="${cur || ''}">`)}<span class="muted" style="font-size:13px">Пустое поле убирает лимит.</span>${buttons()}`, fd => {

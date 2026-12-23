@@ -676,5 +676,10 @@ a.pname { min-height: 24px; }
 .adname { display: block; overflow-wrap: anywhere; } .adbtns { display: flex; align-items: center; gap: var(--sp-2); flex: none; }
 .adsets { gap: 0; } .adset { display: flex; align-items: center; gap: var(--sp-4); padding: 10px 0; } .adset + .adset { border-top: 1px solid var(--line); }
 .adsteps { margin: 0; padding-left: 22px; display: flex; flex-direction: column; gap: 10px; line-height: 1.6; } .adsteps .btn, .adsteps .chip { vertical-align: middle; }
+.adfolds { gap: 0; padding-top: var(--sp-2); padding-bottom: var(--sp-2); } .adfolds > details + details { border-top: 1px solid var(--line); } .adfolds > details > summary { padding: 14px 0; }
+.adbody { display: flex; flex-direction: column; gap: var(--sp-3); padding-bottom: 16px; } .adset > select { flex: none; width: auto; height: var(--h-sm); font-size: var(--fs-14); }
+.adrungs { display: flex; flex-wrap: wrap; gap: 6px; font-size: 13px; color: var(--t2); } .adrungs > span { padding: 3px 9px; border-radius: var(--r-pill); background: var(--gray); } .adrungs > .me { background: var(--gain-soft); color: var(--gain); } .adrungs > .far { opacity: .55; }
+.adheat { display: grid; grid-template-columns: 26px repeat(4, minmax(0, 1fr)); gap: 4px 6px; align-items: center; font-size: 13px; color: var(--t3); max-width: 620px; } .adheat > b { font-weight: var(--fw-semi); } .adheat > span:not(:first-child) { grid-column: 2 / -1; display: grid; grid-template-columns: repeat(24, minmax(0, 1fr)); gap: 2px; }
+.adheat i { display: block; height: 18px; border-radius: 3px; background: color-mix(in srgb, var(--w-bar) calc(var(--a) * 100%), var(--w-track)); }
 .adpill { border: 0; cursor: pointer; font-family: inherit; } .adfold > summary { flex-wrap: wrap; }
 @media (max-width: 720px) { .adrow:not(.one) { flex-wrap: wrap; } .adrow > .grow { flex: 1 1 200px; } .adbtns { width: 100%; padding-left: 52px; flex-wrap: wrap; } .adset { flex-wrap: wrap; gap: var(--sp-2); } .adset > .grow { flex: 1 1 100%; } }

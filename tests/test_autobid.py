@@ -1,5 +1,5 @@
 """python3 -m unittest discover tests   (no network: the cabinet is imitated)"""
-import json, os, stat, sys, tempfile, threading, unittest
+import json, os, stat, sys, tempfile, threading, time, unittest
 from urllib import parse as urlparse
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from autobid import Autobid, CabinetError, SignedOut, decide, site_client
@@ -71,7 +71,7 @@ class Fake:
             q = json.loads(body)["query"]
             return 200, {"data": [{**{m: "5" for m in q["measures"]}, q["dimensions"][0]: v} for v in q["filters"][0]["values"]]}
         if p.endswith("/ad-campaign"):
-            return 200, {"payload": {"content": [{"id": 77, "title": "К", "status": "ACTIVE"}]}}
+            return 200, {"payload": {"content": [{"id": 77, "title": "К", "status": {"pause": "PAUSED"}.get((self.camp or [""])[-1], "ACTIVE")}]}}
         if "/ad-campaign/77/" in p:
             self.camp.append(p.rsplit("/", 1)[1])
             return 200, {"payload": {}}
@@ -89,7 +89,7 @@ class Rules(unittest.TestCase):
     def test_up_step_by_step(self):
         self.assertEqual(go(ad(bid=9.0), share=90)[:2], ("bid", 12.0)); self.assertEqual(go(ad(bid=12.0), share=90)[:2], ("bid", 15.0))
         last = {"t": T - 3600, "seen": T, "kind": "bid", "to": 9.0}
-        self.assertEqual(go(ad(bid=9.0), share=90, last=last)[0], "hold"); self.assertEqual(go(ad(bid=9.0), share=90, spent_out=True)[0], "hold")
+        self.assertEqual(go(ad(bid=9.0), share=90, last=last)[0], "hold"); self.assertEqual(go(ad(bid=9.0), share=90, stage="save")[0], "hold")
 
     def test_pause_and_resume(self):
         self.assertEqual(go(top=2)[0], "pause"); self.assertEqual(go(days=3)[0], "pause")
@@ -102,6 +102,27 @@ class Rules(unittest.TestCase):
         last = {"t": T - 90000, "seen": T - 60, "kind": "bid", "to": 9.0}
         self.assertIn("вручную", go(ad(bid=11.0), last=last)[2]); self.assertEqual(go(ad(bid=35.0), last=last)[:2], ("bid", 30))
         self.assertEqual([go(top=None)[0], go(rows=[])[0], go(top=2, fresh=False)[0]], ["hold"] * 3)
+
+
+    def lim(self, a=None, top=30, days=30, goal="profit", even=30, last=None, **k):
+        return decide(a or ad(), {"max": top, "days": days, "goal": goal, "even": even}, ROWS, 50, T, last, **k)
+
+    def test_goals(self):
+        # share × (30 − bid): 500, 1050, 1080, 900 → 12%; the 9% rung gives nearly the same and is not worth a change
+        self.assertEqual(self.lim(ad(bid=20.0))[:2], ("bid", 12.0)); self.assertEqual(self.lim(ad(bid=9.0))[0], "hold")
+        self.assertEqual(self.lim(ad(bid=12.0), goal="sales")[:2], ("bid", 15.0)); self.assertEqual(self.lim(ad(bid=25.0), goal="clear")[:2], ("bid", 20.0))
+        self.assertEqual(self.lim(ad(bid=20.0), goal="clear", days=3)[0], "hold"); self.assertEqual(self.lim(goal="clear", days=0)[0], "pause")
+        self.assertLessEqual(self.lim(ad(bid=9.0), goal="sales", top=11)[1] or 0, 11)
+
+    def test_hours(self):
+        self.assertEqual(self.lim(ad(bid=12.0), hour="-")[:2], ("bid", 9.0)); self.assertEqual(self.lim(ad(bid=19.0), hour="+")[:2], ("bid", 20.0))
+        low = {"t": T - 3600, "seen": T, "kind": "bid", "to": 9.0, "why": "x", "lvl": "-", "high": 20.0}
+        self.assertEqual(self.lim(ad(bid=9.0), goal="sales", last=low)[:2], ("bid", 20.0)); self.assertEqual(self.lim(ad(bid=9.0), goal="sales", last={**low, "lvl": ""})[0], "hold")
+
+    def test_month_limit(self):
+        self.assertEqual(self.lim(ad(bid=12.0), stage="save")[:2], ("bid", 9.0)); self.assertEqual(self.lim(stage="stop")[0], "pause"); self.assertEqual(self.lim(top=None, stage="stop")[0], "pause")
+        by = {"t": T, "seen": T, "kind": "pause", "to": None, "why": "limit"}; off = ad(status="PAUSED")
+        self.assertEqual([self.lim(off, last=by, stage="stop")[0], self.lim(off, last=by)[0], self.lim(off, last=by, days=3)[0], self.lim(off, last=by, fresh=False)[0]], ["hold", "resume", "hold", "hold"])
 
 
 class Work(unittest.TestCase):
@@ -126,6 +147,36 @@ class Work(unittest.TestCase):
         f.valid = "other"; f.renew = "gone"
         with self.assertRaises(SignedOut): a.fetch()
         a.handle("/ads/signout", {}); self.assertFalse(a.state()["signed"])
+
+    def budget(self, a, spent, limit=1000, tail=0, rate=0, month=None, **k):
+        a.configure({"limits": [{"pid": p, "max": 30, "days": 30, "goal": "sales"} for p in (10, 20)], "budget": {"limit": limit, "spent": spent, "tail": tail, "rate": rate, "month": month or time.strftime("%Y-%m", time.gmtime(a.clock() + 18000))}, **k})
+
+    def test_limit_stops_and_comes_back(self):
+        f, a, now = self.env("trial"); self.budget(a, 990, tail=20); a.tick()
+        self.assertEqual((f.puts, f.camp, {x["act"] for x in a.state()["ads"]}, a.top[0]["plan"]), ([], [], {"pause"}, "pause"))
+        a.configure({"mode": "on"}); a.tick()
+        self.assertEqual((a.stage(), [p[1]["status"] for p in f.puts], f.camp), ("stop", ["PAUSED"] * 2, ["pause"])); self.assertTrue(a.top[0]["held"])
+        self.budget(a, 700); self.assertEqual(a.stage(), "stop")  # it does not switch back and forth within the month
+        a.tick(); self.assertEqual(len(f.puts), 2)
+        self.budget(a, 700, limit=5000); a.tick(); self.assertEqual((a.stage(), [p[1]["status"] for p in f.puts[2:]], f.camp), ("", ["ACTIVE"] * 2, ["pause", "resume"]))
+        self.budget(a, 5000, limit=5000); a.tick(); self.assertEqual(a.stage(), "stop"); now[0] += 40 * 86400
+        self.assertEqual(a.stage(), ""); n = len(f.puts); a.tick(); self.assertEqual((len(f.puts), len(f.camp)), (n, 3))  # old data: nothing is changed
+        self.budget(a, 0, limit=5000); a.tick(); self.assertEqual((len(f.puts), len(f.camp)), (n + 2, 4))
+
+    def test_limit_stage(self):
+        f, a, now = self.env("off")
+        for spent, tail, rate, want in ((100, 0, 0, ""), (850, 0, 0, ""), (850, 0, 500, "save"), (850, 160, 0, "stop"), (1000, 0, 0, "stop")):
+            self.budget(a, spent, tail=tail, rate=rate); self.assertEqual(a.stage(), want, (spent, tail, rate))
+        self.budget(a, 2000, month="2001-01"); self.assertEqual(a.stage(), "")
+        self.budget(a, 900, rate=100); now[0] += 86400 * 1.5; self.assertEqual(a.stage(), "stop")  # the page is closed, the money goes on
+        for bad in ({"hours": "123"}, {"budget": {"limit": 0}}, {"limits": [{"pid": 1, "max": 5, "goal": "x"}]}):
+            self.assertEqual(a.handle("/ads/config", {"limits": [], **bad})[0], 400)
+
+    def test_hours_and_market(self):
+        f, a, now = self.env(); at = time.gmtime(T + 18000); i = at.tm_wday * 24 + at.tm_hour; plan = ["0"] * 168; plan[i] = "-"
+        self.budget(a, 0, hours="".join(plan)); self.assertEqual(a.hour(), "-"); a.once(); self.assertEqual([p[1]["commissionPercentage"] for p in f.puts], [9.0, 9.0])
+        now[0] += 3600; self.assertEqual(a.hour(), ""); a.once(); self.assertEqual([p[1]["commissionPercentage"] for p in f.puts[2:]], [12.0, 12.0])  # back at once
+        self.assertIsNone(a.state()["ads"][0]["was"]); now[0] += 3 * 86400; a.once(); self.assertEqual(a.state()["ads"][0]["was"]["rows"], ROWS)
 
     def test_site_client(self):
         f = Fake(); self.assertEqual(site_client(f), CLIENT); self.assertEqual(len(f.pages), len(set(f.pages)))
