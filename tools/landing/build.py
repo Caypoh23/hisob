@@ -210,7 +210,7 @@ def edits(s):
     navs = re.findall(r'<nav aria-label="(?:Продукт|Продавцам|Помощь|Документы)".*?</nav>', s, flags=re.S)
     if len(navs) != 4:
         raise SystemExit('footer navs changed')
-    new_navs = (footer_nav('Продукт', [('Кабинет', '{APP}'), ('Возможности', '#features'), ('Цены', '#pricing'), ('Приложение · скоро', ''), ('Telegram-бот · скоро', '')])
+    new_navs = (footer_nav('Продукт', [('Кабинет', '{APP}'), ('Калькулятор прибыли', '{CALC}'), ('Возможности', '#features'), ('Цены', '#pricing'), ('Приложение · скоро', ''), ('Telegram-бот · скоро', '')])
                 + footer_nav('Продавцам', [('Как это работает', '#how'), ('Как получить API-ключ', '#faq'), ('Под ключ · скоро', '')])
                 + footer_nav('Помощь', [('Частые вопросы', '#faq'), ('Безопасность', '#security'), ('Какие данные мы читаем', '#data')]))
     s = s.replace(''.join(navs), new_navs) if ''.join(navs) in s else re.sub(r'<nav aria-label="Продукт".*?<nav aria-label="Документы".*?</nav>', lambda m: new_navs, s, flags=re.S)
@@ -375,7 +375,7 @@ HEAD = """<!DOCTYPE html>
   try {{
     document.documentElement.classList.add('js');
     var tok = localStorage.getItem('hisob.token'), h = location.hash;
-    if (/^#(home|orders|products|product\\/|finance|drill\\/|ads|returns|settings|ai)/.test(h)) {{ location.replace('{APP}' + h); return; }}
+    if (/^#(home|orders|products|product\\/|stock|finance|drill\\/|ads|returns|settings|ai)/.test(h)) {{ location.replace('{APP}' + h); return; }}
     var t = localStorage.getItem('hisob.theme'); if (t === 'light' || t === 'dark') document.documentElement.dataset.theme = t;
     if (tok) document.documentElement.dataset.in = '1';
   }} catch (e) {{}}
@@ -496,6 +496,7 @@ def main():
         page = HEAD.format(LANG=lang, CSS=css, APP=p['APP'], FONTS=p['FONTS'], HERO=p['HERO'], **{k: v for k, v in META[lang].items() if k != 'OPEN'}) + body + TAIL.format(OPEN=META[lang]['OPEN'])
         for k, v in p.items():
             page = page.replace('{' + k + '}', v)
+        page = page.replace('{CALC}', p['APP'].replace('app.html', 'calc.html'))
         if lang == 'uz':
             page = page.replace('<span class="soon">скоро</span>', '<span class="soon">tez kunda</span>')
             page = page.replace('<span class="eg">пример</span>', '<span class="eg">misol</span>')

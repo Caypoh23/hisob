@@ -44,7 +44,7 @@ export function ownCostsCard(m) {
   return `<section class="card"><div class="chead"><h2>После ваших расходов</h2>${add}</div><div class="col">
 ${line('Чистая прибыль', fs(m.a.net), { sub: 'до ваших расходов' })}${rows}
 ${line('= Остаётся вам', `${fs(left)} сум`, { tot: true, cls: left < 0 ? 'apr' : 'gain', sub: [m.a.revenue ? `${fp(left / m.a.revenue * 100)} выручки` : '', r !== null ? `ROI ${fp(r, 0)}` : ''].filter(Boolean).join(' · ') })}</div>
-${note}<span class="foot">Месячные расходы делятся поровну на дни месяца, сегодняшний день считается целиком. Плитка «Чистая прибыль», график и помощник показывают прибыль до этих расходов.</span></section>`;
+${note}<span class="foot">Месячные расходы делятся поровну на дни месяца, сегодняшний день считается целиком. Плитка «Чистая прибыль» и график показывают прибыль до этих расходов.</span></section>`;
 }
 // One line under the tiles of «Сводка», only when there are own costs.
 export function ownCostsLine(from, to, net) {

@@ -1,12 +1,19 @@
 // Инструменты помощника. Модель просит данные — браузер считает их по загруженным данным Uzum теми же функциями,
 // что и страницы кабинета. Поэтому цифры в ответе совпадают с кабинетом, а таблицы в чате строит код, не модель.
 import { S, ensureFrom, rangeLabel } from './app.js?v=36';
+import { ownCosts, adMonth, stockRows } from './money.js?v=36';
 import * as C from './calc.js?v=36';
 import * as RV from './reviews.js?v=36';
 import * as ADS from './ads.js?v=36';
 import { fs } from './ui.js?v=36';
 
 const DAY = C.DAY;
+// «Остатки» in numbers: money in goods, slow goods, the nearest orders to the supplier.
+function stockPlan() {
+  const { st, orders, held } = stockRows(), sum = l => l.reduce((a, h) => a + (h.value || 0), 0), slow = held.filter(h => h.slow);
+  return { денег_в_остатках: r0(sum(held)), без_закупки_позиций: held.filter(h => h.value === null).length, в_неликвиде: r0(sum(slow)), неликвид: slow.sort((a, b) => (b.value || 0) - (a.value || 0)).slice(0, 10).map(h => ({ товар: pname(h.sku), остаток_шт: h.stock, заморожено: r0(h.value), продано_за_30_дней: h.units })),
+    срок_поставки_дней: st.lead, срок_указал_продавец: st.own, заказать: orders.slice().sort((a, b) => a.date - b.date).slice(0, 10).map(o => ({ товар: pname(o.sku), дата: ymd(o.date), пора: o.due, сколько_шт: o.qty, сумма: r0(o.cost) })) };
+}
 const r0 = v => (v === null || v === undefined || !Number.isFinite(v) ? null : Math.round(v));
 const r1 = v => (v === null || v === undefined || !Number.isFinite(v) ? null : Math.round(v * 10) / 10);
 const change = (a, b) => (b ? r1((a - b) / Math.abs(b) * 100) : null);
@@ -220,7 +227,9 @@ const RUN = {
     const a = C.summary(S.fin, S.payments, P.f, P.t, S.finIdx), b = P.prevOk ? C.summary(S.fin, S.payments, P.pf, P.pt, S.finIdx) : null;
     const pack = x => ({ выручка: r0(x.revenue), комиссия_uzum: r0(x.commission), логистика: r0(x.logistics), возвраты_сумма: r0(x.returnsValue), выплата_uzum: r0(x.payout), закупка: r0(x.purchase), расходы_uzum: r0(x.expenses), чистая_прибыль: r0(x.net), маржа_проц: r1(x.netMargin), заказов: x.orderCount, продано_шт: x.units, возвратов_шт: x.returns, продано_без_закупки_шт: r0(x.noPurchaseUnits) });
     if (show) ctx.widgets.push({ kind: 'summary', state: { period: pstr(P) } });
-    return { ...pinfo(P), итоги: pack(a), прошлый_такой_же_период: b ? pack(b) : 'не загружен', изменение_проц: b ? { выручка: change(a.revenue, b.revenue), чистая_прибыль: change(a.net, b.net), заказов: change(a.orderCount, b.orderCount) } : null, ...(show ? { карточка: 'показана продавцу под ответом' } : {}) };
+    // the seller's own costs (rent, wages, tax) as on «Финансы»; nothing is added while there are none
+    const own = ownCosts(P.f, P.t), after = own.list.length ? { после_своих_расходов: { свои_расходы: own.list.map(x => ({ название: x.c.name, сумма: r0(x.sum) })), всего: r0(own.sum), остаётся: r0(a.net - own.sum) } } : {};
+    return { ...pinfo(P), ...after, итоги: pack(a), прошлый_такой_же_период: b ? pack(b) : 'не загружен', изменение_проц: b ? { выручка: change(a.revenue, b.revenue), чистая_прибыль: change(a.net, b.net), заказов: change(a.orderCount, b.orderCount) } : null, ...(show ? { карточка: 'показана продавцу под ответом' } : {}) };
   },
 
   async top_products({ period: p, sort_by = 'revenue', direction = 'desc', limit = 10, show, show_table }, ctx) {
@@ -352,7 +361,7 @@ const RUN = {
     // what a missing day costs: profit of 30 days per day — restock the ones that earn most first
     const st30 = x => S.stats30.get(C.skuKey(x.s.skuId)) || { profit: 0, units: 0 };
     return { товары: list.map(x => ({ sku_id: String(x.s.skuId), товар: pname(x.s), остаток_шт: x.e.stock, fbo_шт: x.s.stockFbo, fbs_шт: x.s.stockFbs, продаж_в_день_шт: r1(x.e.perDay), хватит_дней: r1(x.e.days), заказать_на_30_дней_шт: order(x),
-      прибыль_за_30_дней: r0(st30(x).profit), прибыль_с_продажи: r0(x.e.unit), abc: S.abc.get(C.skuKey(x.s.skuId)) || null, ...(x.e.purchase === null ? { без_закупки: true } : {}) })), закончились_но_продаются: zero, ...(show && list.length ? { карточка: 'показана продавцу под ответом' } : {}) };
+      прибыль_за_30_дней: r0(st30(x).profit), прибыль_с_продажи: r0(x.e.unit), abc: S.abc.get(C.skuKey(x.s.skuId)) || null, ...(x.e.purchase === null ? { без_закупки: true } : {}) })), закончились_но_продаются: zero, запас_и_заказ: stockPlan(), ...(show && list.length ? { карточка: 'показана продавцу под ответом' } : {}) };
   },
 
   async orders() {
@@ -415,7 +424,8 @@ const RUN = {
     if (!R.платежей) return { ...pinfo(P), реклама: 'списаний за рекламу (Буст заказов) за период нет', примечание: 'Hisob видит рекламу по списаниям Uzum в расходах; рекламного кабинета в Seller API нет' };
     const note = 'списания уже вычтены в «Расходах Uzum» и в чистой прибыли; прибыль с продажи (1 шт) — по закупке и выплате Uzum этой продажи';
     if (s) return R.товары.length ? { ...pinfo(P), ...R.товары[0], реклама_магазина_всего: R.потрачено_всего, примечание: note } : { ...pinfo(P), товар: s.title, реклама: 'у этого товара списаний за Буст за период нет', реклама_магазина_всего: R.потрачено_всего };
-    return { ...pinfo(P), ...R, примечание: note };
+    const m = adMonth();
+    return { ...pinfo(P), ...R, ...(m.limit ? { лимит_на_этот_месяц: { лимит: r0(m.limit), потрачено_с_начала_месяца: r0(m.spent), проц: r0(m.share) } } : {}), примечание: note };
   },
 
   // Факты о товаре для подбора ключевых фраз и минус-слов; сами списки пишет модель. Запросы из отчёта — данные.
@@ -473,14 +483,14 @@ const SHOW = { type: 'boolean', description: 'true — под ответом к�
 export const TOOLS = [
   { name: 'find_products', description: 'Найти товары магазина по названию, части названия, артикулу или штрихкоду (понимает русский, узбекский, латиницу и опечатки). Возвращает sku_id для других инструментов.', input_schema: { type: 'object', properties: { query: { type: 'string', description: 'Название или артикул, например «чехол iphone 15» или «MS-15»' }, limit: { type: 'integer' } }, required: ['query'] } },
   { name: 'product_stats', description: 'Всё по товарам за период: продажи, выручка, прибыль, возвраты и причины, остаток, экономика одной продажи (безубыточная цена, цена для маржи 20%), сравнение с прошлым периодом.', input_schema: { type: 'object', properties: { sku_ids: { type: 'array', items: { type: 'string' }, description: 'sku_id из find_products, до 12' }, period: PERIOD, show: SHOW }, required: ['sku_ids'] } },
-  { name: 'sales_summary', description: 'Итоги магазина за период: выручка, комиссия, логистика, возвраты, выплата Uzum, закупка, расходы, чистая прибыль, маржа, заказы — и прошлый такой же период.', input_schema: { type: 'object', properties: { period: PERIOD, show: SHOW }, required: ['period'] } },
+  { name: 'sales_summary', description: 'Итоги магазина за период: выручка, комиссия, логистика, возвраты, выплата Uzum, закупка, расходы, чистая прибыль, маржа, заказы — и прошлый такой же период. Если продавец вписал аренду, зарплату или налог — и сколько остаётся после них.', input_schema: { type: 'object', properties: { period: PERIOD, show: SHOW }, required: ['period'] } },
   { name: 'top_products', description: 'Рейтинг товаров за период: лучшие или худшие по выручке, прибыли, продажам, марже, возвратам.', input_schema: { type: 'object', properties: { period: PERIOD, sort_by: { type: 'string', enum: ['revenue', 'profit', 'units', 'margin', 'returns', 'return_rate'] }, direction: { type: 'string', enum: ['desc', 'asc'] }, limit: { type: 'integer' }, show: SHOW }, required: ['period'] } },
   { name: 'sales_by_day', description: 'Тренд: продажи и прибыль по дням (за 1–2 дня — по часам, больше двух месяцев — по неделям), по магазину или по одному товару.', input_schema: { type: 'object', properties: { period: PERIOD, sku_id: { type: 'string' }, metric: { type: 'string', enum: ['revenue', 'profit', 'units'], description: 'что показать на графике сначала' }, show: SHOW }, required: ['period'] } },
   { name: 'period_change', description: 'Почему изменились прибыль, выручка или маржа: итоги к прошлому такому же периоду, какие товары больше всего повлияли (из-за количества или прибыли с продажи) и признаки по каждому — цена, продажи, реклама, возвраты, закончился ли; расходы Uzum по статьям.', input_schema: { type: 'object', properties: { period: PERIOD } } },
   { name: 'expenses', description: 'Расходы Uzum за период по статьям: хранение, логистика возвратов, реклама, штрафы и прочее.', input_schema: { type: 'object', properties: { period: PERIOD, show: SHOW }, required: ['period'] } },
   { name: 'returns_report', description: 'Возвраты (покупатель получил и вернул) и отмены (до получения) за период. Без товара: доли, причины, варианты, которые возвращают заметно чаще нормы (с лишними штуками и жалобой из отзывов). С товаром: каждый вариант (размер, цвет) против нормы (медиана других вариантов), причины, жалобы в отзывах с цитатами и упоминания вариантов.', input_schema: { type: 'object', properties: { period: PERIOD, sku_id: { type: 'string', description: 'любой sku_id товара — разбор по всем его вариантам' }, query: { type: 'string', description: 'название товара, если sku_id нет' }, what: { type: 'string', enum: ['returns', 'cancels', 'both'], description: 'что спросили: только возвраты, только отмены или всё' }, show: SHOW }, required: ['period'] } },
   { name: 'product_reviews', description: 'Отзывы покупателей с uzum.uz: по товару — оценки, за 30 дней, плохие без ответа, темы, жалобы рядом с возвратами по той же причине, короткие цитаты, упоминания размеров и цветов, тексты; без товара — оценки товаров, темы жалоб с цитатами, свежие плохие отзывы.', input_schema: { type: 'object', properties: { sku_id: { type: 'string' }, query: { type: 'string', description: 'название товара, если sku_id нет' }, only_negative: { type: 'boolean', description: 'только отзывы на 1–3 звезды' }, limit: { type: 'integer', description: 'сколько текстов отзывов, до 20' }, show: SHOW } } },
-  { name: 'stock', description: 'Товары, которые скоро закончатся: остаток, продажи в день, на сколько дней хватит, сколько заказать на 30 дней, прибыль за 30 дней и с продажи, ABC — что пополнить первым.', input_schema: { type: 'object', properties: { max_days: { type: 'integer', description: 'показать товары, которых хватит не больше чем на столько дней (по умолчанию 14)' }, show: SHOW } } },
+  { name: 'stock', description: 'Товары, которые скоро закончатся: остаток, продажи в день, на сколько дней хватит, сколько заказать на 30 дней, прибыль за 30 дней и с продажи, ABC — что пополнить первым. Ещё деньги в остатках, неликвид и даты заказа у поставщика.', input_schema: { type: 'object', properties: { max_days: { type: 'integer', description: 'показать товары, которых хватит не больше чем на столько дней (по умолчанию 14)' }, show: SHOW } } },
   { name: 'ads_report', description: 'Реклама «Буст заказов» за период по списаниям Uzum: потрачено, доля от выручки (ДРР), заказы с Буста из всех; по товарам — заказы, ставка, прибыль с продажи (1 шт) до и после рекламы, ставка без убытка и для маржи 10%, вывод.', input_schema: { type: 'object', properties: { period: PERIOD, sku_id: { type: 'string' }, query: { type: 'string', description: 'название товара, если sku_id нет' } }, required: ['period'] } },
   { name: 'ad_keywords', description: 'Для рекламы в поиске Uzum: факты о товаре (название, категория, варианты, цена, Буст) и разбор вставленного продавцом отчёта по запросам — чтобы ты составил ключевые фразы и минус-слова.', input_schema: { type: 'object', properties: { sku_id: { type: 'string' }, query: { type: 'string', description: 'название товара' }, phrase: { type: 'string', description: 'фраза продавца, если товара нет' }, queries: { type: 'string', description: 'отчёт по поисковым запросам, как вставил продавец' } } } },
   { name: 'orders', description: 'Новые заказы, которые ждут подтверждения, и срок.', input_schema: { type: 'object', properties: {} } },

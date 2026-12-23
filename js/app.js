@@ -549,7 +549,7 @@ function pageOrders() {
 
 // sorting the whole product list by a column of the table (not only the rows on screen)
 const PSORT = [x => x.s.title, x => x.e.price, x => x.e.purchase, x => x.e.comm, x => x.e.logi, x => x.e.unit, x => x.e.margin, x => C.roi(x.e.unit, x.e.purchase), x => (x.sr ? x.sr.units : 0), x => x.e.stock, x => x.e.days, x => ({ A: 1, B: 2, C: 3 })[S.abcR.get(C.skuKey(x.s.skuId))] ?? null];
-// The product table's columns. Commission, logistics, ROI and ABC are off by default: they are inside «С продажи», and the
+// The product table's columns. Commission, logistics and ABC are off by default: they are inside «С продажи», and the
 // table then fits a laptop screen; «Колонки» turns any of them on. hm — not on a phone card.
 const PCOLS = [{ k: 'name', t: 'Товар', title: 'По названию', fixed: 1 },
   { k: 'price', t: 'Цена', lbl: 'Цена, сум', r: 1, title: 'Цена в сумах, по которой товар продаётся сейчас: средняя цена продаж за 30 дней с учётом скидок и акций. Если недавняя продажа прошла по цене из карточки — эта цена. Без продаж — цена из карточки. Нажмите, чтобы изменить' },
@@ -558,7 +558,7 @@ const PCOLS = [{ k: 'name', t: 'Товар', title: 'По названию', fix
   { k: 'logi', t: 'Логистика', lbl: 'Логистика, сум', r: 1, title: 'Доставка Uzum на одну продажу, в среднем за 30 дней, в сумах', off: 1, hm: 1 },
   { k: 'unit', t: 'С продажи', lbl: 'С продажи, сум', r: 1, title: 'Сколько сумов остаётся вам с одной продажи: цена − закупка − комиссия − логистика' },
   { k: 'margin', t: 'Маржа', r: 1, title: '«С продажи» в процентах от цены, до общих расходов магазина' },
-  { k: 'roi', t: 'ROI', r: 1, title: 'Окупаемость закупки: «С продажи» в процентах от закупки. 50% — на каждые 100 сум закупки вы заработали 50', off: 1, hm: 1 },
+  { k: 'roi', t: 'ROI', r: 1, title: 'Окупаемость закупки: «С продажи» в процентах от закупки. 50% — на каждые 100 сум закупки вы заработали 50' },
   { k: 'sold', t: 'Продано', lbl: 'Продано, шт', r: 1, title: 'Продано штук за выбранный период' },
   { k: 'stock', t: 'Остаток', lbl: 'Остаток, шт', r: 1, title: 'Штук на складах: FBO + FBS' },
   { k: 'days', t: 'Хватит', r: 1, title: 'На сколько дней хватит остатка: остаток ÷ продажи в день за последние 30 дней' },
@@ -602,7 +602,7 @@ function pageProducts() {
   const np = counts.nopurchase;
   const need = np ? `<div class="warnline"><span><b>Нет закупки у ${fs(np)} ${plural(np, 'товара', 'товаров', 'товаров')}</b> — прибыль по ним не посчитать.</span><span class="row wrap" style="gap:8px">${S.prodFilter !== 'nopurchase' ? `<button class="btn ghost sm" data-act="pfilter" data-v="nopurchase">Показать их</button>` : ''}<button class="btn ghost sm" data-act="tpl" data-v="missing">${ico('download', 16)}Шаблон Excel</button><label class="btn ghost sm">${ico('upload', 16)}Загрузить файл<input type="file" accept=".xlsx,.xls,.csv" data-act="import" hidden></label></span></div>` : '';
   return `${head('Товары', `<span title="Позиция — товар в одном размере или цвете (SKU)">${fs(S.skus.length)} ${plural(S.skus.length, 'позиция', 'позиции', 'позиций')}</span> · ${updated()}`)}${toolbar()}${errBanner(['products'])}
-<section class="card"><div class="chead">${seg}<div class="row" style="gap:10px;flex-wrap:wrap"><label class="search">${ico('search', 18, 'var(--t3)')}<input data-act="pquery" value="${esc(S.prodQuery)}" placeholder="Название, артикул или штрихкод" aria-label="Поиск товара"></label>${colPicker()}</div></div>${need}${body}
+<section class="card"><div class="chead">${seg}<div class="row" style="gap:10px;flex-wrap:wrap"><label class="search">${ico('search', 18, 'var(--t3)')}<input data-act="pquery" value="${esc(S.prodQuery)}" placeholder="Название, артикул или штрихкод" aria-label="Поиск товара"></label>${colPicker()}<a class="btn ghost sm" href="calc.html" title="Прикинуть прибыль товара, которого у вас ещё нет">Калькулятор</a></div></div>${need}${body}
 <span class="foot">«Цена» — по ней товар продаётся сейчас: средняя цена продаж за 30 дней или, если цену недавно поменяли, новая цена из карточки. «С продажи» = цена − закупка − комиссия − логистика; комиссия и логистика — по последним 30 дням. «Хватит» = остаток FBO + FBS ÷ продажи в день за 30 дней. Нажмите на товар — откроется его страница со всеми цифрами.</span></section>`;
 }
 
