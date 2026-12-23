@@ -320,7 +320,7 @@ def clean_tools(raw):
 
 
 ADS = Autobid(os.path.join(ROOT, "data"), fetch)
-MARKET = Market(os.path.join(ROOT, "data"), fetch)
+MARKET = Market(os.path.join(ROOT, "data"))
 EXTENSION = "chrome-extension://ojklfhfcdpfokjohlllhhlgpacoiloke"  # the folder extension/: the key in manifest.json gives it the same address everywhere
 
 
@@ -340,9 +340,9 @@ class H(BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(body)
 
-    def body(self):
+    def body(self, most=200000):
         n = int(self.headers.get("Content-Length") or 0)
-        return self.rfile.read(min(n, 200000)) if n else None
+        return self.rfile.read(min(n, most)) if n else None
 
     def do_GET(self):
         self.route()
@@ -422,10 +422,10 @@ class H(BaseHTTPRequestHandler):
         d = dict(urlparse.parse_qsl(self.path.split("?", 1)[1])) if "?" in self.path else {}
         if self.command == "POST":
             try:
-                d = json.loads(self.body() or b"{}")
+                d = json.loads(self.body(3000000) or b"{}")  # the tree of categories is long
             except ValueError:
                 d = None
-        changes = path in ("/market/follow", "/market/phrase", "/market/press", "/market/on", "/market/look", "/market/goods")
+        changes = path in ("/market/take", "/market/follow", "/market/phrase", "/market/goods")
         if not isinstance(d, dict) or (changes and self.command != "POST"):
             return self.send(400, "application/json", json.dumps({"error": "неверный запрос"}, ensure_ascii=False).encode())
         status, out = MARKET.handle(path, d)
@@ -499,7 +499,6 @@ class H(BaseHTTPRequestHandler):
 if __name__ == "__main__":
     srv = ThreadingHTTPServer(("127.0.0.1", PORT), H)
     ADS.start()
-    MARKET.start()
     url = f"http://localhost:{PORT}/app.html"
     print(f"\n  Hisob запущен: {url}\n  Помощник: {'включён, модель ' + MODEL if KEY else 'выключен — добавьте ANTHROPIC_API_KEY в .env'}\n  Остановить: Ctrl+C\n")
     if "--no-browser" not in sys.argv:
