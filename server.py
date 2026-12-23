@@ -36,6 +36,9 @@ try:
     SSL = ssl.create_default_context(cafile=certifi.where())
 except Exception:
     SSL = ssl.create_default_context()
+    # Python from python.org on a Mac comes without certificates: take the system's own list
+    if not SSL.cert_store_stats()["x509_ca"] and os.path.exists("/etc/ssl/cert.pem"):
+        SSL.load_verify_locations("/etc/ssl/cert.pem")
 
 STATIC = {"/": "index.html", "/index.html": "index.html", "/uz/": "uz/index.html", "/uz/index.html": "uz/index.html", "/app.html": "app.html", "/calc.html": "calc.html", "/styles.css": "styles.css", "/config.js": "config.js"}
 # Only the Uzum Seller API calls the cabinet uses are passed on.
