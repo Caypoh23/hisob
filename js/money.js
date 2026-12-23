@@ -1,9 +1,9 @@
 // The seller's own money: costs Uzum does not know about, stock («Остатки»: money in goods, slow goods, when to order)
 // and the monthly limit for ads. Counting is in calc.js; settings live in this browser only and never go to Uzum.
-import { S, render, dtable, col, C_NAME, head, updated, errBanner, expType, shopOf, needBtn } from './app.js?v=37';
-import { ownStockCard, ownTodo } from './ownstock.js?v=37';
-import * as C from './calc.js?v=37';
-import { esc, fs, fp, plural, dateDM, dateLong, ico, toast, ask, moneyFields } from './ui.js?v=37';
+import { S, render, dtable, col, C_NAME, head, updated, errBanner, expType, shopOf, needBtn } from './app.js?v=40';
+import { ownStockCard, ownTodo } from './ownstock.js?v=40';
+import * as C from './calc.js?v=40';
+import { esc, fs, fp, plural, dateDM, dateLong, ico, toast, ask, moneyFields } from './ui.js?v=40';
 
 const DAY = C.DAY, AHEAD = 60; // orders further than AHEAD days away are not listed: the pace of sales will change by then
 const read = (key, dflt) => { try { return JSON.parse(localStorage.getItem(key) || 'null') ?? dflt; } catch { return dflt; } };
