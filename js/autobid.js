@@ -2,11 +2,11 @@
 // in the cabinet, where it has a sign-in of its own. The page gives it the ceiling of the bid and the days of stock of
 // every product, shows what it did and lets the seller start or stop it. The published site has no such server: there
 // the card only says where the autobid lives, and everything else in «Реклама» works as before.
-import { S, render, dtable, col } from './app.js?v=45';
-import { form, field, buttons, adMonth } from './money.js?v=45';
-import { adTarget, inShopSkus, skusOf, pctTxt } from './ads.js?v=45';
-import { capOf, stockOf, mergeLog, goods, fold } from './adplan.js?v=45';
-import { esc, fs, fp, plural, ico, toast, ask, dateDM } from './ui.js?v=45';
+import { S, render, dtable, col } from './app.js?v=46';
+import { form, field, buttons, adMonth } from './money.js?v=46';
+import { adTarget, inShopSkus, skusOf, pctTxt } from './ads.js?v=46';
+import { capOf, stockOf, mergeLog, goods, fold } from './adplan.js?v=46';
+import { esc, fs, fp, plural, ico, toast, ask, dateDM } from './ui.js?v=46';
 
 const HERE = ['localhost', '127.0.0.1'].includes(location.hostname) || !!window.HISOB_LOCAL, LOCAL = 'http://localhost:8787/app.html#ads', EVERY = 60e3, RESEND = 30 * 60e3;
 export const auto = { on: null, data: null, busy: false, at: 0, sent: '', sentAt: 0 };
@@ -118,15 +118,17 @@ function editShare() {
     set({ share: v }, 'Сохранено'); return '';
   }); d.querySelector('input').select();
 }
-// The seller signs in to the cabinet in a private window and pastes what the browser shows; the server checks it at once.
+// The usual sign-in of the cabinet. The local server passes the password to Uzum and does not keep it.
 function signIn() {
-  const area = (n, ph) => `<textarea class="input" name="${n}" rows="2" autocomplete="off" spellcheck="false" placeholder="${ph}" style="font-size:13px"></textarea>`;
-  const d = form(`<h2 class="h2">Войти в кабинет Uzum</h2><ol class="adsteps"><li>Откройте <b>частное окно</b> Safari (⇧⌘N) и в нём <b>seller.uzum.uz</b>.</li><li>Нажмите ⌥⌘I и откройте вкладку «Сеть». Если окно не открылось: Настройки Safari → Дополнения → «Показывать функции для веб-разработчиков».</li><li>Войдите в кабинет как обычно и нажмите на запрос <b>token</b> в списке.</li><li>Вкладка «Просмотр»: ⌘A, ⌘C и вставьте сюда:</li></ol>${field('Ответ запроса token', area('a', 'access_token … refresh_token'))}<span class="t2">Вкладка «Заголовки»: скопируйте строку Authorization со словом Basic.</span>${field('Строка Authorization', area('b', 'Basic …'))}<span class="muted" style="font-size:13px">Это доступ ко всему кабинету. Он сохранится только на этом компьютере, никому его не отправляйте. Потом закройте частное окно, выходить из кабинета в нём не нужно.</span>${buttons()}`, () => '');
-  const ok = d.querySelector('button[value="ok"]'), err = d.querySelector('.err'); ok.type = 'button'; ok.removeAttribute('value'); ok.textContent = 'Войти';
-  ok.addEventListener('click', async () => {
-    const f = new FormData(d.querySelector('form')); ok.disabled = true; err.textContent = '';
-    try { take(await call('/ads/signin', { text: `${f.get('a')}\n${f.get('b')}` })); d.close(); d.remove(); set({ mode: 'trial', ...(limits() || {}) }, 'Вход выполнен, пробный режим включён'); } catch (e) { err.textContent = e.said ? e.message : 'Hisob на компьютере не отвечает'; ok.disabled = false; }
+  const d = form(`<h2 class="h2">Войти в кабинет Uzum</h2><span class="t2">Введите то же, что на seller.uzum.uz.</span>${field('Телефон или e-mail', '<input class="input" name="login" autocomplete="username" autocapitalize="off" spellcheck="false">')}${field('Пароль', '<input class="input" name="password" type="password" autocomplete="current-password">')}<span class="muted" style="font-size:13px">Пароль уходит только в Uzum и не сохраняется. На этом компьютере останется вход в кабинет, удалить его можно кнопкой «Выйти».</span>${buttons()}`, () => '');
+  const ok = d.querySelector('button[value="ok"]'), err = d.querySelector('.err'), f = d.querySelector('form'); ok.textContent = 'Войти';
+  f.addEventListener('submit', async e => {
+    if (!e.submitter || e.submitter !== ok) return; e.preventDefault(); if (ok.disabled) return;
+    const v = new FormData(f); ok.disabled = true; ok.textContent = 'Вхожу…'; err.textContent = '';
+    try { take(await call('/ads/signin', { login: v.get('login'), password: v.get('password') })); d.close(); d.remove(); set({ mode: 'trial', ...(limits() || {}) }, 'Вход выполнен, пробный режим включён'); }
+    catch (x) { err.textContent = x.said ? x.message[0].toUpperCase() + x.message.slice(1) : 'Hisob на компьютере не отвечает'; ok.disabled = false; ok.textContent = 'Войти'; }
   });
+  d.querySelector('input').focus();
 }
 async function start() {
   const D = auto.data, todo = D.ads.filter(a => a.act && a.act !== 'hold').length;

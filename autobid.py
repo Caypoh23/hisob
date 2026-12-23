@@ -6,10 +6,12 @@ picks the cheapest bid that gives the wanted share of shows. It works while the 
 The requests are internal: an answer of an unknown shape stops the pass, nothing is guessed. Standard library only.
 """
 import json, os, re, threading, time
+from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta, timezone
 from urllib import parse as urlparse
 
 API = "https://api-seller.uzum.uz/api"
+SITE = "https://seller.uzum.uz"
 ANALYTICS = "https://analytics-seller.uzum.uz/cubejs-api/v1"
 TZ = timezone(timedelta(hours=5))
 MODES = ("off", "trial", "on")
@@ -70,17 +72,25 @@ class Box:
             os.replace(tmp, self.path)
 
 
-def read_signin(text):
-    """Both tokens and the Basic value from what the seller copied in the browser."""
-    out = {}
-    for k in ("access_token", "refresh_token"):
-        m = re.search(rf"""\b{k}["']?\s*:\s*["']([^"'\s]+)["']""", text)
-        if m:
-            out[k] = m[1]
-    m = re.search(r"\bBasic\s+([A-Za-z0-9+/_-]{8,}={0,2})", text, re.I)
-    if m:
-        out["basic"] = m[1]
-    return out
+def site_client(fetch, limit=600):
+    """The cabinet's sign-in page introduces itself to Uzum with a public value from its own scripts, the same for every
+    visitor. It is read from there, so a new release of the cabinet does not break the sign-in. None: not found."""
+    def get(url):
+        status, _, raw, _ = fetch(url, "GET", {"Accept": "*/*"}, None, 20)
+        return raw.decode("utf-8", "replace") if status == 200 else ""
+    seen, queue = set(), re.findall(r"_nuxt/([\w-]+\.js)", get(SITE + "/seller/signin"))
+    with ThreadPoolExecutor(8) as pool:
+        while queue and len(seen) < limit:
+            batch = [f for f in dict.fromkeys(queue) if f not in seen][:40]
+            queue = [f for f in dict.fromkeys(queue) if f not in seen and f not in batch]
+            seen.update(batch)
+            for text in pool.map(lambda f: get(f"{SITE}/_nuxt/{f}"), batch):
+                m = re.search(r"`Basic \$\{([\w$]+)\}`", text)
+                v = m and re.search(r"(?<![\w$])" + re.escape(m[1]) + r"""=["']([A-Za-z0-9+/]{12,}={0,2})["']""", text)
+                if v:
+                    return v[1]
+                queue += re.findall(r"""["'/]([\w-]{6,}\.js)["']""", text)
+    return None
 
 
 class Cabinet:
@@ -107,6 +117,31 @@ class Cabinet:
             return status, json.loads(raw)
         except ValueError:
             raise CabinetError(f"Uzum прислал непонятный ответ (HTTP {status})", status)
+
+    def sign_in(self, login, password):
+        """The same request as the cabinet's own sign-in page. The password is not kept anywhere."""
+        login = login.strip()
+        if "@" not in login:
+            login = re.sub(r"[\s()-]", "", login)
+        if not login or not password:
+            raise ValueError("введите телефон или e-mail и пароль")
+        basic = self.box.get("basic") or site_client(self.fetch)
+        if not basic:
+            raise CabinetError("страница входа Uzum изменилась или не открылась, вход пока не работает")
+        self.box.put(basic=basic)  # public, kept so that a mistyped password does not read the site again
+        body = urlparse.urlencode({"grant_type": "password", "username": login, "password": password}).encode()
+        status, d = self._send("POST", API + "/oauth/token", {"Authorization": "Basic " + basic, "Content-Type": "application/x-www-form-urlencoded"}, body)
+        if status == 200 and isinstance(d, dict) and d.get("access_token") and d.get("refresh_token"):
+            return self.box.put(access=d["access_token"], refresh=d["refresh_token"], basic=basic)
+        text = json.dumps(d)
+        if "throttling" in text:
+            raise CabinetError("слишком много попыток, Uzum просит подождать", 429)
+        if status >= 500:
+            raise CabinetError(f"Uzum не отвечает (HTTP {status})", status)
+        if "bad-request-001" in text or status in (400, 401) and "invalid_client" not in text and "unauthorized" not in text:
+            raise CabinetError("неверный телефон, e-mail или пароль", 400)
+        self.box.put(basic="")  # it may be out of date: read again next time
+        raise CabinetError(f"Uzum не пустил (HTTP {status}), попробуйте ещё раз", status)
 
     def refresh(self):
         if not self.ready:
@@ -229,27 +264,14 @@ class Autobid:
         self.box.put(**new)
         self.wake.set()
 
-    def sign_in(self, text):
-        """The seller pastes the sign-in on the page. It is checked at once; what does not work is not kept."""
-        got, box = read_signin(text), self.cab.box
-        if set(got) != {"access_token", "refresh_token", "basic"}:
-            miss = "ответ запроса token" if "access_token" not in got or "refresh_token" not in got else "строка со словом Basic"
-            raise ValueError(f"не хватает: {miss}")
-        with self.cab.lock:
-            was = {k: box.get(k, "") for k in ("access", "refresh", "basic")}
-            box.put(access=got["access_token"], refresh=got["refresh_token"], basic=got["basic"])
-            try:
-                self.shops()
-                self.cab.refresh()  # renewing must work too, or the sign-in ends unnoticed
-            except CabinetError:
-                box.put(**was)
-                raise
+    def sign_in(self, login, password):
+        self.cab.sign_in(login, password)
         self.problem = ""
         self.wake.set()
 
     def sign_out(self):
         self.box.put(mode="off")
-        self.cab.box.put(access="", refresh="", basic="")
+        self.cab.box.put(access="", refresh="")
         self.view, self.top, self.problem, self.checked = {}, [], "", None
 
     def _log(self, ad, kind, to, why, trial=False, by="auto"):
@@ -494,7 +516,7 @@ class Autobid:
         """The page's requests: (status, answer)."""
         try:
             if path == "/ads/config": self.configure(d)
-            elif path == "/ads/signin": self.sign_in(str(d.get("text") or "")[:60000])
+            elif path == "/ads/signin": self.sign_in(str(d.get("login") or "")[:200], str(d.get("password") or "")[:500])
             elif path == "/ads/signout": self.sign_out()
             elif path == "/ads/bid": self.apply(d["pid"], d["kind"], d.get("bid"))
             elif path == "/ads/revert": self.revert()

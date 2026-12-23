@@ -2,11 +2,12 @@
 import json, os, stat, sys, tempfile, threading, unittest
 from urllib import parse as urlparse
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from autobid import Autobid, CabinetError, SignedOut, decide
+from autobid import Autobid, CabinetError, SignedOut, decide, site_client
 
 T = 1_800_000_000
 ROWS = [{"bid": 5.0, "share": 20.0}, {"bid": 9.0, "share": 50.0}, {"bid": 12.0, "share": 60.0}, {"bid": 20.0, "share": 90.0}]
-PASTE = '{"access_token": "A", "refresh_token": "R", "expires_in": 9}\nAuthorization: Basic Y2xpZW50OnNlY3JldA=='
+LOGIN = {"login": "+998 90 123-45-67", "password": "p&w=1"}
+CLIENT = "Y2xpZW50OnNlY3JldA=="
 
 
 def ad(**k):
@@ -23,17 +24,30 @@ class Fake:
         self.ads = {1: self.mk(1, 10, 10.0), 2: self.mk(2, 20, 15.0)}
         self.valid, self.renew, self.puts, self.camp, self.fail, self.lie, self.bad, self.hook = "A", "R", [], [], None, False, False, None
 
+        self.pages, self.logins, self.throttle = [], [], False
+
     def mk(self, i, pid, bid):
         return {"id": i, "productId": pid, "shopId": 5, "ownerSellerId": 7, "status": "ACTIVE", "commissionPercentage": bid, "minCpoCommission": 3, "maxCpoCommission": 40, "version": 1, "productDetails": {"title": {"ru": f"Товар {pid}"}}}
 
     def __call__(self, url, method, headers, body, timeout):
         status, d = self.answer(urlparse.urlsplit(url), method, headers, body)
-        return status, "application/json", json.dumps(d).encode(), {}
+        return status, "application/json", d.encode() if isinstance(d, str) else json.dumps(d).encode(), {}
 
     def answer(self, u, method, headers, body):
         p = u.path
+        if u.netloc == "seller.uzum.uz":  # the sign-in page and its scripts
+            self.pages.append(p)
+            return 200, {"/seller/signin": '<script src="/_nuxt/entry-aa.js">', "/_nuxt/entry-aa.js": 'a=["./chunk-bb.js","./chunk-cc.js"];`Bearer ${t}`', "/_nuxt/chunk-cc.js": f'const kt="{CLIENT}",A=t?`Bearer ${{t}}`:`Basic ${{kt}}`;'}.get(p, "")
         if p.endswith("/oauth/token"):
-            if f"refresh_token={self.renew}".encode() not in body.split(b"&"):
+            if headers["Authorization"] != "Basic " + CLIENT:
+                return 401, {"error": "invalid_client"}
+            q = dict(urlparse.parse_qsl(body.decode()))
+            if q["grant_type"] == "password":
+                self.logins.append(q["username"])
+                if self.throttle: return 400, {"errors": [{"code": "account-throttling-002"}]}
+                if q["password"] != LOGIN["password"]: return 400, {"errors": [{"code": "bad-request-001"}]}
+                return 200, {"access_token": self.valid, "refresh_token": self.renew}
+            if q["refresh_token"] != self.renew:
                 return 400, {"error": "invalid_grant"}
             self.valid, self.renew = self.valid + "x", self.renew + "x"
             return 200, {"access_token": self.valid, "refresh_token": self.renew}
@@ -94,20 +108,28 @@ class Work(unittest.TestCase):
     def env(self, mode="on", top=30, days=30, signed=True):
         d = tempfile.TemporaryDirectory(); self.addCleanup(d.cleanup)
         f, now = Fake(), [T]; a = Autobid(d.name, f, lambda: now[0], gap=0); self.dir = d.name
-        if signed: self.assertEqual(a.handle("/ads/signin", {"text": PASTE})[0], 200)
+        if signed: self.assertEqual(a.handle("/ads/signin", LOGIN)[0], 200)
         a.configure({"mode": mode, "limits": [{"pid": p, "max": top, "days": days} for p in (10, 20)]})
         return f, a, now
 
     def test_sign_in(self):
         f, a, _ = self.env("off", signed=False); self.assertFalse(a.state()["signed"])
-        self.assertEqual(a.handle("/ads/signin", {"text": "x"})[0], 400)
-        self.assertEqual(a.handle("/ads/signin", {"text": PASTE.replace('"A"', '"Z"').replace('"R"', '"Z"')})[0], 502); self.assertFalse(a.state()["signed"])
-        st, s = a.handle("/ads/signin", {"text": PASTE}); self.assertEqual((st, s["signed"]), (200, True))
-        self.assertNotIn("Basic", json.dumps(s)); self.assertNotIn(f.renew, s.values())
+        self.assertEqual(a.handle("/ads/signin", {"login": " ", "password": ""})[0], 400); self.assertFalse(f.logins)
+        st, s = a.handle("/ads/signin", {**LOGIN, "password": "no"}); self.assertEqual(st, 502); self.assertIn("неверный", s["error"]); self.assertFalse(a.state()["signed"])
+        n = len(f.pages); a.handle("/ads/signin", {**LOGIN, "password": "no"}); self.assertEqual(len(f.pages), n)
+        f.throttle = True; self.assertIn("подождать", a.handle("/ads/signin", LOGIN)[1]["error"]); f.throttle = False
+        st, s = a.handle("/ads/signin", LOGIN); self.assertEqual((st, s["signed"], f.logins[-1]), (200, True, "+998901234567"))
+        kept = json.dumps([a.box.data, a.cab.box.data])
+        self.assertNotIn(LOGIN["password"], kept + json.dumps(s)); self.assertNotIn(CLIENT, json.dumps(s)); self.assertNotIn(f.renew, s.values())
+        f.valid = "A2"; self.assertEqual(len(a.fetch()), 2)  # an ended access token is renewed by itself
         self.assertEqual(stat.S_IMODE(os.stat(os.path.join(self.dir, "cabinet.json")).st_mode), 0o600)
         f.valid = "other"; f.renew = "gone"
         with self.assertRaises(SignedOut): a.fetch()
         a.handle("/ads/signout", {}); self.assertFalse(a.state()["signed"])
+
+    def test_site_client(self):
+        f = Fake(); self.assertEqual(site_client(f), CLIENT); self.assertEqual(len(f.pages), len(set(f.pages)))
+        self.assertIsNone(site_client(lambda *a: (403, "", b"no", {})))
 
     def test_off_and_trial_never_write(self):
         f, a, _ = self.env("off"); a.tick(); self.assertFalse(f.puts); self.assertIsNone(a.checked)
