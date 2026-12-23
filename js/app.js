@@ -1,12 +1,12 @@
-import { api, auth, ApiError, LOCAL, cancelPending, setProgress, limits } from './api.js?v=36';
-import * as C from './calc.js?v=36';
-import { esc, fs, fp, plural, timeHM, dateDM, dateLong, ico, orb, wordmark, thumb, delta, table, fitTables, sortTable, toast, ask, fmtMoney, moneyFields } from './ui.js?v=36';
-import { renderChat, bindChat, clearChat, syncFloat, refreshChat } from './chat.js?v=36';
-import { cache, keyFor } from './cache.js?v=36';
-import * as RV from './reviews.js?v=36';
-import { tgCard, tgAction, tgLoad, tgSyncPurchase, tgLinked } from './tg.js?v=36';
-import { adsSection } from './ads.js?v=36';
-import { ownCostsCard, ownCostsLine, pageStock, adLimitCard, moneyTodo } from './money.js?v=36';
+import { api, auth, ApiError, LOCAL, cancelPending, setProgress, limits } from './api.js?v=37';
+import * as C from './calc.js?v=37';
+import { esc, fs, fp, plural, timeHM, dateDM, dateLong, ico, orb, wordmark, thumb, delta, table, fitTables, sortTable, toast, ask, fmtMoney, moneyFields } from './ui.js?v=37';
+import { renderChat, bindChat, clearChat, syncFloat, refreshChat } from './chat.js?v=37';
+import { cache, keyFor } from './cache.js?v=37';
+import * as RV from './reviews.js?v=37';
+import { tgCard, tgAction, tgLoad, tgSyncPurchase, tgLinked } from './tg.js?v=37';
+import { adsSection } from './ads.js?v=37';
+import { ownCostsCard, ownCostsLine, pageStock, adLimitCard, moneyTodo, supply } from './money.js?v=37';
 
 const DAY = C.DAY;
 export const S = {
@@ -601,8 +601,10 @@ function pageProducts() {
   // purchase prices are what profit stands on: when some are missing, how to fill them is right here, not in «Подключения»
   const np = counts.nopurchase;
   const need = np ? `<div class="warnline"><span><b>Нет закупки у ${fs(np)} ${plural(np, 'товара', 'товаров', 'товаров')}</b> — прибыль по ним не посчитать.</span><span class="row wrap" style="gap:8px">${S.prodFilter !== 'nopurchase' ? `<button class="btn ghost sm" data-act="pfilter" data-v="nopurchase">Показать их</button>` : ''}<button class="btn ghost sm" data-act="tpl" data-v="missing">${ico('download', 16)}Шаблон Excel</button><label class="btn ghost sm">${ico('upload', 16)}Загрузить файл<input type="file" accept=".xlsx,.xls,.csv" data-act="import" hidden></label></span></div>` : '';
+  const lowIds = S.prodFilter === 'low' ? list.filter(x => x.e.perDay > 0).map(x => x.s.skuId) : [];
+  const gather = lowIds.length ? `<div class="hintline" style="align-items:center">${ico('info', 16)}<span>Эти товары закончились или закончатся за 14 дней.</span><button class="btn pri sm" data-draft-act="low" data-ids="${esc(lowIds.join(','))}" data-cover="${supply().cover}">Собрать в накладную · ${fs(lowIds.length)}</button></div>` : '';
   return `${head('Товары', `<span title="Позиция — товар в одном размере или цвете (SKU)">${fs(S.skus.length)} ${plural(S.skus.length, 'позиция', 'позиции', 'позиций')}</span> · ${updated()}`)}${toolbar()}${errBanner(['products'])}
-<section class="card"><div class="chead">${seg}<div class="row" style="gap:10px;flex-wrap:wrap"><label class="search">${ico('search', 18, 'var(--t3)')}<input data-act="pquery" value="${esc(S.prodQuery)}" placeholder="Название, артикул или штрихкод" aria-label="Поиск товара"></label>${colPicker()}<a class="btn ghost sm" href="calc.html" title="Прикинуть прибыль товара, которого у вас ещё нет">Калькулятор</a></div></div>${need}${body}
+<section class="card"><div class="chead">${seg}<div class="row" style="gap:10px;flex-wrap:wrap"><label class="search">${ico('search', 18, 'var(--t3)')}<input data-act="pquery" value="${esc(S.prodQuery)}" placeholder="Название, артикул или штрихкод" aria-label="Поиск товара"></label>${colPicker()}<a class="btn ghost sm" href="calc.html" title="Прикинуть прибыль товара, которого у вас ещё нет">Калькулятор</a></div></div>${need}${gather}${body}
 <span class="foot">«Цена» — по ней товар продаётся сейчас: средняя цена продаж за 30 дней или, если цену недавно поменяли, новая цена из карточки. «С продажи» = цена − закупка − комиссия − логистика; комиссия и логистика — по последним 30 дням. «Хватит» = остаток FBO + FBS ÷ продажи в день за 30 дней. Нажмите на товар — откроется его страница со всеми цифрами.</span></section>`;
 }
 
@@ -1427,7 +1429,7 @@ function csvRows(text) {
   return rows.map(r => r.map(x => x.trim())).filter(r => r.some(Boolean));
 }
 
-async function xlsxLib() {
+export async function xlsxLib() {
   if (!window.XLSX) await new Promise((res, rej) => { const sc = document.createElement('script'); sc.src = 'https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js'; sc.onload = res; sc.onerror = () => rej(new Error('не загрузилась библиотека Excel — проверьте интернет')); document.head.appendChild(sc); });
   return window.XLSX;
 }
@@ -1500,7 +1502,7 @@ document.addEventListener('click', async e => {
   if (act === 'more') moreSheet(document.getElementById('moresheet').hidden);
   else if (act === 'theme') { theme.set(theme.get() === 'dark' ? 'light' : 'dark'); render(); }
   else if (act === 'themeset') { theme.set(b.dataset.v); render(); }
-  else if (act === 'logout') { if (await ask('Выйти?', 'Ключ и история чата будут удалены из этого браузера. Закупочные цены, ваши расходы и лимиты останутся.', [{ t: 'Отмена', v: '' }, { t: 'Выйти', v: 'ok', kind: 'pri' }]) === 'ok') logout(); }
+  else if (act === 'logout') { if (await ask('Выйти?', 'Ключ и история чата будут удалены из этого браузера. Закупочные цены, ваши расходы, лимиты и сборная накладная останутся.', [{ t: 'Отмена', v: '' }, { t: 'Выйти', v: 'ok', kind: 'pri' }]) === 'ok') logout(); }
   else if (act === 'logoutNow') logout();
   else if (act === 'pasteKey') { // reading the clipboard needs the browser's permission; without it the field gets focus
     const f = document.getElementById('tok');

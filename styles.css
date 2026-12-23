@@ -664,3 +664,8 @@ a.pname { min-height: 24px; }
   .vline { max-width: 250px; } .adcell { min-width: 200px; }
   .card .tbl th:not(:first-child):not(:last-child), .card .tbl td:not(:first-child):not(:last-child) { padding-left: 5px; padding-right: 5px; }
 }
+
+/* «Остатки»: usual terms next to the number of days, a tick before the product */
+.dayset { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; } .dayset .daylbl { font-size: var(--fs-14); min-width: 214px; }
+.pickrow { gap: 4px; min-width: 0; } .pick { display: inline-flex; align-items: center; justify-content: center; flex: none; width: 36px; height: 44px; margin-left: -10px; cursor: pointer; }
+.pick input { width: 20px; height: 20px; margin: 0; accent-color: var(--gain); cursor: pointer; } .pick input:disabled { cursor: default; }

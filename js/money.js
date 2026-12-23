@@ -1,9 +1,11 @@
 // The seller's own money: costs Uzum does not know about, stock («Остатки»: money in goods, slow goods, when to order)
 // and the monthly limit for ads. Counting is in calc.js; settings live in this browser only and never go to Uzum.
-import { S, render, dtable, col, C_NAME, head, updated, errBanner, expType, shopOf, needBtn } from './app.js?v=36';
-import * as C from './calc.js?v=36';
-import { esc, fs, fp, plural, dateDM, dateLong, ico, toast, ask, moneyFields } from './ui.js?v=36';
+import { S, render, dtable, col, C_NAME, head, updated, errBanner, expType, shopOf, needBtn } from './app.js?v=37';
+import { pickName, pickCol, pickBar, draftCards } from './draft.js?v=37';
+import * as C from './calc.js?v=37';
+import { esc, fs, fp, plural, dateDM, dateLong, ico, toast, ask, moneyFields } from './ui.js?v=37';
 
+const TERMS = [1, 3, 7, 14, 21, 30, 60, 90]; // days to choose from in «Когда заказывать»
 const DAY = C.DAY, AHEAD = 60; // orders further than AHEAD days away are not listed: the pace of sales will change by then
 const read = (key, dflt) => { try { return JSON.parse(localStorage.getItem(key) || 'null') ?? dflt; } catch { return dflt; } };
 const ymd = t => new Date(t + C.TZ_OFF).toISOString().slice(0, 10);
@@ -131,13 +133,15 @@ export function pageStock() {
   const kpis = `<div class="kpis">${kpi('Денег в остатках', fs(total), 'сум', `${fs(sum(held, h => h.stock))} шт по закупке`)}${kpi('Из них в неликвиде', `<span class="${slowSum ? 'apr' : ''}">${fs(slowSum)}</span>`, 'сум', `${fs(slow.length)} ${skuWord(slow.length)}${total ? ` · ${fp(slowSum / total * 100, 0)}` : ''}`)}
 ${kpi('Пора заказать', fs(due.length), skuWord(due.length), `при доставке ${st.lead} ${dayWord(st.lead)}`)}${kpi('Нужно на заказ', fs(sum(due, o => o.cost)), 'сум', dueNoP.length ? `без ${fs(dueNoP.length)} ${plural(dueNoP.length, 'позиции', 'позиций', 'позиций')} без закупки` : `на ${st.cover} ${dayWord(st.cover)} продаж`)}</div>`;
   const need = noP.length ? `<div class="warnline"><span><b>Нет закупки у ${fs(noP.length)} ${plural(noP.length, 'позиции', 'позиций', 'позиций')} с остатком</b> — эти деньги в сумму не вошли.</span><a class="btn ghost sm" href="#products" data-filter="nopurchase">Указать закупку</a></div>` : '';
-  const when = o => (o.due ? `<b class="apr">сегодня</b>${o.gap && o.e.stock > 0 ? `<br><span class="muted" style="font-size:12px">закончится на ${o.gap} дн. раньше поставки</span>` : ''}` : dateLong(o.date));
-  const oCols = [C_NAME, col('stock', 'Остаток, шт', o => o.e.stock), col('day', 'В день, шт', o => o.e.perDay, o => (Math.round(o.e.perDay * 10) / 10 || '<0,1').toString().replace('.', ','), { title: 'Продаётся в день, в среднем за 30 дней', hm: 1 }),
+  const when = o => (o.due ? `<b class="apr">сегодня</b>${o.gap && o.e.stock > 0 ? `<br><span class="muted" style="font-size:12px">не хватит на ${o.gap} ${plural(o.gap, 'день', 'дня', 'дней')}</span>` : ''}` : dateLong(o.date));
+  const rate = o => (Math.round(o.e.perDay * 10) / 10 || '<0,1').toString().replace('.', ','), sub = t => `<br><span class="muted" style="font-size:12px">${t}</span>`;
+  const oCols = [pickName(), col('stock', 'Остаток, шт', o => o.e.stock, o => `${fs(o.e.stock)}${sub(`${rate(o)} в день`)}`, { title: 'Ниже: сколько продаётся в день, в среднем за 30 дней' }),
     col('days', 'Хватит', o => o.e.days, o => (o.e.stock <= 0 ? '<span class="apr">закончился</span>' : `${fs(Math.round(o.e.days))} дн.`), { d: 'asc' }), col('date', 'Заказать', o => o.date + o.e.days / 1e3, when, { d: 'asc' }),
-    col('qty', 'Сколько, шт', o => o.qty), col('cost', 'Сумма, сум', o => o.cost, o => (o.cost === null ? needBtn(o.sku) : fs(o.cost)))];
-  const inp = (k, v, l) => `<label class="row" style="gap:8px"><span class="t2" style="font-size:14px">${l}</span><input class="input num-in" style="width:76px" type="number" min="${k === 'lead' ? 0 : 1}" max="365" step="1" inputmode="numeric" data-money-in="${k}" value="${v}"></label>`;
-  const orderCard = `<section class="card"><div class="chead"><h2>Когда заказывать</h2><div class="row wrap" style="gap:8px 18px">${inp('lead', st.lead, 'Доставка от поставщика, дней')}${inp('cover', st.cover, 'Заказывать на, дней')}</div></div>
-${orders.length ? dtable('restock', oCols, orders, { sort: { k: 'date', dir: 'asc' }, hl: o => o.due }) : `<div class="empty">${later ? `В ближайшие ${AHEAD} дней заказывать ничего не нужно` : 'За 30 дней продаж нет — считать не из чего'}</div>`}
+    col('qty', 'Сколько, шт', o => o.qty), col('cost', 'Сумма, сум', o => o.cost, o => (o.cost === null ? needBtn(o.sku) : fs(o.cost))), pickCol];
+  // a day at a time in the field, or one of the usual terms at once
+  const inp = (k, v, l) => `<div class="dayset"><label class="row" style="gap:8px"><span class="t2 daylbl">${l}</span><input class="input num-in" style="width:76px" type="number" min="${k === 'lead' ? 0 : 1}" max="365" step="1" inputmode="numeric" data-money-in="${k}" value="${v}"></label><span class="seg" role="group" aria-label="${l}">${TERMS.map(n => `<button data-money-act="term" data-k="${k}" data-v="${n}" aria-pressed="${n === v}">${n}</button>`).join('')}</span></div>`;
+  const orderCard = `<section class="card"><div class="chead"><h2>Когда заказывать</h2></div><div class="col" style="gap:10px">${inp('lead', st.lead, 'Доставка от поставщика, дней')}${inp('cover', st.cover, 'Заказывать на, дней')}</div>
+${orders.length ? pickBar(orders) + dtable('restock', oCols, orders, { sort: { k: 'date', dir: 'asc' }, hl: o => o.due }) : `<div class="empty">${later ? `В ближайшие ${AHEAD} дней заказывать ничего не нужно` : 'За 30 дней продаж нет — считать не из чего'}</div>`}
 <span class="foot">${st.own ? '' : '<b>Сейчас стоит примерный срок 14 дней: впишите свой.</b> '}Дата = когда закончится остаток (FBO + FBS) минус срок доставки. Количество = продажи в день × дни. То, что уже заказано или едет на склад, Hisob не знает.${orders.length && later ? ` Ещё ${fs(later)} ${skuWord(later)} можно не заказывать в ближайшие ${AHEAD} дней.` : ''}</span></section>`;
   const why = h => [h.idle ? '<span class="apr">нет продаж 30 дней</span>' : `<span class="apr">хватит на ${fs(Math.round(h.e.days))} дн.</span>`, h.last ? `последняя продажа ${dateDM(h.last)}` : `не продавался с ${dateDM(S.loadedFrom || Date.now())}`].join('<br>');
   const sCols = [C_NAME, col('stock', 'Остаток, шт', h => h.stock), col('buy', 'Закупка, сум', h => h.e.purchase, h => (h.e.purchase === null ? needBtn(h.sku) : fs(h.e.purchase))), col('value', 'Заморожено, сум', h => h.value, h => (h.value === null ? '—' : `<b>${fs(h.value)}</b>`)),
@@ -145,7 +149,7 @@ ${orders.length ? dtable('restock', oCols, orders, { sort: { k: 'date', dir: 'as
   const slowCard = `<section class="card"><div class="chead"><h2>Неликвид</h2><span class="muted">${fs(slow.length)} ${skuWord(slow.length)}</span></div>
 ${slow.length ? dtable('slow', sCols, slow, { sort: { k: 'value', dir: 'desc' }, total: ['<b>Итого</b>', fs(sum(slow, h => h.stock)), '', fs(slowSum), fs(sum(slow, h => h.units)), ''] }) : '<div class="empty">Залежавшихся товаров нет</div>'}
 <span class="foot">Сюда попадает товар с остатком, который не продавался 30 дней или при нынешних продажах лежит дольше ${C.SLOW_DAYS} дней. Новый товар, который только приехал на склад, тоже может оказаться здесь.</span></section>`;
-  return `${head('Остатки', updated())}${errBanner(['products', 'finance'])}${kpis}${need}${orderCard}${slowCard}`;
+  return `${head('Остатки', updated())}${errBanner(['products', 'finance'])}${kpis}${need}${orderCard}${draftCards()}${slowCard}`;
 }
 
 // ---------------- monthly limit for ads ----------------
@@ -184,14 +188,17 @@ export function moneyTodo() {
   return out;
 }
 
+function setTerm(k, v) {
+  const st = supply();
+  localStorage.setItem(SUPPLY, JSON.stringify({ ...(st.own ? { lead: st.lead } : {}), cover: st.cover, [k]: v })); render();
+}
 document.addEventListener('click', e => {
   const b = e.target.closest('[data-money-act]'); if (!b) return;
-  if (b.dataset.moneyAct === 'cost') editCost(b.dataset.id); else if (b.dataset.moneyAct === 'limit') editLimit();
+  if (b.dataset.moneyAct === 'cost') editCost(b.dataset.id); else if (b.dataset.moneyAct === 'limit') editLimit(); else if (b.dataset.moneyAct === 'term') setTerm(b.dataset.k, Number(b.dataset.v));
 });
 document.addEventListener('change', e => {
   const k = e.target.dataset && e.target.dataset.moneyIn; if (!k) return;
   const v = Number(e.target.value), min = k === 'lead' ? 0 : 1;
   if (e.target.value === '' || !Number.isInteger(v) || v < min || v > 365) { toast(`Укажите целое число от ${min} до 365`); render(); return; }
-  const st = supply();
-  localStorage.setItem(SUPPLY, JSON.stringify({ ...(st.own ? { lead: st.lead } : {}), cover: st.cover, [k]: v })); render();
+  setTerm(k, v);
 });
