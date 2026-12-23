@@ -312,6 +312,20 @@ ok("order_notified", got.length === 1 && got[0].includes("Новый заказ 
 n1 = sent.length; await (await cron()).body?.cancel();
 ok("order_once", to(555, n1).length === 0, to(555, n1));
 
+// deadlines: a packed order is reminded of at three hours and at one hour, a new one when its last hour begins; each once
+{
+  const pack = { id: 31882200, status: "PACKING", shopId: 7, scheme: "FBS", dateCreated: isoLocal(NOW), deliverUntil: isoLocal(NOW + 170 * 60000), price: 1, orderItems: [] as any[] };
+  const fresh = UZ[K1].orders.find((o) => o.id === 31882113)!, keep = fresh.acceptUntil;
+  UZ[K1].orders.push(pack);
+  const run = async () => { const n = sent.length; await (await cron()).body?.cancel(); return to(555, n); };
+  let m = await run(); ok("deadline_3h", m.length === 1 && m[0].includes("№ 31882200: сдать до") && m[0].includes("2 ч 50 мин"), m);
+  ok("deadline_3h_once", (await run()).length === 0);
+  pack.deliverUntil = isoLocal(NOW + 50 * 60000); fresh.acceptUntil = isoLocal(NOW + 40 * 60000);
+  m = await run(); ok("deadline_1h", m.length === 1 && m[0].includes("№ 31882200: сдать до") && m[0].includes("№ 31882113: подтвердить до"), m);
+  ok("deadline_1h_once", (await run()).length === 0);
+  fresh.acceptUntil = keep; UZ[K1].orders.splice(UZ[K1].orders.indexOf(pack), 1);
+}
+
 // a product runs out → one message, then silence
 UZ[K1].cards[7][0].skuList[1].quantityActive = 0;
 n1 = sent.length; await (await cron()).body?.cancel();

@@ -35,6 +35,7 @@ const P = {
   menu: 'M4 7h16M4 12h16M4 17h10', check2: 'M2 12.5l4.5 4.5L15 8.5M9 15.5l1.5 1.5L19 8.5', chevd: 'M6 9l6 6 6-6', redo: 'M3 12a9 9 0 1 0 3-6.7L3 8M3 3v5h5',
   table: 'M4 5h16v14H4zM4 10h16M10 5v14', window: 'M4 5h16v14H4zM4 9h16', unpin: 'M9 3h6l-1 6 4 3v2H6v-2l4-3zM12 14v7M3 3l18 18',
   refresh: 'M21 12a9 9 0 1 1-3-6.7L21 8M21 3v5h-5', upload: 'M12 16V4M7 9l5-5 5 5M4 20h16',
+  percent: 'M19 5 5 19M7 4.5a2.5 2.5 0 1 0 0 5 2.5 2.5 0 0 0 0-5zM17 14.5a2.5 2.5 0 1 0 0 5 2.5 2.5 0 0 0 0-5z',
   grid: 'M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z', clock: 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM12 7v5l3 2',
   down: 'M12 5v14M6 13l6 6 6-6', bolt: 'M13 2 4 14h7l-1 8 9-12h-7z', info: 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM12 11v6M12 7.5v.5',
   truck: 'M2 6h12v10H2zM14 10h4l4 3v3h-8M6 16a2 2 0 1 0 0 4 2 2 0 0 0 0-4zM18 16a2 2 0 1 0 0 4 2 2 0 0 0 0-4z',

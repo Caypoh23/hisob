@@ -31,7 +31,8 @@ const ROUTES: [string, RegExp][] = [
   ["GET", /^\/v1\/product\/shop\/\d+$/],
   ["POST", /^\/v1\/product\/\d+\/sendPriceData$/],
   ["GET", /^\/v2\/fbs\/orders$/],
-  ["POST", /^\/v1\/fbs\/order\/\d+\/confirm$/],
+  ["POST", /^\/v1\/fbs\/order\/\d+\/(confirm|cancel)$/],
+  ["GET", /^\/v1\/fbs\/order\/\d+\/labels\/print$/],
   ["GET", /^\/v1\/finance\/orders$/],
   ["GET", /^\/v1\/finance\/expenses$/],
   ["GET", /^\/v1\/return$/],
@@ -590,7 +591,7 @@ function cleanPurchase(p: J): Record<string, number> | null {
   return out;
 }
 // Which part of the state belongs to which notification: switching one on starts it afresh (no flood of old events).
-const PREF_STATE: Record<string, string[]> = { orders: ["orders"], stock: ["inStock"], reviews: ["rv", "rvMax"], loss: ["loss"], warehouse: ["wh"] };
+const PREF_STATE: Record<string, string[]> = { orders: ["orders", "due"], stock: ["inStock"], reviews: ["rv", "rvMax"], loss: ["loss"], warehouse: ["wh"] };
 
 // ---------- Uzum ----------
 class UzErr extends Error { constructor(public status: number, public path: string) { super(`Uzum ${status}`); } }
@@ -654,7 +655,7 @@ function leanCard(c: J, shopId: J) {
     skuList: arr(c.skuList).map((s: J) => ({ skuId: s.skuId, skuTitle: s.skuTitle, skuFullTitle: s.skuFullTitle, productTitle: s.productTitle, article: s.article, sellerItemCode: s.sellerItemCode, barcode: s.barcode, price: s.price, purchasePrice: s.purchasePrice, quantityActive: s.quantityActive, quantityFbs: s.quantityFbs, quantitySold: s.quantitySold, avgdsales: s.avgdsales, quantityMissing: s.quantityMissing, archived: s.archived })),
   };
 }
-type Data = { shops: J[]; ids: J[]; cards: J[]; skus: J[]; skuIds: Set<string>; orders: J[] | null; fin: J[] | null; fin2: J[] | null; pays: J[] | null; wh: J[] | null; inv: J[] | null };
+type Data = { shops: J[]; ids: J[]; cards: J[]; skus: J[]; skuIds: Set<string>; orders: J[] | null; packing: J[] | null; fin: J[] | null; fin2: J[] | null; pays: J[] | null; wh: J[] | null; inv: J[] | null };
 async function collect(U: Uz, st: J, prefs: Prefs, now: number, full: boolean): Promise<Data> {
   let shops: J[];
   try { shops = arr(await U.get("/v1/shops")).filter((s: J) => s && s.id !== undefined && s.id !== null); }
@@ -675,8 +676,9 @@ async function collect(U: Uz, st: J, prefs: Prefs, now: number, full: boolean): 
   if (!opened.length) throw new KeyDead();
   const ids = opened.map((s) => s.id), shopIds = ids.join(",");
   const skus = normSkus(cards);
-  const D: Data = { shops: opened, ids, cards, skus, skuIds: new Set(skus.map((s) => String(s.skuId))), orders: null, fin: null, fin2: null, pays: null, wh: null, inv: null };
+  const D: Data = { shops: opened, ids, cards, skus, skuIds: new Set(skus.map((s) => String(s.skuId))), orders: null, packing: null, fin: null, fin2: null, pays: null, wh: null, inv: null };
   if (prefs.orders) D.orders = await pages((p) => U.get("/v2/fbs/orders", { shopIds, status: "CREATED", page: p, size: 50 }), (d) => arr(d?.orders), (d) => d?.totalAmount, 50, 6);
+  if (prefs.orders) try { D.packing = await pages((p) => U.get("/v2/fbs/orders", { shopIds, status: "PACKING", page: p, size: 50 }), (d) => arr(d?.orders), (d) => d?.totalAmount, 50, 6); } catch (e) { if (!(e instanceof UzErr) || e.status === 401 || e.status === 429) throw e; }
   const fin = (from: number, max: number) => byUnit(st, "finUnit", ["ms", "s"], (u) => pages((p) => U.get("/v1/finance/orders", { shopIds, dateFrom: conv(from, u), dateTo: conv(now, u), page: p, size: 1000, group: false }), (d) => arr(d?.orderItems).map((it: J) => { if (it) delete it.productImage; return it; }), (d) => d?.totalElements, 1000, max));
   if (full) {
     // the morning needs yesterday, this month and the last 30 days (stock pace); nothing older
@@ -754,6 +756,7 @@ function orderText(c: Ctx, o: J): string {
 }
 function eventsSync(c: Ctx, quiet: boolean): string[] {
   const { D, st, prefs, ov, now } = c, msgs: string[] = [];
+  const was = new Set(arr(st.orders).map(String));
   // 1. new FBS orders waiting for confirmation (the cabinet's «Новые»)
   if (prefs.orders && D.orders) {
     if (Array.isArray(st.orders) && !quiet) {
@@ -764,7 +767,23 @@ function eventsSync(c: Ctx, quiet: boolean): string[] {
         fresh.length > 15 ? `и ещё ${fresh.length - 15}` : "", `<a href="${TG_SITE}#orders">Открыть заказы в Hisob</a>`].filter(Boolean).join("\n"));
     }
     st.orders = D.orders.map((o) => String(o.id)).slice(0, 1000);
-  } else if (!prefs.orders) delete st.orders;
+  } else if (!prefs.orders) { delete st.orders; delete st.due; }
+  // 1a. deadlines: an hour to confirm a new order, three hours and one hour to hand over a packed one; each order once at every mark
+  if (prefs.orders && D.orders) {
+    const told: Record<string, number> = st.due && typeof st.due === "object" ? st.due : {}, next: Record<string, number> = {}, L: { t: number; text: string }[] = [];
+    const look = (list: J[], at: string, kind: string, marks: number[], verb: string) => {
+      for (const o of list) {
+        const t = toMs(o[at]), m = t ? (t - now) / 60000 : 0; if (!t || m <= 0) continue;
+        const mark = marks.find((x) => m <= x), k = `${o.id}:${kind}`; if (!mark) continue;
+        next[k] = Math.min(mark, told[k] ?? Infinity);
+        // an order that came with its hour already running was just announced with its deadline
+        if (!quiet && mark < (told[k] ?? Infinity) && (kind !== "a" || was.has(String(o.id)))) L.push({ t, text: `• № ${escH(o.id)}: ${verb} до ${whenT(t, now)} (осталось ${leftT(t - now)})` });
+      }
+    };
+    look(D.orders, "acceptUntil", "a", [60], "подтвердить"); look(arr(D.packing), "deliverUntil", "d", [60, 180], "сдать");
+    st.due = next; L.sort((a, b) => a.t - b.t);
+    if (L.length) msgs.push(["<b>Срок по заказам подходит</b>", ...L.slice(0, 15).map((x) => x.text), L.length > 15 ? `и ещё ${L.length - 15}` : "", `<a href="${TG_SITE}#orders">Открыть заказы в Hisob</a>`].filter(Boolean).join("\n"));
+  }
   // 2. products that ran out since the last run
   if (prefs.stock) {
     if (Array.isArray(st.inStock) && !quiet) {

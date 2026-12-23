@@ -230,6 +230,11 @@ select option { background: var(--s1); color: var(--t1); }
 .sw::after { content: ""; position: absolute; top: 3px; left: 3px; width: 22px; height: 22px; border-radius: 50%; background: #fff; box-shadow: 0 2px 4px rgba(0,0,0,0.25); transition: left var(--dur) var(--ease); }
 .sw[aria-checked="true"] { background: var(--gain); } .sw[aria-checked="true"]::after { left: 21px; }
 dialog { border: 0; border-radius: var(--r-card); padding: var(--sp-7); background: var(--s1); color: var(--t1); max-width: 440px; width: calc(100% - 32px); box-shadow: 0 40px 100px var(--sh); }
+dialog.packdlg { max-width: 680px; }
+.packline { gap: 12px; padding: 12px 0; border-top: 1px solid var(--line); } .packline.full { opacity: .6; } .packline .packin { font-size: 13px; min-width: 84px; text-align: right; }
+.packmsg { padding: 14px 16px; border-radius: var(--r-tile); background: var(--gray); font-weight: 700; font-size: 17px; } .packmsg.ok { background: var(--gain-soft); color: var(--gain); } .packmsg.bad { background: var(--apr-soft); color: var(--apr); }
+.ordacts { gap: 6px; justify-content: flex-end; } .orditems { display: block; }
+@media (min-width: 900px) { .orditems { min-width: 230px; max-width: 400px; } .orditems .ellipsis { max-width: 300px !important; } .ordacts { max-width: 240px; margin-left: auto; } }
 dialog::backdrop { background: rgba(0,0,0,0.45); }
 dialog { --card-px: var(--sp-7); }
 .toast { position: fixed; left: 50%; bottom: var(--sp-7); transform: translateX(-50%); display: flex; align-items: center; min-height: var(--h-md); max-width: calc(100vw - 32px); background: var(--t1); color: var(--bg); padding: var(--sp-2) var(--sp-5); border-radius: var(--r-tile); font-weight: var(--fw-semi); z-index: 50; box-shadow: 0 8px 24px var(--sh); }

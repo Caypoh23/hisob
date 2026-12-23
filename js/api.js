@@ -161,6 +161,11 @@ export const api = {
 
   confirmOrder: id => uz(`/v1/fbs/order/${encodeURIComponent(id)}/confirm`, { method: 'POST' }),
 
+  // reason: OUT_OF_STOCK | OUT_OF_PACKAGE | OUT_OF_TIME | OTHER
+  cancelOrder: (id, reason, comment) => uz(`/v1/fbs/order/${encodeURIComponent(id)}/cancel`, { method: 'POST', body: { reason, ...(comment ? { comment } : {}) } }),
+  // PDF labels in base64. size: LARGE (58×40 mm) | BIG (43×25 mm)
+  label: async (id, size) => { const d = await uz(`/v1/fbs/order/${encodeURIComponent(id)}/labels/print`, { query: { size } }); return (d && d.document) || []; },
+
   finance: (shopIds, fromMs, toMs) => byUnit('hisob.finUnit', ['ms', 's'], u => paged(
     page => uz('/v1/finance/orders', { query: { shopIds, dateFrom: conv(fromMs, u), dateTo: conv(toMs, u), page, size: 1000, group: false } }),
     d => arr(d && d.orderItems).map(lean), d => d && d.totalElements, { size: 1000, max: 60 })),

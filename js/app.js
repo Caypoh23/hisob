@@ -1,13 +1,15 @@
-import { api, auth, ApiError, LOCAL, cancelPending, setProgress, limits } from './api.js?v=42';
-import * as C from './calc.js?v=42';
-import { esc, fs, fp, plural, timeHM, dateDM, dateLong, ico, orb, wordmark, thumb, delta, table, fitTables, sortTable, toast, ask, fmtMoney, moneyFields } from './ui.js?v=42';
-import { renderChat, bindChat, clearChat, syncFloat, refreshChat } from './chat.js?v=42';
-import { cache, keyFor } from './cache.js?v=42';
-import * as RV from './reviews.js?v=42';
-import { tgCard, tgAction, tgLoad, tgSyncPurchase, tgLinked } from './tg.js?v=42';
-import { adsSection } from './ads.js?v=42';
-import { pageSupply, supplyTodo, loadSupply, resetSupply } from './supply.js?v=42';
-import { ownCostsCard, ownCostsLine, pageStock, adLimitCard, moneyTodo, supply } from './money.js?v=42';
+import { api, auth, ApiError, LOCAL, cancelPending, setProgress, limits } from './api.js?v=43';
+import * as C from './calc.js?v=43';
+import { esc, fs, fp, plural, timeHM, dateDM, dateLong, ico, orb, wordmark, thumb, delta, table, fitTables, sortTable, toast, ask, fmtMoney, moneyFields } from './ui.js?v=43';
+import { renderChat, bindChat, clearChat, syncFloat, refreshChat } from './chat.js?v=43';
+import { cache, keyFor } from './cache.js?v=43';
+import * as RV from './reviews.js?v=43';
+import { tgCard, tgAction, tgLoad, tgSyncPurchase, tgLinked } from './tg.js?v=43';
+import { adsSection } from './ads.js?v=43';
+import { pagePrices, priceTodo, floorStop } from './pricer.js?v=43';
+import { packHead, packCell, packNote, packTodo, remindBtn } from './pack.js?v=43';
+import { pageSupply, supplyTodo, loadSupply, resetSupply } from './supply.js?v=43';
+import { ownCostsCard, ownCostsLine, pageStock, adLimitCard, moneyTodo, supply } from './money.js?v=43';
 
 const DAY = C.DAY;
 export const S = {
@@ -45,7 +47,7 @@ function stockAlerts() {
   return { out: low.filter(x => x.e.stock <= 0).sort((a, b) => b.e.perDay - a.e.perDay), soon: low.filter(x => x.e.stock > 0).sort((a, b) => a.e.days - b.e.days) };
 }
 
-const ORDER_ERR = { 'seller-order-01': 'заказ не найден', 'seller-order-02': 'заказ уже не новый — его подтвердили или отменили', 'seller-order-03': 'срок подтверждения истёк' };
+const ORDER_ERR = { 'seller-order-01': 'заказ не найден', 'seller-order-02': 'статус заказа уже изменился, обновите список', 'seller-order-03': 'срок подтверждения истёк', 'seller-order-12': 'Uzum не принял эту причину отмены', 'seller-order-13': 'заказ уже отменён', 'seller-order-14': 'печать этикеток у Uzum сейчас не работает, попробуйте позже', 'seller-order-15': 'сначала внесите коды маркировки в кабинете Uzum' };
 export function errText(e, write = false) {
   if (!(e instanceof ApiError)) return String((e && e.message) || e);
   if (e.daily) return `Дневной лимит запросов к Uzum для этого ключа исчерпан${limits.dayLimit ? ` (${limits.dayLimit} в день)` : ''}. Обновить данные получится завтра.`;
@@ -55,6 +57,7 @@ export function errText(e, write = false) {
   if (e.status === 401) return 'Uzum не принял ключ';
   if (e.status === 403) return write ? 'У ключа нет права на изменения. Включите его в кабинете Uzum → Настройки → Ключи API.' : 'Uzum не дал доступ: ключ не найден, выключен или не открывает этот магазин';
   if (e.status === 429) return 'Uzum просит подождать: слишком много запросов. Попробуйте через минуту.';
+  if (e.status === 404 && /не пересылает/.test(e.detail)) return LOCAL ? 'это действие новое: закройте Hisob и запустите его заново (start.command)' : 'заработает после обновления сервера Hisob';
   if (ORDER_ERR[e.code]) return ORDER_ERR[e.code].charAt(0).toUpperCase() + ORDER_ERR[e.code].slice(1);
   return `Uzum ответил ошибкой ${e.message}`;
 }
@@ -289,8 +292,8 @@ function toolbar(r = S.range) {
 
 // ---------------- shell ----------------
 // [page, icon, name, short name for the narrow menu]. On a phone those in MORE sit under «Ещё», the others are tabs.
-const PAGES = [['home', 'home', 'Сводка'], ['orders', 'bag', 'Заказы'], ['products', 'box', 'Товары'], ['stock', 'table', 'Остатки'], ['supply', 'truck', 'Накладные и потери', 'Накладные'], ['finance', 'chart', 'Финансы'], ['ads', 'tag', 'Реклама'], ['returns', 'undo', 'Возвраты и отзывы', 'Возвраты']];
-const MORE = ['stock', 'supply', 'ads', 'returns', 'ai', 'settings'];
+const PAGES = [['home', 'home', 'Сводка'], ['orders', 'bag', 'Заказы'], ['products', 'box', 'Товары'], ['prices', 'percent', 'Цены'], ['stock', 'table', 'Остатки'], ['supply', 'truck', 'Накладные и потери', 'Накладные'], ['finance', 'chart', 'Финансы'], ['ads', 'tag', 'Реклама'], ['returns', 'undo', 'Возвраты и отзывы', 'Возвраты']];
+const MORE = ['prices', 'stock', 'supply', 'ads', 'returns', 'ai', 'settings'];
 function shopSelect(style = '') {
   const all = S.shops.length > 1 ? `<option value="all" ${S.shopSel === 'all' ? 'selected' : ''}>Все магазины</option>` : '';
   return `<select data-act="shop" aria-label="Магазин" style="${style}">${all}${S.shops.map(s => `<option value="${esc(s.id)}" ${String(S.shopSel) === String(s.id) ? 'selected' : ''}>${esc(s.name || 'Магазин ' + s.id)}</option>`).join('')}</select>`;
@@ -449,12 +452,12 @@ function todoCard() {
     const bad = reviewProducts().flatMap(p => { const R = RV.get(p.productId); return R ? R.list.filter(r => RV.isBad(r) && !r.reply && r.date >= Date.now() - 30 * DAY).map(r => ({ r, p })) : []; });
     if (bad.length) items.push([ico('info', 20, 'var(--apr)'), `${bad.length} ${plural(bad.length, 'плохой отзыв', 'плохих отзыва', 'плохих отзывов')} за 30 дней без ответа`, [...new Set(bad.map(x => x.p.s.title))].slice(0, 2).map(esc).join('; '), '#returns']);
   }
-  items.push(...moneyTodo(), ...supplyTodo());
+  items.push(...packTodo(), ...priceTodo(), ...moneyTodo(), ...supplyTodo());
   const np = S.skus.filter(s => C.purchaseOf(s, null) === null);
   if (np.length) items.push([ico('tag', 20, 'var(--ai)'), `Нет закупки у ${np.length} ${plural(np.length, 'товара', 'товаров', 'товаров')}`, 'без неё прибыль не посчитать', '#products', 'nopurchase']);
   const def = S.skus.filter(s => s.defected + s.missing > 0);
   if (def.length) items.push([ico('info', 20, 'var(--apr)'), `Брак или недостача у ${def.length} ${plural(def.length, 'товара', 'товаров', 'товаров')}`, 'по данным склада Uzum', '#supply']);
-  const body = items.length ? items.map(([i, t, s, h, f], k) => `<a href="${h}" ${f ? `data-filter="${f}"` : ''} class="row" style="gap:14px;padding:14px 0;text-decoration:none;${k ? 'border-top:1px solid var(--line)' : ''}"><span class="thumb">${i}</span><span class="col grow" style="gap:2px"><b>${t}</b><span class="muted ellipsis" style="font-size:14px">${s}</span></span>${ico('chev', 16, 'var(--t3)')}</a>`).join('') : '<div class="empty">Всё сделано</div>';
+  const body = items.length ? items.map(([i, t, s, h, f, tab], k) => `<a href="${h}" ${f ? `data-filter="${f}"` : ''} ${tab ? `data-otab="${tab}"` : ''} class="row" style="gap:14px;padding:14px 0;text-decoration:none;${k ? 'border-top:1px solid var(--line)' : ''}"><span class="thumb">${i}</span><span class="col grow" style="gap:2px"><b>${t}</b><span class="muted ellipsis" style="font-size:14px">${s}</span></span>${ico('chev', 16, 'var(--t3)')}</a>`).join('') : '<div class="empty">Всё сделано</div>';
   return `<section class="card"><h2>Нужно сделать</h2><div class="col">${body}</div></section>`;
 }
 
@@ -511,7 +514,23 @@ async function loadOrders(key) {
     if (my !== gen) return;
     S.ordersCache[key] = { error: errText(e) };
   }
-  if (S.page === 'orders' && S.ordersTab === key) render();
+  if ((S.page === 'orders' && S.ordersTab === key) || (S.page === 'home' && key === 'packing')) render();
+}
+// The orders of a tab that are loaded, of the chosen shop. needOrders loads them; again: new and packing orders afresh, quietly.
+export const ordersOf = key => (key === 'new' ? S.orders : Array.isArray(S.ordersCache[key]) ? byShop(S.ordersCache[key]) : []);
+export async function needOrders(key, again = false) {
+  if (!S.shops.length) return;
+  if (!again) { if (S.ordersCache[key] === undefined) await loadOrders(key); return; }
+  const my = gen, [fresh, list] = await Promise.all([api.fbsOrders(allShopIds(), 'CREATED'), api.fbsOrders(allShopIds(), OTABS.find(t => t[0] === key)[2])]);
+  if (my !== gen) return;
+  S.all.orders = sortOrders(fresh.map(attachOrder)); applyShop(); S.ordersCache.new = S.all.orders; S.ordersCache[key] = sortOrders(list.map(attachOrder));
+  if (['orders', 'home'].includes(S.page) && !document.querySelector('dialog[open]')) render();
+}
+export function dropOrder(id) { // cancelled in Uzum: out of the open lists; «Отмены» loads again when opened
+  const no = o => String(o.id) !== String(id);
+  S.all.orders = S.all.orders.filter(no); applyShop(); S.ordersCache.new = S.all.orders;
+  for (const k of ['packing', 'pending']) if (Array.isArray(S.ordersCache[k])) S.ordersCache[k] = S.ordersCache[k].filter(no);
+  delete S.ordersCache.canceled; render();
 }
 const minutes = left => (left >= 60 ? Math.floor(left / 60) + ' ч ' : '') + (left % 60) + ' мин';
 function pageOrders() {
@@ -537,14 +556,14 @@ function pageOrders() {
       else if ((key === 'packing' || key === 'pending') && du) when = `<span class="${du - now < 3 * 3600000 ? 'apr' : ''}" style="font-weight:700">${dateDM(du)}, ${timeHM(du)}</span>`;
       else when = `<span class="muted">${created ? dateDM(created) + ', ' + timeHM(created) : '—'}</span>`;
       const sum = C.num(o.price) ?? (o.orderItems || []).reduce((s, it) => s + (C.num(it.sellerPrice) ?? C.num(it.price) ?? 0) * (C.num(it.amount) || 1), 0);
-      return [`<b class="num">№ ${esc(o.id)}</b>`, items || '<span class="muted">—</span>', fs(sum), `<span class="pill idle">${esc(o.scheme || 'FBS')}</span>`, when, key === 'new' ? `<button class="btn pri sm" data-act="confirm" data-id="${esc(o.id)}">${ico('check', 16)}Подтвердить</button>` : ''];
+      return [`<b class="num">№ ${esc(o.id)}</b>`, `<span class="orditems">${items || '<span class="muted">—</span>'}${packNote(o)}</span>`, fs(sum), `<span class="pill idle">${esc(o.scheme || 'FBS')}</span>`, when, `<span class="row wrap ordacts">${key === 'new' ? `<button class="btn pri sm" data-act="confirm" data-id="${esc(o.id)}">${ico('check', 16)}Подтвердить</button>` : ''}${packCell(key, o)}</span>`];
     });
     const whenTitle = key === 'new' ? 'Осталось' : key === 'packing' || key === 'pending' ? 'Сдать до' : 'Создан';
-    body = table([{ t: 'Заказ' }, { t: 'Товары', w: 1 }, { t: 'Сумма, сум', r: 1 }, { t: 'Схема', title: 'FBS — со своего склада, DBS — своя доставка' }, { t: whenTitle, r: 1 }, { t: '', r: 1 }], rows, { stack: true })
+    body = table([{ t: 'Заказ' }, { t: 'Товары' }, { t: 'Сумма, сум', r: 1 }, { t: 'Схема', title: 'FBS — со своего склада, DBS — своя доставка' }, { t: whenTitle, r: 1 }, { t: '', r: 1 }], rows, { stack: true })
       + (list.truncated ? '<span class="foot">Показаны первые 1000 заказов.</span>' : '');
   }
   const all = key === 'new' && Array.isArray(list) && list.length > 1 ? `<button class="btn pri" data-act="confirmAll">${ico('check', 18)}Подтвердить все ${list.length}</button>` : '';
-  return `${head('Заказы', '<span title="FBS — со своего склада, DBS — своя доставка. Заказы со склада Uzum (FBO) Uzum собирает сам">С вашего склада (FBS и DBS)</span> · ' + updated(), all)}${errBanner(['orders'])}
+  return `${head('Заказы', '<span title="FBS — со своего склада, DBS — своя доставка. Заказы со склада Uzum (FBO) Uzum собирает сам">С вашего склада (FBS и DBS)</span> · ' + updated(), all + (Array.isArray(list) && list.length ? packHead(key, list) : '') + (['new', 'packing'].includes(key) ? remindBtn() : ''))}${errBanner(['orders'])}
 <section class="card"><div class="chead">${seg}</div>${body}</section>${key === 'new' && Array.isArray(list) && list.length ? note('каждый новый заказ нужно подтвердить до срока, иначе Uzum его отменит. Подтверждение уходит в Uzum сразу.') : ''}`;
 }
 
@@ -618,7 +637,7 @@ export function priceMarks(e) {
   const at = m => (share + m < 1 ? Math.ceil(fixed / (1 - share - m) / 100) * 100 : null);
   return { share, even: at(0), m20: at(0.2), m30: at(0.3) };
 }
-const unitAt = (e, p) => p - e.purchase - (e.price ? e.comm / e.price * p : e.comm) - (e.logi || 0);
+export const unitAt = (e, p) => p - e.purchase - (e.price ? e.comm / e.price * p : e.comm) - (e.logi || 0);
 
 // ---------------- reviews ----------------
 const fr = v => (v === null || v === undefined || !Number.isFinite(+v) ? '—' : (+v).toLocaleString('ru-RU', { minimumFractionDigits: 1, maximumFractionDigits: 1 }));
@@ -767,7 +786,7 @@ async function draftReply(pid, rid) {
 // The prices a SKU really sold at, in order: sales one after another at about the same price (±2%) are one level,
 // and a level lasts until the next one starts. For each: units and profit per day — which price earned more.
 const PRICE_LOG = 'hisob.priceLog';
-const priceLog = () => { try { return JSON.parse(localStorage.getItem(PRICE_LOG) || '[]'); } catch { return []; } };
+export const priceLog = () => { try { return JSON.parse(localStorage.getItem(PRICE_LOG) || '[]'); } catch { return []; } };
 function logPrice(skuId, from, to) { const l = priceLog(); l.push({ sku: String(skuId), t: Date.now(), from: Math.round(from || 0), to: Math.round(to) }); try { localStorage.setItem(PRICE_LOG, JSON.stringify(l.slice(-500))); } catch { /* full */ } }
 export function priceLevels(s, now = Date.now()) {
   const pts = S.fin.filter(r => r._sku === s).map(r => ({ t: C.toMs(r.date ?? r.dateIssued), p: C.unitPrice(r), r })).filter(x => x.t && x.p > 0).sort((a, b) => a.t - b.t);
@@ -1008,7 +1027,7 @@ function dropDrillPeriod() {
   history.replaceState(null, '', h);
   if (cameFrom[old]) cameFrom[h] = cameFrom[old];
 }
-const PAGE_NAME = { home: 'Сводка', orders: 'Заказы', products: 'Товары', stock: 'Остатки', supply: 'Накладные и потери', finance: 'Финансы', ads: 'Реклама', returns: 'Возвраты и отзывы', ai: 'Помощник', settings: 'Подключения' };
+const PAGE_NAME = { home: 'Сводка', orders: 'Заказы', products: 'Товары', prices: 'Цены', stock: 'Остатки', supply: 'Накладные и потери', finance: 'Финансы', ads: 'Реклама', returns: 'Возвраты и отзывы', ai: 'Помощник', settings: 'Подключения' };
 function hashName(h, dflt = 'Назад') { const [p, k] = String(h || '').slice(1).split('/'); return p === 'drill' ? (DRILL[k] || 'Финансы') : p === 'product' ? 'Товар' : PAGE_NAME[p] || dflt; }
 
 // Every sale row of the period with exactly what the totals count from it: C.aggregate over that one row applies the
@@ -1235,7 +1254,7 @@ ${tgCard()}
 
 // ---------------- render ----------------
 // Shown until the first data arrives: the page's own shape in grey, so nothing jumps when the numbers come.
-const TITLES = { home: 'Сводка', orders: 'Заказы', products: 'Товары', product: 'Товар', stock: 'Остатки', supply: 'Накладные и потери', finance: 'Финансы', drill: 'Финансы', ads: 'Реклама', returns: 'Возвраты и отзывы', settings: 'Подключения' };
+const TITLES = { home: 'Сводка', orders: 'Заказы', products: 'Товары', prices: 'Цены', product: 'Товар', stock: 'Остатки', supply: 'Накладные и потери', finance: 'Финансы', drill: 'Финансы', ads: 'Реклама', returns: 'Возвраты и отзывы', settings: 'Подключения' };
 function skeleton() {
   const sk = (w, h = 14, r = 8) => `<span class="sk" style="width:${w};height:${h}px;border-radius:${r}px"></span>`;
   const kpi = '<div class="kpi">' + sk('45%') + sk('70%', 30) + sk('55%', 12) + '</div>', kpis = `<div class="kpis">${kpi.repeat(4)}</div>`;
@@ -1244,7 +1263,7 @@ function skeleton() {
   const page = S.page in TITLES ? S.page : 'home';
   const body = page === 'home' ? `${sk('100%', 64, 22)}${kpis}<div class="grid2">${card()}${rows(3)}</div>${rows(5)}` : page === 'finance' || page === 'drill' ? `${card(260)}${card()}` : rows(8);
   return `<header class="phead"><div class="col" style="gap:6px;min-width:0"><h1>${page === 'drill' ? esc(DRILL[drillRoute().metric]) : TITLES[page]}</h1><span class="sub" id="loadProgress">Загружаем данные Uzum…${S.progress ? ` ${S.progress} ${plural(S.progress, 'запрос', 'запроса', 'запросов')}` : ''}</span></div></header>
-${['settings', 'orders', 'stock', 'supply'].includes(page) ? '' : toolbar()}<div class="col skel" aria-busy="true" style="gap:28px">${body}</div>`;
+${['settings', 'orders', 'prices', 'stock', 'supply'].includes(page) ? '' : toolbar()}<div class="col skel" aria-busy="true" style="gap:28px">${body}</div>`;
 }
 
 function loginView(err = '') {
@@ -1296,7 +1315,7 @@ export function render() {
   // a new day: «today» and «this month» move, so everything is counted again before it is drawn
   if (S.periods && S.now && C.startOfDay(S.now) !== C.startOfDay(Date.now())) derive();
   const main = !S.periods ? skeleton()
-    : ({ home: pageHome, orders: pageOrders, products: pageProducts, product: () => pageProduct(sub), stock: pageStock, supply: pageSupply, finance: pageFinance, drill: pageDrill, ads: pageAds, returns: pageReturns, settings: pageSettings }[page] || pageHome)();
+    : ({ home: pageHome, orders: pageOrders, products: pageProducts, prices: pagePrices, product: () => pageProduct(sub), stock: pageStock, supply: pageSupply, finance: pageFinance, drill: pageDrill, ads: pageAds, returns: pageReturns, settings: pageSettings }[page] || pageHome)();
   const y = window.scrollY, fe = document.activeElement, fk = focusKey(fe), sel = fk && 'selectionStart' in fe ? [fe.selectionStart, fe.selectionEnd] : null;
   app.innerHTML = `<div class="app">${rail()}<main class="main"><div class="page">${main}</div></main></div>`;
   window.scrollTo(0, y);
@@ -1328,6 +1347,11 @@ document.addEventListener('scroll', e => { if (e.target.classList && e.target.cl
 window.addEventListener('resize', () => { segFit(); fitTables(); });
 
 // ---------------- actions ----------------
+// Sends one price to Uzum and remembers it. full: the crossed-out price, if it is above the selling one.
+export async function writePrice(s, v, full, was) {
+  await api.sendPrice(s.shopId, s.productId, [{ skuId: s.skuId, skuTitle: s.skuTitle || s.variant || s.title, fullPrice: full > v ? full : v, sellPrice: v }]);
+  logPrice(s.skuId, was, v); s.price = full > v ? full : v; s.setPrice = v; derive();
+}
 // Changes a price in Uzum after the seller's «да». Returns null if cancelled, else { ok, price | err }.
 export async function doPrice(skuId, preset) {
   const s = skuById(skuId); if (!s) return null;
@@ -1346,6 +1370,7 @@ ${(() => { const pm = priceMarks(e); const opts = pm ? [['Без убытка', 
     const upd = () => {
       const [p, f] = read();
       d.querySelectorAll('[data-setp]').forEach(c => c.setAttribute('aria-pressed', String(+c.dataset.setp === p)));
+      const stop = p ? floorStop(s, p) : null; if (stop) { pv.innerHTML = `<span class="apr">${esc(stop)}</span>`; return false; }
       if (f && p && f < p) { pv.innerHTML = '<span class="apr">Зачёркнутая цена не может быть меньше цены продажи.</span>'; return false; }
       if (p && e.purchase !== null && e.purchase !== undefined && e.comm !== null && e.comm !== undefined) {
         const u = unitAt(e, p);
@@ -1368,8 +1393,7 @@ ${(() => { const pm = priceMarks(e); const opts = pm ? [['Без убытка', 
   const go = await ask('Изменить цену в Uzum?', `«${esc(pn(s))}»: ${fs(was)} → <b>${fs(v)} сум</b>.<br>${fullTxt}<br>Покупатели увидят новую цену сразу.${big}`, [{ t: 'Отмена', v: '' }, { t: 'Да, изменить', v: 'ok', kind: 'pri' }]);
   if (go !== 'ok') return null;
   try {
-    await api.sendPrice(s.shopId, s.productId, [{ skuId: s.skuId, skuTitle: s.skuTitle || s.variant || s.title, fullPrice: full > v ? full : v, sellPrice: v }]);
-    logPrice(s.skuId, was, v); s.price = full > v ? full : v; s.setPrice = v; derive(); render(); toast('Цена изменена в Uzum');
+    await writePrice(s, v, full, was); render(); toast('Цена изменена в Uzum');
     return { ok: true, price: v, title: s.title };
   } catch (err) { const m = errText(err, true); toast('Не получилось: ' + m, 6000); return { ok: false, err: m, title: s.title }; }
 }
@@ -1497,6 +1521,7 @@ document.addEventListener('submit', async e => {
 });
 document.addEventListener('click', async e => {
   const q = e.target.closest('[data-q]'); if (q) sessionStorage.setItem('hisob.q', q.dataset.q);
+  const ot = e.target.closest('[data-otab]'); if (ot) { S.ordersTab = ot.dataset.otab; if (location.hash === '#orders') render(); }
   const f = e.target.closest('[data-filter]'); if (f) { S.prodFilter = f.dataset.filter; S.prodQuery = ''; S.prodLimit = 100; if (location.hash === '#products') render(); }
   const b = e.target.closest('[data-act]'); if (!b || b.tagName === 'FORM') return;
   const act = b.dataset.act;
