@@ -2,14 +2,14 @@
 // Uzum's official API has no methods for ads. Hisob says which bid to set; the seller sets it in the cabinet and presses
 // «Готово», or the local Hisob server does it (autobid.js, autobid.py). The next charges show whether the new bid is really in force.
 // The advice always looks at the last 30 days; the tiles and the table follow the period chosen on the page.
-import { S, render, dtable, col, needBtn } from './app.js?v=58';
-import { form, field, buttons, withOwn, adMonth, adBudget, adMonthName } from './money.js?v=58';
-import { adsReport, inShopSkus, skusOf, pctTxt, keywordsCard, adProducts } from './ads.js?v=58';
-import { auto, autoPill, autoRows, autoFold, marketFold, hoursOn, topList, cabAds, cabDo, isAuto } from './autobid.js?v=58';
-import { MODES, shopMode, ownMode, adMode, setMode, adTarget, setAdTarget } from './adrules.js?v=58';
-import { lift, hours, TEST, DAYS } from './adlab.js?v=58';
-import * as C from './calc.js?v=58';
-import { esc, fs, fp, plural, thumb, ico, toast, dateDM, delta } from './ui.js?v=58';
+import { S, render, dtable, col, needBtn } from './app.js?v=59';
+import { form, field, buttons, withOwn, adMonth, adBudget, adMonthName } from './money.js?v=59';
+import { adsReport, inShopSkus, skusOf, pctTxt, keywordsCard, adProducts } from './ads.js?v=59';
+import { auto, autoPill, autoRows, autoFold, marketFold, hoursOn, topList, cabAds, cabDo, isAuto } from './autobid.js?v=59';
+import { MODES, shopMode, ownMode, adMode, setMode, adTarget, setAdTarget } from './adrules.js?v=59';
+import { lift, hours, TEST, DAYS } from './adlab.js?v=59';
+import * as C from './calc.js?v=59';
+import { esc, fs, fp, plural, thumb, ico, toast, dateDM, delta } from './ui.js?v=59';
 
 const DAY = C.DAY, LOG = 'hisob.adlog', TOP = 'hisob.adtop', CABINET = 'https://seller.uzum.uz/';
 const LOW = 7;        // days of stock: fewer — the goods sell out without ads
@@ -144,8 +144,8 @@ function planCard(P) {
   const save = P.actions.reduce((s, a) => s + (a.save || 0), 0), wait = [...P.state.values()].filter(v => v === 'wait').length;
   const b = adBudget(), D = auto.data, own = D && D.signed && D.mode === 'on', stage = own ? D.stage : b && b.stage;
   const month = stage && !own ? `<div class="adrow"><span class="col grow" style="gap:3px"><b class="adname">${stage === 'stop' ? 'Лимит на месяц потрачен' : 'Лимита до конца месяца не хватит'}</b><span class="t2" style="font-size:14px">${stage === 'stop' ? 'Остановите рекламу до нового месяца или поднимите лимит.' : 'Снизьте ставки или поднимите лимит.'}</span></span><span class="adbtns"><button class="btn ghost sm" data-money-act="limit">Изменить лимит</button></span></div>` : '';
-  const body = stage === 'stop' && own && !P.actions.length ? '<div class="empty" style="padding:0;text-align:left">Лимит потрачен, реклама остановлена до конца месяца. Делать ничего не нужно.</div>' : P.actions.length ? fold('adall', P.actions.map(actionRow), 3)
-    : `<div class="empty" style="padding:0;text-align:left">${!P.R.products.some(g => g.productId) ? 'За 30 дней списаний за «Буст заказов» нет. Ниже видно, какие товары стоит рекламировать.' : wait ? `Всё сделано. Ждём результат по ${fs(wait)} ${plural(wait, 'товару', 'товарам', 'товарам')}.` : 'Менять ничего не нужно: реклама укладывается в вашу цель.'}</div>`;
+  const body = stage === 'stop' && own && !P.actions.length ? '<div class="okline">Лимит потрачен, реклама остановлена до конца месяца. Делать ничего не нужно.</div>' : P.actions.length ? fold('adall', P.actions.map(actionRow), 3)
+    : `<div class="okline">${ico('check', 20, 'var(--gain)')}${!P.R.products.some(g => g.productId) ? 'За 30 дней списаний за «Буст заказов» нет. Ниже видно, какие товары стоит рекламировать.' : wait ? `Всё сделано. Ждём результат по ${fs(wait)} ${plural(wait, 'товару', 'товарам', 'товарам')}.` : 'Менять ничего не нужно: реклама укладывается в вашу цель.'}</div>`;
   return `<section class="card"><div class="chead"><h2>Что сделать сегодня</h2><label class="row" style="gap:10px"><span class="muted" style="font-size:14px">Цель</span>${goalSelect()}</label></div>
 <span class="muted" style="font-size:14px;margin-top:-8px">${goalText()}${save >= 1000 ? ` Советы ниже сберегут около <b class="gain">${fs(save)} сум</b> в месяц.` : ''}</span><div class="col">${month}${month && !P.actions.length ? '' : body}</div></section>`;
 }

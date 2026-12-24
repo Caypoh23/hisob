@@ -2,13 +2,13 @@
 // in the cabinet, where it has a sign-in of its own. The page gives it the ceiling of the bid and the days of stock of
 // every product, shows what it did and lets the seller start or stop it. The published site has no such server: there
 // the card only says where the autobid lives, and everything else in «Реклама» works as before.
-import { S, render, dtable, col } from './app.js?v=58';
-import { form, field, buttons, adBudget } from './money.js?v=58';
-import { skusOf, pctTxt } from './ads.js?v=58';
-import { capOf, evenOf, stockOf, mergeLog, goods, fold } from './adplan.js?v=58';
-import { adMode, adTarget } from './adrules.js?v=58';
-import { hours } from './adlab.js?v=58';
-import { esc, fs, fp, plural, ico, toast, ask, dateDM } from './ui.js?v=58';
+import { S, render, dtable, col } from './app.js?v=59';
+import { form, field, buttons, adBudget } from './money.js?v=59';
+import { skusOf, pctTxt } from './ads.js?v=59';
+import { capOf, evenOf, stockOf, mergeLog, goods, fold } from './adplan.js?v=59';
+import { adMode, adTarget } from './adrules.js?v=59';
+import { hours } from './adlab.js?v=59';
+import { esc, fs, fp, plural, ico, toast, ask, dateDM } from './ui.js?v=59';
 
 const HERE = ['localhost', '127.0.0.1'].includes(location.hostname) || !!window.HISOB_LOCAL, LOCAL = 'http://localhost:8787/app.html#ads', EVERY = 60e3, RESEND = 30 * 60e3;
 export const auto = { on: null, data: null, busy: false, at: 0, sent: '', sentAt: 0 };
@@ -94,7 +94,7 @@ export const autoPill = () => { if (typeof fetch === 'function') setTimeout(sync
 // The rows of «Как вести рекламу»: who changes the bids and what is going on now.
 export function autoRows(own) {
   if (HERE && auto.on === null) return '';
-  if (!HERE) return row('Автоставка', small(`Работает в Hisob на вашем компьютере: <a href="${LOCAL}">localhost:8787</a>. Здесь, на сайте, есть советы и отчёт.`));
+  if (!HERE) return ''; // the site gives advice and the report; bids are changed only by Hisob on the seller's own computer
   if (!auto.on) return row('Автоставка', small('Hisob на компьютере ещё не обновился. Закройте его окно и снова откройте start.command.'), btn('retry', 'Проверить ещё раз'));
   if (!auto.data.signed) return row('Автоставка', small('Чтобы менять ставки, Hisob нужен вход в кабинет Uzum. Он хранится только на этом компьютере.'), btn('signin', 'Войти в кабинет', 'pri'));
   const D = auto.data, live = D.ads.filter(a => a.status === 'ACTIVE').length, todo = D.mode === 'trial' ? D.ads.filter(a => a.act && a.act !== 'hold').length : 0;

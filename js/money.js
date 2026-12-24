@@ -1,12 +1,12 @@
 // The seller's own money: costs Uzum does not know about, stock («Остатки»: money in goods, slow goods, when to order)
 // and the monthly limit for ads. Counting is in calc.js; settings live in this browser only and never go to Uzum.
-import { S, render, dtable, col, C_NAME, head, updated, errBanner, expType, shopOf, needBtn, tabs, allDone, kpiTile, unitS, priceMarks } from './app.js?v=58';
-import { pickName, qtyCell, dueBtn, selBar, draftCards } from './draft.js?v=58';
-import { ownStockCard, ownTodo, ownCount } from './ownstock.js?v=58';
-import { adTodo } from './adplan.js?v=58';
-import { tail } from './adlab.js?v=58';
-import * as C from './calc.js?v=58';
-import { esc, fs, fp, plural, dateDM, dateLong, ico, toast, ask, moneyFields } from './ui.js?v=58';
+import { S, render, dtable, col, C_NAME, head, updated, errBanner, expType, shopOf, needBtn, tabs, allDone, kpiTile, unitS, priceMarks } from './app.js?v=59';
+import { pickName, qtyCell, dueBtn, selBar, draftCards } from './draft.js?v=59';
+import { ownStockCard, ownTodo, ownCount } from './ownstock.js?v=59';
+import { adTodo } from './adplan.js?v=59';
+import { tail } from './adlab.js?v=59';
+import * as C from './calc.js?v=59';
+import { esc, fs, fp, plural, dateDM, dateLong, ico, toast, ask, moneyFields } from './ui.js?v=59';
 
 const TERMS = [1, 3, 7, 14, 21, 30, 60, 90]; // days to choose from in «Когда заказывать»
 const DAY = C.DAY, AHEAD = 60; // orders further than AHEAD days away are not listed: the pace of sales will change by then
@@ -170,7 +170,7 @@ function slowPage(held, slow) {
     col('even', 'Без убытка от, сум', h => { const m = out(h); return m ? m.even : null; }, h => { const m = out(h); return m && m.even ? fs(m.even) : '<span class="muted">—</span>'; }, { title: 'Ниже этой цены продажа приносит убыток: закупка, комиссия и логистика' }),
     { k: 'act', t: '', lbl: '', v: () => null, r: 1, h: h => `<button class="btn ghost sm" data-act="price" data-sku="${esc(h.sku.skuId)}">Снизить цену</button>` }];
   return `<div class="kpis three">${kpiTile('Заморожено', fs(sum) + unitS('сум'), '', money ? `${fp(sum / money * 100, 0)} всех денег в остатках` : '')}${kpiTile('Позиций', fs(slow.length), '', `${fs(total(slow, h => h.stock))} шт на складах`)}${kpiTile('Без продаж 30 дней', fs(slow.filter(h => h.idle).length), '', `остальных хватит дольше чем на ${C.SLOW_DAYS} дней`)}</div>
-<section class="card"><div class="chead"><h2>Не продаётся</h2><span class="muted">сначала там, где больше денег</span></div>${dtable('slow', cols, slow, { sort: { k: 'value', dir: 'desc' }, lim: 20 })}
+<section class="card"><div class="chead"><h2>Залежавшийся товар</h2><span class="muted">сначала там, где больше денег</span></div>${dtable('slow', cols, slow, { sort: { k: 'value', dir: 'desc' }, lim: 20 })}
 <span class="foot">Сюда попадает товар с остатком, который не продавался 30 дней или при нынешних продажах лежит дольше ${C.SLOW_DAYS} дней. Новый товар, который только приехал на склад, тоже может оказаться здесь.</span></section>`;
 }
 

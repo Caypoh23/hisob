@@ -1,14 +1,14 @@
-import { api, auth, ApiError, LOCAL, cancelPending, setProgress, limits } from './api.js?v=58';
-import * as C from './calc.js?v=58';
-import { esc, fs, fp, plural, timeHM, dateDM, dateLong, ico, orb, wordmark, thumb, delta, table, fitTables, sortTable, toast, ask, fmtMoney, moneyFields } from './ui.js?v=58';
-import { renderChat, bindChat, clearChat, syncFloat, refreshChat } from './chat.js?v=58';
-import { cache, keyFor } from './cache.js?v=58';
-import * as RV from './reviews.js?v=58';
-import { tgCard, tgAction, tgLoad, tgSyncPurchase, tgLinked } from './tg.js?v=58';
-import { adsSection } from './adplan.js?v=58';
-import { pageSupply, supplyTodo, loadSupply, resetSupply } from './supply.js?v=58';
-import { ownCostsCard, ownCostsLine, pageStock, moneyTodo, supply } from './money.js?v=58';
-import { pageMarket, marketTodo, marketMine } from './market.js?v=58';
+import { api, auth, ApiError, LOCAL, cancelPending, setProgress, limits } from './api.js?v=59';
+import * as C from './calc.js?v=59';
+import { esc, fs, fp, plural, timeHM, dateDM, dateLong, ico, orb, wordmark, thumb, delta, table, fitTables, sortTable, toast, ask, fmtMoney, moneyFields } from './ui.js?v=59';
+import { renderChat, bindChat, clearChat, syncFloat, refreshChat } from './chat.js?v=59';
+import { cache, keyFor } from './cache.js?v=59';
+import * as RV from './reviews.js?v=59';
+import { tgCard, tgAction, tgLoad, tgSyncPurchase, tgLinked } from './tg.js?v=59';
+import { adsSection } from './adplan.js?v=59';
+import { pageSupply, supplyTodo, loadSupply, resetSupply } from './supply.js?v=59';
+import { ownCostsCard, ownCostsLine, pageStock, moneyTodo, supply } from './money.js?v=59';
+import { pageMarket, marketTodo, marketMine } from './market.js?v=59';
 
 const DAY = C.DAY;
 export const S = {
@@ -217,6 +217,8 @@ async function extendTo(rf) {
   render(); save();
 }
 
+// Without a cost the profit of this product is unknown, and it matters: it is in stock or it was sold. An old card with neither is not a task.
+export const needsCost = s => C.purchaseOf(s, null) === null && ((s.stockFbo || 0) + (s.stockFbs || 0) > 0 || !!(S.sold && S.sold.has(s)));
 export function derive() {
   const now = Date.now();
   // every page counts «today» and «this month» up to this same moment, so a number and its breakdown always agree
@@ -231,6 +233,7 @@ export function derive() {
   S.sumR = C.summary(S.fin, S.payments, f, t, S.finIdx);
   S.sumPrev = S.loadedFrom && pf >= S.loadedFrom ? C.summary(S.fin, S.payments, pf, pt, S.finIdx) : null;
   S.econ = new Map(S.skus.map(s => [s.skuId, C.unitEconomics(s, statsOf(s), S.days30)]));
+  S.sold = new Set(S.fin.filter(r => r._sku && r.status !== 'CANCELED').map(r => r._sku));
   marketMine();
 }
 
@@ -442,7 +445,7 @@ function todoCard() {
     if (bad.length) items.push([ico('info', 20, 'var(--apr)'), `${bad.length} ${plural(bad.length, 'плохой отзыв', 'плохих отзыва', 'плохих отзывов')} за 30 дней без ответа`, [...new Set(bad.map(x => x.p.s.title))].slice(0, 2).map(esc).join('; '), '#returns/reviews']);
   }
   items.push(...moneyTodo(), ...supplyTodo(), ...marketTodo());
-  const np = S.skus.filter(s => C.purchaseOf(s, null) === null);
+  const np = S.skus.filter(needsCost);
   // while many products have no cost, the profit on this page is wrong: that comes before everything
   if (np.length) items[np.length > S.skus.length * 0.2 ? 'unshift' : 'push']([ico('tag', 20, 'var(--ai)'), `Нет закупки у ${np.length} ${plural(np.length, 'товара', 'товаров', 'товаров')}`, 'без неё прибыль не посчитать', '#products', 'nopurchase']);
   const def = S.skus.filter(s => s.defected + s.missing > 0);
@@ -526,7 +529,7 @@ function pageOrders() {
     const dl = o => (key === 'new' ? C.toMs(o.acceptUntil) : key === 'packing' || key === 'pending' ? C.toMs(o.deliverUntil) : null);
     const sorted = list.slice().sort((a, b) => { const x = dl(a), y = dl(b); if (x !== null || y !== null) return (x ?? Infinity) - (y ?? Infinity); return (C.toMs(b.dateCreated) || 0) - (C.toMs(a.dateCreated) || 0); });
     const rows = sorted.map(o => {
-      const items = (o.orderItems || []).map(it => { const s = it._sku; return plink(s, `${thumb(s && s.image)}<span class="col" style="min-width:0"><b class="ellipsis" style="max-width:340px">${esc(it.productTitle || (s && s.title) || it.skuTitle || it.title || 'Товар')}</b><span class="muted" style="font-size:13px">${esc([it.skuCharValue || (s && s.variant) || it.skuTitle || '', (C.num(it.amount) || 1) + ' шт'].filter(Boolean).join(' · '))}</span></span>`); }).join('<span style="height:8px;display:block"></span>');
+      const items = (o.orderItems || []).map(it => { const s = it._sku; return plink(s, `${thumb(s && s.image)}<span class="col" style="min-width:0"><b class="ellipsis">${esc(it.productTitle || (s && s.title) || it.skuTitle || it.title || 'Товар')}</b><span class="muted" style="font-size:13px">${esc([it.skuCharValue || (s && s.variant) || it.skuTitle || '', (C.num(it.amount) || 1) + ' шт'].filter(Boolean).join(' · '))}</span></span>`); }).join('<span style="height:8px;display:block"></span>');
       const created = C.toMs(o.dateCreated), au = C.toMs(o.acceptUntil), du = C.toMs(o.deliverUntil);
       let when;
       if (key === 'new' && au) { const left = Math.round((au - now) / 60000); when = left <= 0 ? `<span class="apr" style="font-weight:700">срок вышел</span><br><span class="muted" style="font-size:12px">Uzum может отменить — подтвердите сейчас</span>` : `<span class="${left < 60 ? 'apr' : ''}" style="font-weight:700">${minutes(left)}</span>`; }
@@ -536,7 +539,7 @@ function pageOrders() {
       return [`<b class="num">№ ${esc(o.id)}</b>`, items || '<span class="muted">—</span>', fs(sum), `<span class="pill idle">${esc(o.scheme || 'FBS')}</span>`, when, key === 'new' ? `<button class="btn pri sm" data-act="confirm" data-id="${esc(o.id)}">${ico('check', 16)}Подтвердить</button>` : ''];
     });
     const whenTitle = key === 'new' ? 'Осталось' : key === 'packing' || key === 'pending' ? 'Сдать до' : 'Создан';
-    body = table([{ t: 'Заказ' }, { t: 'Товары', w: 1 }, { t: 'Сумма, сум', r: 1 }, { t: 'Схема', title: 'FBS — со своего склада, DBS — своя доставка' }, { t: whenTitle, r: 1, w: key === 'new' }, { t: '', r: 1 }], rows, { stack: true })
+    body = table([{ t: 'Заказ' }, { t: 'Товары', lbl: '', w: 1 }, { t: 'Сумма, сум', r: 1 }, { t: 'Схема', title: 'FBS — со своего склада, DBS — своя доставка' }, { t: whenTitle, r: 1, w: key === 'new' }, { t: '', r: 1 }], rows, { stack: true })
       + (list.truncated ? '<span class="foot">Показаны первые 1000 заказов.</span>' : '');
   }
   const all = key === 'new' && Array.isArray(list) && list.length > 1 ? `<button class="btn pri" data-act="confirmAll">${ico('check', 18)}Подтвердить все ${list.length}</button>` : '';
@@ -551,7 +554,7 @@ function lastSales() {
   return `<section class="card"><div class="chead"><a class="plink row" href="#drill/orders" style="gap:6px"><h2>Последние продажи</h2>${ico('chev', 16, 'var(--t3)')}</a><span class="muted">со всех складов, FBO тоже</span></div>${table([{ t: 'Товар' }, { t: 'Когда' }, { t: 'Статус' }, { t: 'Шт', r: 1 }, { t: 'Сумма, сум', r: 1 }, { t: 'Прибыль, сум', r: 1, title: 'Выплата Uzum − закупка, до общих расходов магазина' }], rows.map(it => {
     const t = C.toMs(it.date), a = C.aggregate([it], -Infinity, Infinity), k = it._sku, off = it.status === 'CANCELED', no = a.noPurchaseUnits > 0;
     return [plink(k, `${thumb((k && k.image) || C.imgOf(it.productImage))}<span class="col" style="min-width:0"><b class="ellipsis">${esc((k && k.title) || it.productTitle || 'Товар')}</b><span class="muted" style="font-size:13px">${esc(k ? k.variant || k.code : it.skuCharValue || '')}</span></span>`),
-      `<span style="white-space:nowrap">${day(t)}, ${timeHM(t)}</span>`, ROW_STATUS(it), fs(C.num(it.amount) || 0), off ? '<span class="muted">—</span>' : fs(a.revenue), off || no ? '<span class="muted">—</span>' : `<b class="${a.profit < 0 ? 'apr' : 'gain'}">${a.profit > 0 ? '+' : ''}${fs(a.profit)}</b>`];
+      `<span style="white-space:nowrap">${day(t)}, ${timeHM(t)}</span>`, ROW_STATUS(it), fs(C.num(it.amount) || C.num(it.cancelled) || 1), off ? '<span class="muted">—</span>' : fs(a.revenue), off || no ? '<span class="muted">—</span>' : `<b class="${a.profit < 0 ? 'apr' : 'gain'}">${a.profit > 0 ? '+' : ''}${fs(a.profit)}</b>`];
   }), { stack: true })}</section>`;
 }
 
@@ -579,7 +582,7 @@ function colPicker() {
   const p = pcolPrefs();
   return `<details class="colpick" data-keep="colpick"${S.open.colpick ? ' open' : ''}><summary class="btn ghost sm">${ico('table', 16)}Колонки</summary><div class="colpick-p" role="group" aria-label="Колонки таблицы">${PCOLS.filter(c => !c.fixed).map(c => `<label><input type="checkbox" data-act="pcol" data-k="${c.k}" ${pcolOn(c, p) ? 'checked' : ''}>${esc(c.t)}</label>`).join('')}<button class="btn ghost sm" type="button" data-act="pcolreset">Как было</button></div></details>`;
 }
-const PFILTERS = { all: () => true, neg: x => x.e.unit !== null && x.e.unit < 0, low: x => x.e.days !== null && x.e.days <= 14, nopurchase: x => x.e.purchase === null };
+const PFILTERS = { all: () => true, neg: x => x.e.unit !== null && x.e.unit < 0, low: x => x.e.days !== null && x.e.days <= 14, nopurchase: x => needsCost(x.s) };
 function pageProducts() {
   const q = S.prodQuery.trim().toLowerCase();
   const base = S.skus.map(s => ({ s, e: S.econ.get(s.skuId), sr: S.statsR.get(C.skuKey(s.skuId)) }));
@@ -662,7 +665,7 @@ function whCard() {
   const mine = W.list.filter(x => whSkus(x).length), open = mine.filter(whOpen).sort((a, b) => (a.timeSlotReservation ? a.timeSlotReservation.timeFrom : Infinity) - (b.timeSlotReservation ? b.timeSlotReservation.timeFrom : Infinity));
   const when = t => `${dateDM(t)}, ${timeHM(t)}`;
   const paid = x => { const p = x.paidStorage; if (!p) return ''; if (p.status === 'ACTIVE') return `<span class="pill bad">платное хранение идёт с ${dateDM(p.startDate)}</span>`; if (p.status === 'PENDING' && p.startDate) return p.startDate <= Date.now() ? `<span class="pill bad">платное хранение с ${when(p.startDate)}</span>` : `<span class="pill idle">заберите до ${when(p.startDate)} — потом платное хранение</span>`; if (p.status === 'EXPIRED') return '<span class="pill bad">срок хранения истёк</span>'; return ''; };
-  const items = x => whSkus(x).map(i => { const s = skuById(i.skuId); return `<div class="row wh-item" style="gap:10px">${s ? plink(s, `${thumb(s.image)}<span class="col" style="min-width:0"><b class="ellipsis" style="max-width:320px">${esc(s.title)}</b><span class="muted" style="font-size:13px">${esc(s.variant || s.code)}</span></span>`) : `<span class="pname">${thumb('')}<b>${esc(i.productTitle || i.skuTitle)}</b></span>`}<b class="num" style="margin-left:auto">${fs(i.amount)} шт</b></div>`; }).join('');
+  const items = x => whSkus(x).map(i => { const s = skuById(i.skuId); return `<div class="row wh-item" style="gap:10px">${s ? plink(s, `${thumb(s.image)}<span class="col" style="min-width:0"><b class="ellipsis">${esc(s.title)}</b><span class="muted" style="font-size:13px">${esc(s.variant || s.code)}</span></span>`) : `<span class="pname">${thumb('')}<b>${esc(i.productTitle || i.skuTitle)}</b></span>`}<b class="num" style="margin-left:auto">${fs(i.amount)} шт</b></div>`; }).join('');
   const cards = open.map(x => { const n = whSkus(x).reduce((a, i) => a + (i.amount || 0), 0), sl = x.timeSlotReservation; return `<div class="wh"><div class="row wrap" style="gap:8px 12px"><b>${WH_TYPE[x.type] || esc(x.type || 'Возврат')} · ${fs(n)} шт</b><span class="pill ${x.status === 'ASSEMBLED' ? 'ok' : 'idle'}">${esc(WH_STATUS[x.status] || String(x.status || '').toLowerCase())}</span>${paid(x)}</div>
 <span class="muted" style="font-size:14px">${x.stock ? `Склад ${esc(x.stock.title || '')}${x.stock.address ? ' — ' + esc(x.stock.address) : ''}` : ''}${sl && sl.timeFrom ? ` · время вывоза ${when(sl.timeFrom)}–${timeHM(sl.timeTo || sl.timeFrom)}` : ''} · накладная от ${dateDM(x.dateCreated)}</span>${items(x)}</div>`; }).join('');
   const done = mine.filter(x => !whOpen(x)).sort((a, b) => (b.completedDate || b.canceledDate || b.dateCreated) - (a.completedDate || a.canceledDate || a.dateCreated)).slice(0, 15);
@@ -688,14 +691,14 @@ function returnsByProduct(from, to) {
 }
 // a date with the year when it is not this year: «17 февраля 2025»
 const dateY = t => new Date(t).toLocaleDateString('ru-RU', { day: 'numeric', month: 'long', timeZone: 'Asia/Tashkent', ...(new Date(t).getFullYear() !== new Date().getFullYear() ? { year: 'numeric' } : {}) });
-const reviewItem = (r, p) => `<div class="rv"><div class="rv-h">${stars(r.rating)}<span class="muted">${r.date ? dateY(r.date) : ''}</span>${p ? plink(p, `<b class="ellipsis" style="max-width:260px">${esc(p.title)}</b>`) : ''}<span class="pill ${r.reply ? 'idle' : 'bad'}" style="margin-left:auto">${r.reply ? 'есть ответ' : 'без ответа'}</span></div>
+const reviewItem = (r, p) => `<div class="rv"><div class="rv-h">${stars(r.rating)}<span class="muted">${r.date ? dateY(r.date) : ''}</span>${p ? plink(p, `<b class="ellipsis">${esc(p.title)}</b>`) : '<span class="grow"></span>'}<span class="pill ${r.reply ? 'idle' : 'bad'}">${r.reply ? 'есть ответ' : 'без ответа'}</span></div>
 ${r.text ? `<div class="rv-t">${esc(r.text)}</div>` : ''}${r.cons ? `<div class="rv-t"><span class="muted">Минусы:</span> ${esc(r.cons)}</div>` : ''}${r.pros ? `<div class="rv-t"><span class="muted">Плюсы:</span> ${esc(r.pros)}</div>` : ''}<div class="row wrap" style="gap:10px">${r.photos ? `<span class="muted" style="font-size:13px">${r.photos} фото</span>` : ''}${r.reply ? `<span class="muted" style="font-size:13px" title="${esc(r.reply.text)}">Ваш ответ: ${esc(r.reply.text.length > 90 ? r.reply.text.slice(0, 88) + '…' : r.reply.text)}</span>` : `<button class="btn ghost sm" data-act="rvdraft" data-pid="${esc((p && p.productId) || r._pid || '')}" data-rid="${esc(r.id)}">${ico('pencil', 14)}Черновик ответа</button>`}</div></div>`;
 const starBars = a => `<div class="col" style="gap:6px">${[5, 4, 3, 2, 1].map(k => `<div class="rv-bar"><span>${k} ★</span><span class="w-track"><i class="${k <= 3 ? 'neg' : ''}" style="width:${a.n ? (a.dist[k] / a.n * 100).toFixed(1) : 0}%"></i></span><b class="num">${fs(a.dist[k])}</b><span class="muted num">${a.n ? fp(a.dist[k] / a.n * 100, 0) : ''}</span></div>`).join('')}</div>`;
 function themeTable(a, rets, onlyBad = false) {
   const cause = {}; for (const [c, n] of Object.entries(rets || {})) { const k = RV.themeOfCause(c); if (k) cause[k] = (cause[k] || 0) + n; }
   const keys = new Set([...a.themes.map(t => t.key), ...Object.keys(cause)]);
   const rows = RV.THEMES.filter(t => keys.has(t.key)).map(t => { const x = a.themes.find(y => y.key === t.key) || { bad: 0, good: 0 }; return { t, bad: x.bad, good: x.good, ret: cause[t.key] || 0 }; }).filter(x => !onlyBad || x.bad || x.ret).sort((x, y) => (y.bad + y.ret) - (x.bad + x.ret) || y.good - x.good);
-  return rows.length ? table([{ t: 'О чём пишут' }, { t: 'В плохих отзывах', r: 1, title: 'Отзывы на 1–3 звезды, где есть слова на эту тему' }, { t: 'В хороших', r: 1, title: 'Отзывы на 4–5 звёзд' }, { t: 'Возвратов', r: 1, title: 'Возвраты после получения по этой причине за выбранный период' }],
+  return rows.length ? table([{ t: 'Тема' }, { t: 'В плохих отзывах', r: 1, title: 'Отзывы на 1–3 звезды, где есть слова на эту тему' }, { t: 'В хороших', r: 1, title: 'Отзывы на 4–5 звёзд' }, { t: 'Возвратов', r: 1, title: 'Возвраты после получения по этой причине за выбранный период' }],
     rows.map(x => [`<b>${esc(x.t.name)}</b>`, x.bad ? `<b class="apr">${fs(x.bad)}</b>` : '0', fs(x.good), x.t.ret ? (x.ret ? `<b class="apr">${fs(x.ret)}</b>` : '0') : '<span class="muted">—</span>'])) : '';
 }
 // Reviews of one product in two cards: the marks (they stand beside the returns) and what people complain about.
@@ -792,8 +795,8 @@ function priceCard(s) {
   if (lv.length < 2) return ''; // one price all the time: nothing to compare
   const log = priceLog().filter(x => x.sku === String(s.skuId)), few = L => L.days < 7 || L.units < 5;
   const shown = lv.slice(-8).reverse(), solid = lv.filter(L => !few(L) && L.units), best = solid.slice().sort((a, b) => b.profitDay - a.profitDay)[0], cur = lv[lv.length - 1];
-  const rows = shown.map(L => { const mine = log.filter(x => x.t >= L.from - DAY && x.t < L.until); return [`<b>${fs(L.price)}</b>${L.current ? ' <span class="pill idle">сейчас</span>' : ''}${L === best && solid.length > 1 ? ' <span class="pill ok" title="Больше всего прибыли в день">лучшая</span>' : ''}${mine.length ? `<br><span class="muted" style="font-size:12px">поставили в Hisob ${dateDM(mine[mine.length - 1].t)}</span>` : ''}`, `${dateDM(L.from)} — ${L.current ? 'сейчас' : dateDM(L.until)}`, fs(Math.round(L.days * 10) / 10 >= 1 ? Math.round(L.days) : 1), fs(L.units), L.units ? (L.unitsDay >= 1 ? fr(L.unitsDay) : `~1 за ${fs(Math.round(1 / L.unitsDay))} дн`) : '0', L.perUnit === null ? '—' : `<span class="${L.perUnit < 0 ? 'apr' : 'gain'}">${L.perUnit > 0 ? '+' : ''}${fs(L.perUnit)}</span>`, L.units ? `<b class="${L.profitDay < 0 ? 'apr' : ''}">${fs(L.profitDay)}</b>${few(L) ? ' <span class="muted" style="font-size:12px">мало данных</span>' : ''}` : '<span class="muted">0</span>']; });
-  const say = best && solid.length > 1 ? `Больше всего прибыли в день давала цена <b>${fs(best.price)} сум</b>: ${fs(best.profitDay)} сум в день, продавалось ${best.unitsDay >= 1 ? fr(best.unitsDay) + ' шт в день' : `около 1 шт за ${fs(Math.round(1 / best.unitsDay))} ${plural(Math.round(1 / best.unitsDay), 'день', 'дня', 'дней')}`}.${best !== cur ? ` Сейчас цена ${fs(cur.price)} сум${few(cur) ? ' — по ней пока мало продаж, чтобы сравнивать' : `: ${fs(cur.profitDay)} сум в день`}.` : ' Это нынешняя цена.'}` : lv.length > 1 ? 'Продаж пока мало, чтобы надёжно сравнить цены: смотрите на периоды без пометки «мало данных».' : '';
+  const rows = shown.map(L => { const mine = log.filter(x => x.t >= L.from - DAY && x.t < L.until); return [`<b>${fs(L.price)}</b>${L.current ? ' <span class="pill idle">сейчас</span>' : ''}${L === best && solid.length > 1 ? ' <span class="pill ok" title="Больше всего прибыли в день">лучшая</span>' : ''}${mine.length ? `<br><span class="muted" style="font-size:12px">поставили в Hisob ${dateDM(mine[mine.length - 1].t)}</span>` : ''}`, `${dateDM(L.from)} — ${L.current ? 'сейчас' : dateDM(L.until)}`, fs(Math.round(L.days * 10) / 10 >= 1 ? Math.round(L.days) : 1), fs(L.units), L.units ? (L.unitsDay >= 0.95 ? fr(L.unitsDay) : Math.round(1 / L.unitsDay) < 2 ? '~1' : `~1 за ${fs(Math.round(1 / L.unitsDay))} дн`) : '0', L.perUnit === null ? '—' : `<span class="${L.perUnit < 0 ? 'apr' : 'gain'}">${L.perUnit > 0 ? '+' : ''}${fs(L.perUnit)}</span>`, L.units ? `<b class="${L.profitDay < 0 ? 'apr' : ''}">${fs(L.profitDay)}</b>${few(L) ? ' <span class="muted" style="font-size:12px">мало данных</span>' : ''}` : '<span class="muted">0</span>']; });
+  const say = best && solid.length > 1 ? `Больше всего прибыли в день давала цена <b>${fs(best.price)} сум</b>: ${fs(best.profitDay)} сум в день, продавалось ${best.unitsDay >= 0.95 ? fr(best.unitsDay) + ' шт в день' : Math.round(1 / best.unitsDay) < 2 ? 'около 1 шт в день' : `около 1 шт за ${fs(Math.round(1 / best.unitsDay))} ${plural(Math.round(1 / best.unitsDay), 'день', 'дня', 'дней')}`}.${best !== cur ? ` Сейчас цена ${fs(cur.price)} сум${few(cur) ? ' — по ней пока мало продаж, чтобы сравнивать' : `: ${fs(cur.profitDay)} сум в день`}.` : ' Это нынешняя цена.'}` : lv.length > 1 ? 'Продаж пока мало, чтобы надёжно сравнить цены: смотрите на периоды без пометки «мало данных».' : '';
   return `<section class="card"><div class="chead"><h2>Цена и продажи</h2><span class="muted">${esc(dateDM(lv[0].from))} — сейчас</span></div>${say ? `<span style="font-size:15px">${say}</span>` : ''}
 ${table([{ t: 'Цена, сум' }, { t: 'Когда' }, { t: 'Дней', r: 1 }, { t: 'Продано, шт', r: 1 }, { t: 'В день', r: 1, title: 'Сколько штук в день продавалось при этой цене' }, { t: 'С продажи, сум', r: 1, title: 'Выплата Uzum минус закупка, на 1 шт' }, { t: 'Прибыль в день, сум', r: 1 }], rows, { mark: i => shown[i] === best, stack: true })}
 <span class="foot">Цена — по реальным продажам Uzum: продажи подряд по одной цене (±2%) — один период, он длится до первой продажи по новой цене. На продажи влияют и сезон, и реклама, поэтому короткие периоды (меньше 7 дней или 5 продаж) помечены «мало данных».${lv.length > 8 ? ` Показаны последние 8 из ${lv.length}.` : ''}</span></section>`;
@@ -843,7 +846,7 @@ ${even ? `<span class="foot">Без убытка — от <b>${fs(even)} сум<
   const lasts = e.stock <= 0 ? (e.perDay > 0 ? '<span class="apr">закончился</span>' : '0 шт') : days === null ? '<span class="muted">нет продаж — не посчитать</span>' : days > 365 ? `больше года <span class="muted">(~${fs(Math.round(days))} дн)</span>` : `<span class="${lvl === 'crit' ? 'apr' : ''}">~${fs(Math.round(days))} ${dayWord(Math.round(days))}</span>`;
   const stock = `<section class="card"><div class="chead"><h2>Склад</h2>${need ? `<button class="btn ghost sm" data-draft-act="low" data-ids="${esc(s.skuId)}" data-cover="30" title="Добавить ${fs(need)} шт в сборную накладную">В накладную · ${fs(need)} шт</button>` : `<span class="muted">${fs(e.stock)} шт</span>`}</div><div class="elines">
 ${line('На складе Uzum (FBO)', fs(s.stockFbo) + ' шт')}${line('На своём складе (FBS)', fs(s.stockFbs) + ' шт')}
-${e.perDay > 0 ? line('Продаётся', e.perDay >= 1 ? `~${String(Math.round(e.perDay * 10) / 10).replace('.', ',')} шт в день` : `~1 шт за ${Math.round(1 / e.perDay)} дн`) : ''}${line('Хватит', lasts, need ? '' : 'tot')}${need ? line('На 30 дней продаж заказать', `<span class="apr">${fs(need)} шт</span>`, 'tot') : ''}
+${e.perDay > 0 ? line('Продаётся', e.perDay >= 0.95 ? `~${String(Math.round(e.perDay * 10) / 10).replace('.', ',')} шт в день` : Math.round(1 / e.perDay) < 2 ? '~1 шт в день' : `~1 шт за ${Math.round(1 / e.perDay)} дн`) : ''}${line('Хватит', lasts, need ? '' : 'tot')}${need ? line('На 30 дней продаж заказать', `<span class="apr">${fs(need)} шт</span>`, 'tot') : ''}
 ${s.defected || s.missing ? line('Брак / недостача', `<span class="apr">${fs(s.defected)} / ${fs(s.missing)} шт</span>`) : ''}</div>
 ${days !== null && e.stock > 0 ? `<span class="w-track meter ${lvl}" style="margin-top:auto" role="img" aria-label="Остаток от месячного запаса"><i style="width:${Math.max(3, Math.min(100, days / 30 * 100)).toFixed(0)}%"></i></span><span class="foot">Полоса — сколько остатка от запаса на 30 дней.</span>` : ''}</section>`;
 
@@ -859,7 +862,7 @@ ${days !== null && e.stock > 0 ? `<span class="w-track meter ${lvl}" style="marg
   // the latest sales, whatever the period
   const last = rows.slice().sort((a, b2) => (C.toMs(b2.date) || 0) - (C.toMs(a.date) || 0)).slice(0, 8);
   const sales = `<section class="card"><div class="chead"><h2>Последние продажи</h2><span class="muted">${last.length ? 'из ' + fs(rows.length) : ''}</span></div>${last.length ? table([{ t: 'Дата' }, { t: 'Статус' }, { t: 'Шт', r: 1 }, { t: 'Цена, сум', r: 1 }, { t: 'Выплата, сум', r: 1 }],
-    last.map(it => { const t = C.toMs(it.date); return [`${dateDM(t)}, ${timeHM(t)}`, `${ROW_STATUS(it)}${it.status === 'CANCELED' && it.returnCause ? `<br><span class="muted" style="font-size:12px">${esc(it.returnCause)}</span>` : ''}`, fs(C.num(it.amount) || 0), fs(C.unitPrice(it)), it.status === 'CANCELED' ? '<span class="muted">—</span>' : fs(C.num(it.sellerProfit))]; }), { stack: true }) : '<div class="empty">Продаж этого товара в загруженных данных нет</div>'}</section>`;
+    last.map(it => { const t = C.toMs(it.date); return [`${dateDM(t)}, ${timeHM(t)}`, `${ROW_STATUS(it)}${it.status === 'CANCELED' && it.returnCause ? `<br><span class="muted" style="font-size:12px">${esc(it.returnCause)}</span>` : ''}`, fs(C.num(it.amount) || C.num(it.cancelled) || 1), fs(C.unitPrice(it)), it.status === 'CANCELED' ? '<span class="muted">—</span>' : fs(C.num(it.sellerProfit))]; }), { stack: true }) : '<div class="empty">Продаж этого товара в загруженных данных нет</div>'}</section>`;
 
   // why it comes back
   const causes = C.topCause(cur.causes) ? Object.entries(cur.causes).sort((a, b2) => b2[1] - a[1]) : [];
@@ -1040,7 +1043,7 @@ function byProduct(rows) {
   }
   return [...m.values()].map(g => Object.assign(g, { kept: g.revenue - g.payout, other: g.revenue - g.payout - g.commission - g.logistics - g.returnsValue, sold: g.units - g.ret }));
 }
-const prodCell = g => plink(g.sku, `${thumb(g.img)}<span class="col" style="min-width:0"><b class="ellipsis" style="max-width:240px" title="${esc(g.title)}">${esc(g.title)}</b>${g.variant ? `<span class="muted" style="font-size:13px">${esc(g.variant)}</span>` : ''}</span>`);
+const prodCell = g => plink(g.sku, `${thumb(g.img)}<span class="col" style="min-width:0"><b class="ellipsis" title="${esc(g.title)}">${esc(g.title)}</b>${g.variant ? `<span class="muted" style="font-size:13px">${esc(g.variant)}</span>` : ''}</span>`);
 export const needBtn = s => `<button class="ecell need" data-act="purchase" data-sku="${esc(s.skuId)}" title="Указать закупку за 1 шт">${ico('plus', 16, 'currentColor', 2.4)}указать</button>`;
 const prodWord = n => plural(n, 'товар', 'товара', 'товаров');
 const orderWord = n => plural(n, 'заказ', 'заказа', 'заказов');
@@ -1156,7 +1159,7 @@ function dOrders(m, rows) {
   const O = [...map.values()].filter(o => o.units > 0);
   if (!O.length) return nothing(NO_SALES);
   const name = it => (it._sku && it._sku.title) || it.productTitle || 'Товар';
-  const items = o => o.items.map(({ it, n }) => { const s = it._sku; return plink(s, `${thumb((s && s.image) || C.imgOf(it.productImage), 32)}<span class="col" style="min-width:0"><b class="ellipsis" style="max-width:300px">${esc(name(it))}</b><span class="muted" style="font-size:13px">${esc([s ? s.variant : it.skuCharValue, fs(n) + ' шт'].filter(Boolean).join(' · '))}</span></span>`); }).join('<span style="height:6px;display:block"></span>');
+  const items = o => o.items.map(({ it, n }) => { const s = it._sku; return plink(s, `${thumb((s && s.image) || C.imgOf(it.productImage), 32)}<span class="col" style="min-width:0"><b class="ellipsis">${esc(name(it))}</b><span class="muted" style="font-size:13px">${esc([s ? s.variant : it.skuCharValue, fs(n) + ' шт'].filter(Boolean).join(' · '))}</span></span>`); }).join('<span style="height:6px;display:block"></span>');
   const cols = [col('id', 'Заказ', o => String(o.id), o => `<b class="num">№ ${esc(o.id)}</b>`, { r: 0 }), col('t', 'Дата', o => o.t, o => (o.t ? `${dateDM(o.t)}, ${timeHM(o.t)}` : '—'), { r: 0 }),
     col('items', 'Товары', o => name(o.items[0].it), items, { r: 0, d: 'asc' }), col('units', 'Шт', o => o.units), col('rev', 'Выручка, сум', o => o.revenue)];
   const total = [`<b>${fs(a.orderCount)} ${orderWord(a.orderCount)}</b>`, '', '', fs(a.units), fs(a.revenue)];
@@ -1221,7 +1224,7 @@ function defectCard(def) {
 function pageSettings() {
   tgLoad(render); // asks the server at most once a minute and redraws when the answer arrives
   const checks = S.checks || [];
-  const np = S.skus.filter(s => C.purchaseOf(s, null) === null).length, fromUzum = S.skus.filter(s => s.purchaseUzum || s.purchaseSales).length, own = Object.keys(C.purchaseOverrides.all()).length;
+  const np = S.skus.filter(needsCost).length, idle = S.skus.filter(s => C.purchaseOf(s, null) === null).length - np, fromUzum = S.skus.filter(s => s.purchaseUzum || s.purchaseSales).length, own = Object.keys(C.purchaseOverrides.all()).length;
   const dg = S.diag || {}, unit = u => u === 'ms' ? 'миллисекунды' : u === 's' ? 'секунды' : 'ещё не определены';
   const matchPct = dg.fin ? Math.round(dg.matched / dg.fin * 100) : null;
   return `${head('Подключения', updated())}
@@ -1232,7 +1235,7 @@ ${S.closedShops && S.closedShops.length ? `<div class="banner info">Ключ о�
 <div class="row wrap" style="gap:8px;margin-top:auto"><button class="btn ghost" data-act="check">Проверить доступ</button><button class="btn ghost" data-act="logout">Сменить ключ</button></div>
 <span class="foot">Право менять цены и подтверждать заказы проверится при первом действии — Hisob ничего не меняет без вашего «да».</span></section>
 <section class="card"><div class="chead"><h2>Закупочные цены</h2><span class="muted">без них не посчитать прибыль</span></div>
-<div class="col">${[['Из Uzum (карточка или последняя продажа)', `указана у ${fromUzum} SKU из ${S.skus.length}`], ['Свои цены в Hisob', `${own} SKU (из Excel или вручную)`], ['Нет закупки', `${np} SKU`]].map(([a, b], i) => `<div class="row" style="padding:12px 0;${i ? 'border-top:1px solid var(--line)' : ''}"><b class="grow">${a}</b><span class="${i === 2 && np ? 'apr' : 't2'}" style="font-weight:600">${b}</span></div>`).join('')}</div>
+<div class="col">${[['Из Uzum (карточка или последняя продажа)', `указана у ${fromUzum} SKU из ${S.skus.length}`], ['Свои цены в Hisob', `${own} SKU (из Excel или вручную)`], ['Нет закупки', `${np} SKU${idle ? `<br><span class="muted" style="font-size:13px;font-weight:400">ещё ${idle} без остатка и продаж — не нужны</span>` : ''}`]].map(([a, b], i) => `<div class="row" style="padding:12px 0;${i ? 'border-top:1px solid var(--line)' : ''}"><b class="grow">${a}</b><span class="${i === 2 && np ? 'apr' : 't2'}" style="font-weight:600">${b}</span></div>`).join('')}</div>
 <div class="row wrap" style="gap:10px">${np ? `<button class="btn pri" data-act="tpl" data-v="missing">${ico('download', 18)}Шаблон: без закупки (${fs(np)})</button>` : ''}<button class="btn ghost" data-act="tpl" data-v="all">${ico('download', 18)}Шаблон: все товары</button><label class="btn ${np ? 'ghost' : 'pri'}">${ico('upload', 18)}Загрузить Excel или CSV<input type="file" accept=".xlsx,.xls,.csv" data-act="import" hidden></label><a class="btn ghost" href="#products" data-filter="nopurchase">Указать вручную</a></div>
 <span class="foot">Скачайте шаблон, впишите закупку за 1 шт в последнюю колонку и загрузите файл обратно. Подойдёт и свой файл: колонка с SKU ID, кодом продавца или штрихкодом и колонка «закупка». Hisob сам найдёт колонки и сопоставит товары; пустые ячейки и неизменённые цены пропустит.</span>
 <div id="importResult">${S.importMsg || ''}</div></section></div>
@@ -1451,7 +1454,7 @@ export async function xlsxLib() {
 // An Excel file to fill in: every SKU (or only those without a purchase price), codes as text, the purchase column last.
 async function purchaseTemplate(onlyMissing) {
   let X; try { X = await xlsxLib(); } catch (e) { toast(errText(e)); return; }
-  const list = S.skus.filter(s => !onlyMissing || C.purchaseOf(s, null) === null).sort((a, b) => a.title.localeCompare(b.title, 'ru') || (a.variant || '').localeCompare(b.variant || '', 'ru'));
+  const list = S.skus.filter(s => !onlyMissing || needsCost(s)).sort((a, b) => a.title.localeCompare(b.title, 'ru') || (a.variant || '').localeCompare(b.variant || '', 'ru'));
   const rows = [['Товар', 'Вариант', 'SKU ID', 'Код продавца', 'Штрихкод', 'Цена продажи, сум', 'Закупка за 1 шт, сум']].concat(list.map(s => { const e = S.econ.get(s.skuId) || {}, p = C.purchaseOf(s, null); return [s.title, s.variant || '', String(s.skuId), s.sellerItemCode || s.article || s.skuFullTitle || '', s.barcode ? String(s.barcode) : '', e.price ? Math.round(e.price) : (s.price || ''), onlyMissing || p === null ? '' : Math.round(p)]; }));
   const ws = X.utils.aoa_to_sheet(rows); ws['!cols'] = [{ wch: 60 }, { wch: 18 }, { wch: 12 }, { wch: 28 }, { wch: 16 }, { wch: 18 }, { wch: 20 }];
   const wb = X.utils.book_new(); X.utils.book_append_sheet(wb, ws, 'Закупка');

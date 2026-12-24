@@ -1,10 +1,10 @@
 // «Конкуренты»: what the browser extension (extension/) has remembered from Uzum Market pages the seller opened himself.
 // The history is kept by the extension in this browser; this page asks for it through extension/bridge.js.
 // Only the pairs «competitor — my product» are kept here, in localStorage.
-import { S, render, dtable, col, head } from './app.js?v=58';
-import * as M from './marketcalc.js?v=58';
-import * as C from './calc.js?v=58';
-import { esc, fs, fm, fp, plural, dateDM, timeHM, ico, thumb, table, toast, ask } from './ui.js?v=58';
+import { S, render, dtable, col, head } from './app.js?v=59';
+import * as M from './marketcalc.js?v=59';
+import * as C from './calc.js?v=59';
+import { esc, fs, fm, fp, plural, dateDM, timeHM, ico, thumb, table, toast, ask } from './ui.js?v=59';
 
 export const EXT_VERSION = '1.0.1', ZIP = 'extension/hisob-extension.zip';
 const PAIRS = 'hisob.rivals', X = { data: null, err: '', tab: 'products', mine: '' };
@@ -71,7 +71,7 @@ function paceHtml(f) {
 const mln = v => (v >= 1e6 ? `${fm(v)} млн` : fs(v >= 1e4 ? Math.round(v / 1e3) * 1e3 : v)); // an estimate is not given to the last sum
 const few = v => (v >= 10 ? fs(v) : fp(v).replace('%', ''));
 const moneyHtml = f => (f.s.source === 'stock' ? `≈ ${mln(f.s.perDayMoney)}<br>${small('в день')}` : f.s.week !== null && f.price ? `от ${mln(f.s.week * f.price)}<br>${small('за неделю')}` : '<span class="muted">—</span>');
-const name = (p, sub, href = `#market/${p.id}`) => `<a class="plink pname" href="${href}">${thumb(p.img)}<span class="col" style="min-width:0"><b class="ellipsis" style="max-width:240px" title="${esc(p.title)}">${esc(p.title || 'Товар ' + p.id)}</b>${sub ? `<span class="muted" style="font-size:13px">${sub}</span>` : ''}</span></a>`;
+const name = (p, sub, href = `#market/${p.id}`) => `<a class="plink pname" href="${href}">${thumb(p.img)}<span class="col" style="min-width:0"><b class="ellipsis" title="${esc(p.title)}">${esc(p.title || 'Товар ' + p.id)}</b>${sub ? `<span class="muted" style="font-size:13px">${sub}</span>` : ''}</span></a>`;
 const uzum = (url, t, cls = 'btn ghost sm') => (/^https:\/\/uzum\.uz\//.test(url || '') ? `<a class="${cls}" href="${esc(url)}" target="_blank" rel="noopener">${t}</a>` : '');
 const followBtn = (kind, id, on) => `<button class="btn ${on ? 'ghost' : 'pri'} sm" data-mk="follow" data-kind="${kind}" data-id="${esc(id)}" data-on="${on ? '' : 1}">${on ? 'Не следить' : 'Следить'}</button>`;
 

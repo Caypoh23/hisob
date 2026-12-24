@@ -1,16 +1,16 @@
 // «Помощник» в виде Telegram: список чатов (темы), переписка, меню бота, плавающее окно поверх кабинета.
 // Ответы даёт Claude Haiku через посредника Hisob. Цифры модель берёт инструментами из данных Uzum (tools.js),
 // таблицы рисует кабинет, грубые слова отсекаются до модели, а цену и заказы меняет только продавец кнопкой.
-import { S, doPrice, confirmOrders, errText } from './app.js?v=58';
-import * as C from './calc.js?v=58';
-import { api, auth } from './api.js?v=58';
-import { esc, fs, fp, timeHM, dateLong, ico, orb, toast, ask, plural, thumb } from './ui.js?v=58';
-import { TOOLS, STATUS, runTool, fit, searchProducts, parsePeriod, returnsAnalysis } from './tools.js?v=58';
-import { checkNumbers } from './numcheck.js?v=58';
-import * as ADS from './ads.js?v=58';
-import { widgetHtml, widgetTable, widgetTitle, prepare } from './widgets.js?v=58';
-import { hasMat, maskMat, MAT_REPLY } from './moderation.js?v=58';
-import * as RV from './reviews.js?v=58';
+import { S, doPrice, confirmOrders, errText, needsCost } from './app.js?v=59';
+import * as C from './calc.js?v=59';
+import { api, auth } from './api.js?v=59';
+import { esc, fs, fp, timeHM, dateLong, ico, orb, toast, ask, plural, thumb } from './ui.js?v=59';
+import { TOOLS, STATUS, runTool, fit, searchProducts, parsePeriod, returnsAnalysis } from './tools.js?v=59';
+import { checkNumbers } from './numcheck.js?v=59';
+import * as ADS from './ads.js?v=59';
+import { widgetHtml, widgetTable, widgetTitle, prepare } from './widgets.js?v=59';
+import { hasMat, maskMat, MAT_REPLY } from './moderation.js?v=59';
+import * as RV from './reviews.js?v=59';
 
 // ---------------- хранение ----------------
 const KEY = 'hisob.chats', OLD = 'hisob.chat', FLOAT = 'hisob.float', LISTW = 'hisob.listw';
@@ -345,7 +345,7 @@ async function dataBlock(question, c) {
     данные_uzum_на: S.loadedAt ? new Date(S.loadedAt).toLocaleString('ru-RU', { timeZone: 'Asia/Tashkent' }) : null, продажи_загружены_с: S.loadedFrom ? d(S.loadedFrom) : null,
     период_на_экране: { с: d(rf), по: d(rt - 1), выручка: r0(R.revenue), чистая_прибыль: r0(R.net), маржа_проц: R.netMargin === null || R.netMargin === undefined ? null : +R.netMargin.toFixed(1), заказов: R.orderCount },
     периоды: (S.periods || []).map(p => ({ период: `${p.name} (${p.sub})`, выручка: r0(p.v.revenue), чистая_прибыль: r0(p.v.net), маржа_проц: p.v.revenue ? +(p.v.net / p.v.revenue * 100).toFixed(1) : null, заказов: r0(p.v.orderCount || 0) })),
-    товаров_sku: S.skus.length, sku_без_закупки: S.skus.filter(s => C.purchaseOf(s, null) === null).length, новых_заказов: S.orders.length,
+    товаров_sku: S.skus.length, sku_без_закупки: S.skus.filter(needsCost).length, новых_заказов: S.orders.length,
     в_минус_с_продажи: neg, кончаются_за_7_дней: low,
   };
   // каталог названий: модель сама сопоставит «цепочку» с «Zanjiri», а цифры возьмёт инструментами

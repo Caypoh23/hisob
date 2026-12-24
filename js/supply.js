@@ -1,12 +1,12 @@
 // «Накладные»: supply invoices to Uzum's warehouse and what was not accepted, goods lost or damaged at the warehouse, the sum
 // Uzum should pay back, and the papers for a claim. Uzum's API only reads invoices, so the seller sends a claim himself.
 // Counting is in calc.js; claims and «разобрано» marks live in this browser only.
-import { S, render, dtable, col, C_NAME, head, updated, errBanner, errText, xlsxLib, tabs, allDone, kpiTile, unitS } from './app.js?v=58';
-import { form } from './money.js?v=58';
-import { seekBtn, madeHere, botLine } from './slots.js?v=58';
-import { api } from './api.js?v=58';
-import * as C from './calc.js?v=58';
-import { esc, fs, plural, dateDM, dateLong, timeHM, ico, toast, ask, table, thumb } from './ui.js?v=58';
+import { S, render, dtable, col, C_NAME, head, updated, errBanner, errText, xlsxLib, tabs, allDone, kpiTile, unitS } from './app.js?v=59';
+import { form } from './money.js?v=59';
+import { seekBtn, madeHere, botLine } from './slots.js?v=59';
+import { api } from './api.js?v=59';
+import * as C from './calc.js?v=59';
+import { esc, fs, plural, dateDM, dateLong, timeHM, ico, toast, ask, table, thumb } from './ui.js?v=59';
 
 const DAY = C.DAY, FRESH = 10 * 60000, DONE = 'hisob.supplydone', MAIL = 'partners@uzum.uz', MANUAL = 'https://seller.uzum.uz/manual/';
 const invWord = n => plural(n, 'накладная', 'накладные', 'накладных');
@@ -65,7 +65,7 @@ function disputeCard(list) {
     col('until', 'Спорить до', x => x.until, x => { const n = daysLeft(x); return `${dateLong(x.until)}<br><span class="${n <= SOON ? 'apr' : 'muted'}" style="font-size:12px">${n <= 1 ? 'последний день' : `осталось ${n} ${dayWord(n)}`}</span>`; }, { r: 0, d: 'asc' }),
     { k: 'act', t: '', lbl: '', v: () => null, r: 1, h: x => `<span class="row" style="gap:8px;justify-content:flex-end;flex-wrap:nowrap">${act('inv', x.id, 'Открыть')}${act('done', x.id, 'Разобрано')}</span>` }];
   const t = rows.length ? dtable('dispute', cols, rows, { hl: x => daysLeft(x) <= SOON }) : '';
-  const b = back.length ? `<div class="col" style="gap:8px"><b>Возврат со склада: собрали меньше, чем вы заказали</b>${table([{ t: 'Накладная возврата' }, { t: 'Товар' }, { t: 'Заказали, шт', r: 1 }, { t: 'Собрали, шт', r: 1 }], back.slice(0, 10).flatMap(r => r.items.map(i => [`№ ${esc(r.x.id)} от ${dateDM(C.toMs(r.x.dateCreated))}`, esc((S.skuMap.get(String(i.skuId)) || {}).title || i.productTitle || i.skuTitle), fs(i.amount), `<b class="apr">${fs(i.packedAmount)}</b>`])), { stack: true })}</div>` : '';
+  const b = back.length ? `<details data-keep="shortback"${S.open.shortback ? ' open' : ''}><summary>Возврат со склада: собрали меньше, чем вы заказали <span class="muted">${fs(back.length)}</span></summary>${table([{ t: 'Накладная возврата' }, { t: 'Товар' }, { t: 'Заказали, шт', r: 1 }, { t: 'Собрали, шт', r: 1 }], back.slice(0, 10).flatMap(r => r.items.map(i => [`№ ${esc(r.x.id)} от ${dateDM(C.toMs(r.x.dateCreated))}`, esc((S.skuMap.get(String(i.skuId)) || {}).title || i.productTitle || i.skuTitle), fs(i.amount), `<b class="apr">${fs(i.packedAmount)}</b>`])), { stack: true })}</details>` : '';
   return `<section class="card"><div class="chead"><h2>Расхождения при приёмке</h2><span class="muted">${rows.length ? `${fs(rows.length)} ${invWord(rows.length)}` : 'за последние 30 дней'}</span></div>
 ${t || (b ? '' : allDone('Оспаривать нечего'))}${b}
 <span class="foot">Если вы не согласны с актом расхождения, Uzum принимает претензию в течение ${C.CLAIM.days} дней на ${MAIL}. За каждую единицу с расхождением Uzum начисляет ${fs(C.CLAIM.fine)} сум.</span></section>`;
@@ -117,7 +117,7 @@ function lossCard(rows) {
     col('unit', 'За 1 шт, сум', r => (r.comp ? r.comp.unit : null), r => (r.comp ? `<span title="${esc(`${BASIS[r.comp.basis]}: ${fs(r.comp.value)} − комиссия ${fs(r.comp.commission)}`)}">${fs(r.comp.unit)}</span><br><span class="muted" style="font-size:12px">${BASIS[r.comp.basis]}</span>` : '<span class="muted">нет цены</span>'), { title: 'Цена продажи минус комиссия Uzum' }),
     col('claimed', 'Уже заявлено, шт', r => r.claimed), col('sum', 'К возмещению, сум', r => (r.comp ? r.left * r.comp.unit : null), r => (r.comp ? `<b>${fs(r.left * r.comp.unit)}</b>` : '—'), { title: 'Пропавшие и ещё не заявленные штуки' })];
   const low = lost > 0 ? ready4claim(lost) : '';
-  return `<section class="card"><div class="chead"><h2>Потери на складе Uzum</h2>${rows.length ? act('claim', null, 'Подготовить претензию', 'pri') : ''}</div>
+  return `<section class="card"><div class="chead"><h2>Потери на складе Uzum</h2>${rows.length ? act('claim', null, 'Подготовить претензию', lost > 0 ? 'pri' : 'ghost') : ''}</div>
 ${rows.length ? low + dtable('loss', cols, rows, { sort: { k: 'sum', dir: 'desc' }, total: ['<b>Итого</b>', fs(rows.reduce((a, r) => a + r.missing, 0)), fs(rows.reduce((a, r) => a + r.defected, 0)), '', fs(rows.reduce((a, r) => a + r.claimed, 0)), `<b>${fs(lost)}</b>`] }) : allDone('Uzum не показывает ни брака, ни недостачи')}
 <span class="foot">Сумма — примерная, по правилам Uzum: средняя цена продажи за 30 дней минус комиссия. Решает Uzum: он может взять цену конкурентов. Брак в сумму не входит: туда попадают и возвраты покупателей с претензией к качеству, а возмещают только повреждённое по вине склада. Такие штуки добавьте в претензию сами. <a href="${MANUAL}3.tariffs/" target="_blank" rel="noopener">Правила Uzum</a></span></section>`;
 }
