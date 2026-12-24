@@ -274,30 +274,31 @@ export function series(items, payments, from, to, step, idx) {
 }
 export const daily = (items, from, days, payments, idx) => series(items, payments, from, from + days * DAY, DAY, idx);
 
-// Sales per SKU, keyed by it._key (a matched SKU is skuKey(skuId)). On real Uzum data a returned or cancelled
-// order is a CANCELED row with amountReturns: with dateIssued the buyer got it and gave it back (a return),
-// without it the order was cancelled before pick-up. Both are counted here; money comes from live rows only.
 // The most frequent cause; on a tie a named cause wins over «не указал причину».
 export function topCause(causes) {
   const vague = k => /не указал|не указана|^—$/i.test(k);
   return Object.entries(causes || {}).filter(x => x[1] > 0).sort((a, b) => b[1] - a[1] || vague(a[0]) - vague(b[0]))[0] || null;
 }
+// Sales per SKU, keyed by it._key (a matched SKU is skuKey(skuId)). On real Uzum data a returned or cancelled
+// order is a CANCELED row with amountReturns: with dateIssued the buyer got it and gave it back (a return),
+// without it the order was cancelled before pick-up. Both are counted here; money comes from live rows only.
+// issued — everything the buyers got: what stayed sold and what came back. The share of returns is counted from it.
 export function perSku(items, from, to) {
   const map = new Map();
   for (const it of items || []) {
     const date = toMs(it.date ?? it.dateIssued);
     if (date === null || date < from || date >= to) continue;
     const k = it._key || 'p' + it.productId;
-    if (!map.has(k)) map.set(k, { key: k, sku: it._sku || null, img: (it._sku && it._sku.image) || it._img || imgOf(it.productImage), title: (it._sku && it._sku.title) || it.productTitle || 'Товар', variant: it._sku ? it._sku.variant : (it.skuCharValue || it.skuTitle || ''), units: 0, revenue: 0, commission: 0, logistics: 0, payout: 0, purchase: 0, profit: 0, returns: 0, returnsValue: 0, cancels: 0, causes: {}, cancelCauses: {}, noPurchase: false });
+    if (!map.has(k)) map.set(k, { key: k, sku: it._sku || null, img: (it._sku && it._sku.image) || it._img || imgOf(it.productImage), title: (it._sku && it._sku.title) || it.productTitle || 'Товар', variant: it._sku ? it._sku.variant : (it.skuCharValue || it.skuTitle || ''), units: 0, issued: 0, revenue: 0, commission: 0, logistics: 0, payout: 0, purchase: 0, profit: 0, returns: 0, returnsValue: 0, cancels: 0, causes: {}, cancelCauses: {}, noPurchase: false });
     const s = map.get(k), cause = it.returnCause || 'Причина не указана';
     if (!live(it)) {
       const n = num(it.amountReturns) || 0; if (!n) continue;
-      if (it.dateIssued) { s.returns += n; s.returnsValue += unitPrice(it) * n; s.causes[cause] = (s.causes[cause] || 0) + n; }
+      if (it.dateIssued) { s.issued += n; s.returns += n; s.returnsValue += unitPrice(it) * n; s.causes[cause] = (s.causes[cause] || 0) + n; }
       else { s.cancels += n; s.cancelCauses[cause] = (s.cancelCauses[cause] || 0) + n; }
       continue;
     }
     const m = itemMoney(it);
-    s.units += m.qty; s.revenue += m.revenue; s.commission += m.commission; s.logistics += m.logistics; s.payout += m.payout;
+    s.units += m.qty; s.issued += m.qty; s.revenue += m.revenue; s.commission += m.commission; s.logistics += m.logistics; s.payout += m.payout;
     s.purchase += m.purchase; s.profit += m.profit; s.returns += m.ret; s.returnsValue += m.returnsValue; s.noPurchase = s.noPurchase || m.noPurchase;
     if (m.ret) s.causes[cause] = (s.causes[cause] || 0) + m.ret;
   }
@@ -325,13 +326,14 @@ export function commissionUnit(sku, stats, price = priceNow(sku, stats)) {
   return c <= 1 ? price * c : c <= 100 ? price * c / 100 : c;
 }
 // stats: the SKU's sales over «days» days (the «30 дней» period: 29 full days and today so far).
-export function unitEconomics(sku, stats, days = 30) {
+// own: units in the seller's own warehouse. FBS goods lie there as well, so of the two numbers the larger one is taken.
+export function unitEconomics(sku, stats, days = 30, own = 0) {
   const purchase = purchaseOf(sku, null), price = priceNow(sku, stats);
   const comm = commissionUnit(sku, stats, price);
   const logi = stats && stats.units ? stats.logistics / stats.units : null;
   // sales per day: the seller's own last 30 days, as on the pages; Uzum's avgdsales only when nothing sold
   const perDay = stats && stats.units > 0 ? stats.units / days : (sku.avgd || 0);
-  const stock = sku.stockFbo + sku.stockFbs;
+  const stock = sku.stockFbo + Math.max(sku.stockFbs, own);
   const unit = price !== null && price !== undefined && purchase !== null && comm !== null ? price - purchase - comm - (logi || 0) : null;
   return { price, listPrice: sku.price, purchase, comm, logi, unit, margin: unit !== null && price ? unit / price * 100 : null, perDay, stock, days: perDay > 0 ? stock / perDay : null };
 }

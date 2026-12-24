@@ -2,3 +2,5 @@
 .DS_Store
 __pycache__/
 data/
+tests/cabinet/.out/
+.pytest_cache/

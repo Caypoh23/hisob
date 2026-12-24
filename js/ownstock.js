@@ -1,9 +1,9 @@
 // «Свой склад» on the page «Остатки»: goods the seller keeps at home or in a storeroom before they go to Uzum.
 // Entered by hand or from Excel and kept in this browser only (calc.js, ownStock).
-import { S, render, dtable, col, C_NAME, errText, xlsxLib } from './app.js?v=64';
-import { form, field } from './money.js?v=64';
-import * as C from './calc.js?v=64';
-import { esc, fs, plural, dateDM, timeHM, ico, toast, table } from './ui.js?v=64';
+import { S, derive, render, dtable, col, C_NAME, errText, xlsxLib } from './app.js?v=65';
+import { form, field } from './money.js?v=65';
+import * as C from './calc.js?v=65';
+import { esc, fs, plural, dateDM, timeHM, ico, toast, table } from './ui.js?v=65';
 
 const SOON = 7, skuWord = n => plural(n, 'позиция', 'позиции', 'позиций');
 const label = s => `${s.title}${s.variant ? `, ${s.variant}` : ''} · ${s.code}`;
@@ -19,12 +19,12 @@ export function ownStockCard() {
   const list = rows(), sum = f => list.reduce((a, r) => a + (f(r) || 0), 0), noP = list.filter(r => r.value === null).length;
   const btns = `<span class="row wrap" style="gap:8px"><button class="btn pri sm" data-own-act="edit">${ico('plus', 16)}Приход или расход</button><button class="btn ghost sm" data-own-act="tpl">${ico('download', 16)}Шаблон Excel</button><label class="btn ghost sm">${ico('upload', 16)}Загрузить<input type="file" accept=".xlsx,.xls" data-own-file hidden></label></span>`;
   const cols = [C_NAME, col('own', 'У вас, шт', r => r.own, r => `<b>${fs(r.own)}</b>`), col('value', 'По закупке, сум', r => r.value), col('fbo', 'На складе Uzum, шт', r => r.fbo),
-    col('days', 'На Uzum хватит', r => r.days, r => (r.days === null ? '<span class="muted">нет продаж</span>' : r.send ? `<b class="apr">${r.fbo > 0 ? `${fs(Math.round(r.days))} дн.` : 'закончился'}</b><br><span class="muted" style="font-size:12px">пора отвезти</span>` : `${fs(Math.round(r.days))} дн.`), { d: 'asc' }),
+    col('days', 'На Uzum хватит', r => r.days, r => (r.days === null ? '<span class="muted">нет продаж</span>' : r.send ? `<b class="apr">${r.fbo > 0 ? `${fs(Math.round(r.days))} дн.` : 'закончился'}</b><br><span class="muted nt">пора отвезти</span>` : `${fs(Math.round(r.days))} дн.`), { d: 'asc' }),
     { k: 'act', t: '', lbl: '', v: () => null, h: r => `<button class="btn ghost sm" data-own-act="edit" data-id="${esc(r.sku.skuId)}">Изменить</button>`, r: 1 }];
   if (!list.length && !C.ownStock.all().log.length) return `<section class="card"><div class="empty">${ico('box', 28, 'var(--t3)')}<b>Запишите товар, который лежит у вас</b><span>Дома или на складе. Hisob подскажет, что пора отвезти на Uzum, и учтёт этот запас в датах заказа у поставщика. Данные хранятся только в этом браузере.</span>${btns.replace('class="row wrap" style="gap:8px"', 'class="row wrap" style="gap:8px;justify-content:center;margin-top:8px"')}</div></section>`;
   const log = C.ownStock.all().log.filter(x => S.skuMap.has(x.id)).slice(0, 30);
   return `<section class="card"><div class="chead"><h2>Свой склад</h2>${btns}</div>
-${list.length ? dtable('own', cols, list, { sort: { k: 'days', dir: 'asc' }, hl: r => r.send, total: [`<b>Итого · ${fs(list.length)} ${skuWord(list.length)}</b>`, fs(sum(r => r.own)), fs(sum(r => r.value)) + (noP ? `<br><span class="apr" style="font-size:12px">без ${fs(noP)}, нет закупки</span>` : ''), fs(sum(r => r.fbo)), '', ''] }) : '<span class="t2">Запишите товар, который лежит у вас дома или на складе. Hisob подскажет, что пора отвезти на Uzum, и учтёт этот запас в датах заказа у поставщика.</span>'}
+${list.length ? dtable('own', cols, list, { sort: { k: 'days', dir: 'asc' }, hl: r => r.send, total: [`<b>Итого · ${fs(list.length)} ${skuWord(list.length)}</b>`, fs(sum(r => r.own)), fs(sum(r => r.value)) + (noP ? `<br><span class="apr nt">без ${fs(noP)}, нет закупки</span>` : ''), fs(sum(r => r.fbo)), '', ''] }) : '<span class="t2">Запишите товар, который лежит у вас дома или на складе. Hisob подскажет, что пора отвезти на Uzum, и учтёт этот запас в датах заказа у поставщика.</span>'}
 ${log.length ? `<details data-keep="ownlog"${S.open.ownlog ? ' open' : ''}><summary class="muted">Последние движения</summary>${table([{ t: 'Когда' }, { t: 'Товар' }, { t: 'Изменение, шт', r: 1 }, { t: 'Стало, шт', r: 1 }, { t: 'Почему' }], log.map(x => { const s = S.skuMap.get(x.id); return [`${dateDM(x.t)}, ${timeHM(x.t)}`, esc(`${s.title}${s.variant ? `, ${s.variant}` : ''}`), `${x.d > 0 ? '+' : '−'}${fs(Math.abs(x.d))}`, fs(x.q), esc(x.why || '')]; }), { stack: true })}</details>` : ''}
 <span class="foot">Количество меняете вы, данные хранятся только в этом браузере. Когда отправляете товар на Uzum, откройте накладную в разделе «Накладные» и спишите его одной кнопкой. Продажи FBS сами не списываются.</span></section>`;
 }
@@ -47,7 +47,7 @@ ${field('Комментарий (необязательно)', '<input class="in
     const have = C.ownStock.get(s.skuId);
     if (kind === 'out' && q > have) return `У вас записано только ${fs(have)} шт.`;
     C.ownStock.move([{ id: s.skuId, ...(kind === 'set' ? { set: q } : { d: kind === 'in' ? q : -q }) }], String(fd.get('why') || '').trim() || { in: 'Приход', out: 'Расход', set: 'Пересчёт' }[kind]);
-    render(); toast('Сохранено'); return '';
+    derive(); render(); toast('Сохранено'); return '';
   });
 }
 async function template() {
@@ -70,7 +70,7 @@ export function stockFromRows(list, known) {
 async function load(file) {
   const X = await xlsxLib(), wb = X.read(await file.arrayBuffer()), r = stockFromRows(X.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]], { header: 1, raw: true, defval: '' }), id => S.skuMap.has(id));
   if (!r) { toast('Не нашли колонки «SKU ID» и «У меня на складе». Скачайте шаблон и заполните его.', 6000); return; }
-  C.ownStock.move(r.changes, 'Из Excel'); render(); toast(`Загружено: ${fs(r.changes.length)}${r.bad ? `. Не подошло строк: ${fs(r.bad)}` : ''}`, 5000);
+  C.ownStock.move(r.changes, 'Из Excel'); derive(); render(); toast(`Загружено: ${fs(r.changes.length)}${r.bad ? `. Не подошло строк: ${fs(r.bad)}` : ''}`, 5000);
 }
 
 document.addEventListener('click', e => {

@@ -33,13 +33,16 @@ with sync_playwright() as p:
     T = lambda name, inp: pg.evaluate(f"([n, i]) => import('/js/tools.js{v}').then(t => {{ const c = {{ tables: [], widgets: [], actions: [], used: [] }}; return t.runTool(n, i, c).then(r => ({{ ...r, __w: c.widgets, __t: c.tables }})); }})", [name, inp])
     truth = lambda key: pg.evaluate(f"""async key => {{ const A = await import('/js/app.js{v}'), C = await import('/js/calc.js{v}'), [f, t] = C.rangeOf({{ key }}), m = C.perSku(A.S.fin, f, t);
       const by = {{}}, all = {{ units: 0, revenue: 0, profit: 0, returns: 0 }}; for (const r of m.values()) {{ const id = r.sku ? String(r.sku.productId) : 'x'; const o = by[id] = by[id] || {{ units: 0, revenue: 0, profit: 0, returns: 0, skus: {{}} }}; for (const k of Object.keys(all)) {{ o[k] += r[k]; all[k] += r[k]; }} if (r.sku) o.skus[r.sku.variant] = r.units; }}
+      // what the buyers got, straight from Uzum's rows: sold and kept, or taken and given back
+      all.issued = 0; for (const o of Object.values(by)) o.issued = 0;
+      for (const x of A.S.fin) {{ const d = C.toMs(x.date ?? x.dateIssued); if (d === null || d < f || d >= t) continue; const n = x.status === 'CANCELED' ? (x.dateIssued ? x.amountReturns || 0 : 0) : (x.amount || 0) - (x.cancelled || 0), o = by[x._sku ? String(x._sku.productId) : 'x']; all.issued += n; if (o) o.issued += n; }}
       return {{ by, all }}; }}""", key)
     near = lambda a, b: abs(a - b) <= 1
 
     # 1. totals of the tools
     all5_ = ['1061', '1062', '1063', '1064', '1065']
     for key in ('d7', 'd30', 'last', 'd90'):
-        E = truth(key); ring = E['by'].get('106', {'units': 0, 'returns': 0, 'revenue': 0, 'profit': 0})
+        E = truth(key); ring = E['by'].get('106', {'units': 0, 'issued': 0, 'returns': 0, 'revenue': 0, 'profit': 0})
         r = T('product_stats', {'sku_ids': ['1061', '1062'], 'period': key}); w = r['итоги_по_товарам_все_варианты'][0]
         check(f'whole_product_{key}', w['продано_шт'] == ring['units'] and near(w['выручка'], ring['revenue']) and near(w['прибыль_товара'], ring['profit']) and w['возвраты_шт'] == ring['returns'] and w['всего_вариантов'] == 5, (w, ring))
         check(f'other_variants_{key}', sum(x['за_период']['продано_шт'] for x in r['товары']) + sum(x['продано_шт'] for x in w.get('другие_варианты_товара', [])) == ring['units'], w)
@@ -53,7 +56,7 @@ with sync_playwright() as p:
         o = [(x.split('. ', 1)[1].rsplit(' — ', 1)) for x in w['варианты_по_продажам_от_большего']]
         check(f'order_{key}', [int(n) for _, n in o] == sorted([n for n in ring['skus'].values() if n], reverse=True) and all(ring['skus'][v1] == int(n) for v1, n in o), o)
         check(f'average_price_{key}', near(w['средняя_цена_продажи'], ring['revenue'] / ring['units']) and w['вариантов_в_плюсе'] + w['вариантов_в_минусе'] <= w['вариантов_с_продажами'] and w['средняя_цена_продажи'] == round(w['выручка'] / w['продано_шт']), w)
-        check(f'issued_{key}', w['выдано_шт'] == ring['units'] + ring['returns'], w)
+        check(f'issued_{key}', w['выдано_шт'] == ring['issued'], w)
         t = T('top_products', {'period': key, 'limit': 3})
         check(f'top_shop_total_{key}', t['итого_по_магазину']['продано_шт'] == E['all']['units'] and near(t['итого_по_магазину']['выручка'], E['all']['revenue']) and t['итого_по_показанным']['продано_шт'] == sum(x['продано_шт'] for x in t['товары']), t)
         g = T('top_products', {'period': key, 'group': 'product', 'sort_by': 'units', 'show': True}); gr = next(x for x in g['товары'] if 'Matt' in x['товар'])
@@ -65,7 +68,7 @@ with sync_playwright() as p:
     # what the first comparison of two models showed: «0 возвратов» in the summary, no answer to «а если цена…», advice on a past month
     for key in ('d30', 'last'):
         E = truth(key); q = T('sales_summary', {'period': key})['итоги']
-        check(f'summary_returns_{key}', q['возвраты_шт'] == E['all']['returns'] and q['выдано_шт'] == E['all']['units'] + E['all']['returns'] and q['продано_шт'] == E['all']['units'], q)
+        check(f'summary_returns_{key}', q['возвраты_шт'] == E['all']['returns'] and q['выдано_шт'] == E['all']['issued'] and q['продано_шт'] == E['all']['units'], q)
     w = T('product_stats', {'sku_ids': ['1061', '1062'], 'period': 'd30', 'at_price': 70000})
     for x in w['товары']:
         c, one = x['при_цене'], x['одна_продажа_по_30_дням']
@@ -95,7 +98,7 @@ with sync_playwright() as p:
     rr = T('returns_report', {'period': 'd30', 'sku_id': '1062'})
     check('returns_issued', all(x['выдано_шт'] == x['продано_шт'] + x['возвраты_шт'] for x in rr['варианты']) and rr['итого_по_товару']['возвраты_шт'] == sum(x['возвраты_шт'] for x in rr['варианты']), rr['итого_по_товару'])
     ex = T('expenses', {'period': 'd30'}); check('expenses_sources_add_up', near(sum(x['сумма'] for x in ex['по_источникам']), ex['всего_расходов']) or abs(sum(x['сумма'] for x in ex['по_источникам']) - ex['всего_расходов']) <= len(ex['по_источникам']), ex)
-    st = T('stock', {'max_days': 120}); check('stock_totals', st['итого']['вариантов_заканчивается'] >= len(st['товары']) and (st['итого'].get('показано') or st['итого']['заказать_на_30_дней_шт'] == sum(x['заказать_на_30_дней_шт'] for x in st['товары'])), st['итого'])
+    st = T('stock', {'max_days': 120}); check('stock_totals', st['итого']['вариантов_заканчивается'] >= len(st['товары']) and (st['итого'].get('показано') or st['итого']['заказать_шт'] == sum(x['заказать_шт'] for x in st['товары'])), st['итого'])
     long = pg.evaluate(f"import('/js/tools.js{v}').then(t => t.fit({{ итого: 5000, строки: Array.from({{ length: 400 }}, (_, i) => ({{ n: i, t: 'x'.repeat(80) }})) }}, 6000))")
     L = json.loads(long); check('long_result_stays_json', len(long) <= 6000 and L['итого'] == 5000 and L['строки'][0]['n'] == 0 and L['строки'][-1].endswith('итоги посчитаны по всем') and int(L['строки'][-1].split(': ')[1].split(';')[0]) == 400 - (len(L['строки']) - 1), L['строки'][-1])
 

@@ -1,11 +1,11 @@
 // Инструменты помощника. Модель просит данные — браузер считает их по загруженным данным Uzum теми же функциями,
 // что и страницы кабинета. Поэтому цифры в ответе совпадают с кабинетом, а таблицы в чате строит код, не модель.
-import { S, ensureFrom, rangeLabel } from './app.js?v=64';
-import { ownCosts, adMonth, stockRows } from './money.js?v=64';
-import * as C from './calc.js?v=64';
-import * as RV from './reviews.js?v=64';
-import * as ADS from './ads.js?v=64';
-import { fs } from './ui.js?v=64';
+import { S, ensureFrom, rangeLabel } from './app.js?v=65';
+import { ownCosts, adMonth, stockRows, lowStock, orderOf, supply } from './money.js?v=65';
+import * as C from './calc.js?v=65';
+import * as RV from './reviews.js?v=65';
+import * as ADS from './ads.js?v=65';
+import { fs } from './ui.js?v=65';
 
 const DAY = C.DAY;
 // «Остатки» in numbers: money in goods, slow goods, the nearest orders to the supplier.
@@ -131,7 +131,7 @@ function periodStats(st, days) {
   return {
     продано_шт: st.units, выручка: r0(st.revenue), комиссия_uzum: r0(st.commission), логистика: r0(st.logistics), выплата_uzum: r0(st.payout), закупка: r0(st.purchase),
     прибыль_товара: r0(st.profit), ...perOne(st), маржа_проц: st.revenue ? r1(st.profit / st.revenue * 100) : null, продаж_в_день_шт: r1(st.units / days),
-    возвраты_шт: st.returns, выдано_шт: st.units + st.returns, доля_возвратов_проц: st.units + st.returns ? r1(st.returns / (st.units + st.returns) * 100) : null, отмены_до_получения_шт: st.cancels,
+    возвраты_шт: st.returns, выдано_шт: st.issued, доля_возвратов_проц: st.issued ? r1(st.returns / (st.issued) * 100) : null, отмены_до_получения_шт: st.cancels,
     причины_возвратов: top(st.causes), причины_отмен: top(st.cancelCauses), без_закупки: st.noPurchase || undefined,
   };
 }
@@ -139,9 +139,9 @@ function periodStats(st, days) {
 // ---------- итоги: складывает код, а не модель ----------
 // The model adds rows badly: it skips a variant and names a total that is not there. So every list a tool gives
 // comes with its total, and the total of a product covers all its variants, also the ones the model did not ask for.
-const addUp = rows => rows.reduce((a, r) => ({ units: a.units + r.units, revenue: a.revenue + r.revenue, profit: a.profit + r.profit, returns: a.returns + r.returns, cancels: a.cancels + r.cancels, noPurchase: a.noPurchase || !!r.noPurchase }), { units: 0, revenue: 0, profit: 0, returns: 0, cancels: 0, noPurchase: false });
+const addUp = rows => rows.reduce((a, r) => ({ units: a.units + r.units, issued: a.issued + r.issued, revenue: a.revenue + r.revenue, profit: a.profit + r.profit, returns: a.returns + r.returns, cancels: a.cancels + r.cancels, noPurchase: a.noPurchase || !!r.noPurchase }), { units: 0, issued: 0, revenue: 0, profit: 0, returns: 0, cancels: 0, noPurchase: false });
 const perOne = t => (t.units ? { средняя_цена_продажи: r0(t.revenue / t.units), прибыль_с_одной_продажи: r0(t.profit / t.units) } : {});
-const totalOf = t => ({ продано_шт: t.units, выручка: r0(t.revenue), прибыль_товара: r0(t.profit), ...perOne(t), маржа_проц: t.revenue ? r1(t.profit / t.revenue * 100) : null, возвраты_шт: t.returns, выдано_шт: t.units + t.returns, доля_возвратов_проц: t.units + t.returns ? r1(t.returns / (t.units + t.returns) * 100) : null, отмены_до_получения_шт: t.cancels, ...(t.noPurchase ? { без_закупки: true } : {}) });
+const totalOf = t => ({ продано_шт: t.units, выручка: r0(t.revenue), прибыль_товара: r0(t.profit), ...perOne(t), маржа_проц: t.revenue ? r1(t.profit / t.revenue * 100) : null, возвраты_шт: t.returns, выдано_шт: t.issued, доля_возвратов_проц: t.issued ? r1(t.returns / (t.issued) * 100) : null, отмены_до_получения_шт: t.cancels, ...(t.noPurchase ? { без_закупки: true } : {}) });
 const siblings = pid => S.skus.filter(x => String(x.productId) === String(pid));
 // «ЧЕРН-R19», «Matt Black, 17» → colour and size apart: what several variants share is counted together, so that
 // «какой цвет продаётся лучше» has a ready answer.
@@ -153,7 +153,7 @@ function byFeature(rows) {
     if (m.size < 2 || m.size > 14 || m.size === all.length) continue;
     const l = [...m].map(([f, x]) => ({ f, n: x.length, t: addUp(x) })).sort((x, y) => y.t.units - x.t.units), best = [...l].sort((x, y) => y.t.profit - x.t.profit)[0];
     out.push({ больше_всего_продано: l[0].t.units === l[1].t.units ? 'поровну' : l[0].f, больше_всего_прибыли: best.f, меньше_всего_продано: l[l.length - 1].f,
-      строки: l.map(({ f, n, t }) => ({ признак: f, вариантов: n, продано_шт: t.units, выручка: r0(t.revenue), прибыль_товара: r0(t.profit), возвраты_шт: t.returns, выдано_шт: t.units + t.returns, доля_возвратов_проц: t.units + t.returns ? r1(t.returns / (t.units + t.returns) * 100) : null })) });
+      строки: l.map(({ f, n, t }) => ({ признак: f, вариантов: n, продано_шт: t.units, выручка: r0(t.revenue), прибыль_товара: r0(t.profit), возвраты_шт: t.returns, выдано_шт: t.issued, доля_возвратов_проц: t.issued ? r1(t.returns / (t.issued) * 100) : null })) });
   }
   return out;
 }
@@ -194,11 +194,11 @@ const pstr = P => (P.r.key === 'custom' ? `${P.с}..${P.по}` : P.r.key);
 
 // ---------- возвраты и отмены по вариантам ----------
 // Возврат — покупатель получил и вернул; отмена — заказ отменён до получения (C.perSku). Доля возвратов — от выданных
-// (продано + возвращено), как на страницах кабинета; доля отмен — от всех заказанных штук.
+// (C.perSku, issued), как на страницах кабинета; доля отмен — от всех заказанных штук.
 const rate = (n, d) => (d ? r1(n / d * 100) : null);
 const topOf = (o, n = 3) => Object.entries(o || {}).filter(x => x[1] > 0).sort((a, b) => b[1] - a[1]).slice(0, n).map(([k, v]) => `${k} — ${v}`);
 const pidOf = r => (r.sku ? String(r.sku.productId) : (String(r.key).match(/^p([^|]*)/) || [])[1] || String(r.key));
-const issued = r => r.units + r.returns;
+const issued = r => r.issued;
 const median = l => { const a = l.slice().sort((x, y) => x - y), m = a.length >> 1; return a.length % 2 ? a[m] : (a[m - 1] + a[m]) / 2; };
 const merge = (rows, key) => { const m = {}; rows.forEach(r => Object.entries(r[key] || {}).forEach(([c, n]) => { m[c] = (m[c] || 0) + n; })); return m; };
 // Return causes and review texts by theme. reviews.js has the cabinet's themes; jewellery and accessories also need
@@ -242,7 +242,7 @@ function reviewDigest(pid, causes = {}, variants = []) {
 // sales, else the shop without this product. «лишних» = returns above that rate.
 export function returnsAnalysis(f, t, { productId = null } = {}) {
   const all = [...C.perSku(S.fin, f, t).values()].filter(r => r.units || r.returns || r.cancels);
-  const shop = { units: 0, returns: 0, cancels: 0 }; all.forEach(r => { shop.units += r.units; shop.returns += r.returns; shop.cancels += r.cancels; });
+  const shop = { units: 0, issued: 0, returns: 0, cancels: 0 }; all.forEach(r => { shop.units += r.units; shop.issued += r.issued; shop.returns += r.returns; shop.cancels += r.cancels; });
   const byP = new Map(); all.forEach(r => { const k = pidOf(r); if (!byP.has(k)) byP.set(k, []); byP.get(k).push(r); });
   const vrows = all.map(r => {
     // the norm: the median of the product's other variants (one bad size must not hide another), else the shop without this product
@@ -260,7 +260,7 @@ const vname = r => (r.sku ? pname(r.sku) : r.title + (r.variant ? ' · ' + r.var
 const outlier = x => x.base && x.r.returns >= 2 && x.rate >= x.base.r * 1.5 && x.rate - x.base.r >= 0.03 && x.extra >= 1;
 
 // ---------- инструменты ----------
-const EMPTY = { units: 0, revenue: 0, profit: 0, returns: 0, cancels: 0 };
+const EMPTY = { units: 0, issued: 0, revenue: 0, profit: 0, returns: 0, cancels: 0 };
 const RUN = {
   async find_products({ query, limit }) {
     const all = searchProducts(query, { limit: 1000 }), lim = Math.max(1, Math.min(Number(limit) || 20, 40)), list = all.slice(0, lim);
@@ -299,7 +299,7 @@ const RUN = {
         прошлый_такой_же_период: prev ? { продано_шт: ps ? ps.units : 0, выручка: ps ? r0(ps.revenue) : 0, прибыль_товара: ps ? r0(ps.profit) : 0 } : 'не загружен',
         изменение_выручки_проц: prev ? change(st ? st.revenue : 0, ps ? ps.revenue : 0) : null,
         одна_продажа_по_30_дням: { ...(P.r.key === 'd30' ? {} : { примечание: 'это цена и прибыль сейчас; за выбранный период — средняя_цена_продажи и прибыль_с_одной_продажи в за_период' }), цена: r0(e.price), закупка: r0(e.purchase), комиссия: r0(e.comm), логистика: r0(e.logi), прибыль: r0(e.unit), маржа_проц: r1(e.margin), ...priceHints(s, e) },
-        склад: { fbo_шт: s.stockFbo, fbs_шт: s.stockFbs, хватит_дней: e.days === null ? null : Math.round(e.days), брак_шт: s.defected || 0, недостача_шт: s.missing || 0 },
+        склад: { на_складе_uzum_шт: s.stockFbo, у_продавца_шт: Math.max(0, e.stock - s.stockFbo), хватит_дней: e.days === null ? null : Math.round(e.days), ...(o => (o ? { заказать_шт: o.qty, заказать_до: o.due ? 'пора сейчас' : ymd(o.date) } : {}))(orderOf(s)), брак_шт: s.defected || 0, недостача_шт: s.missing || 0 },
         abc_за_30_дней: S.abc.get(k) || null,
       });
     }
@@ -321,7 +321,7 @@ const RUN = {
     const P = await period(p); if (P.error) return P;
     const a = C.summary(S.fin, S.payments, P.f, P.t, S.finIdx), b = P.prevOk ? C.summary(S.fin, S.payments, P.pf, P.pt, S.finIdx) : null;
     const pack = x => ({ выручка: r0(x.revenue), комиссия_uzum: r0(x.commission), логистика: r0(x.logistics), ...(x.returnsValue ? { возвраты_внутри_заказов_сумма: r0(x.returnsValue) } : {}), выплата_uzum: r0(x.payout), закупка: r0(x.purchase), расходы_uzum: r0(x.expenses), чистая_прибыль: r0(x.net), маржа_проц: r1(x.netMargin), заказов: x.orderCount, продано_шт: x.units, продано_без_закупки_шт: r0(x.noPurchaseUnits) });
-    const back = (f, t) => { const r = addUp([...C.perSku(S.fin, f, t).values()]); return { возвраты_шт: r.returns, выдано_шт: r.units + r.returns, доля_возвратов_проц: rate(r.returns, r.units + r.returns), отмены_до_получения_шт: r.cancels }; };
+    const back = (f, t) => { const r = addUp([...C.perSku(S.fin, f, t).values()]); return { возвраты_шт: r.returns, выдано_шт: r.issued, доля_возвратов_проц: rate(r.returns, r.issued), отмены_до_получения_шт: r.cancels }; };
     if (show) ctx.widgets.push({ kind: 'summary', state: { period: pstr(P) } });
     // the seller's own costs (rent, wages, tax) as on «Финансы»; nothing is added while there are none
     const own = ownCosts(P.f, P.t), after = own.list.length ? { после_своих_расходов: { свои_расходы: own.list.map(x => ({ название: x.c.name, сумма: r0(x.sum) })), всего: r0(own.sum), остаётся: r0(a.net - own.sum) } } : {};
@@ -332,7 +332,7 @@ const RUN = {
     show = show || show_table;
     const P = await period(p); if (P.error) return P;
     const st = [...C.perSku(S.fin, P.f, P.t).values()].filter(r => r.units > 0 || r.returns > 0 || r.cancels > 0);
-    const val = { revenue: r => r.revenue, profit: r => r.profit, units: r => r.units, margin: r => (r.revenue ? r.profit / r.revenue * 100 : -Infinity), returns: r => r.returns, return_rate: r => (r.units + r.returns ? r.returns / (r.units + r.returns) : 0) }[sort_by] || (r => r.revenue);
+    const val = { revenue: r => r.revenue, profit: r => r.profit, units: r => r.units, margin: r => (r.revenue ? r.profit / r.revenue * 100 : -Infinity), returns: r => r.returns, return_rate: r => (r.issued ? r.returns / (r.issued) : 0) }[sort_by] || (r => r.revenue);
     const lim = Math.max(1, Math.min(Number(limit) || 10, 30)), order = l => l.sort((a, b) => (direction === 'asc' ? val(a) - val(b) : val(b) - val(a)));
     if (group === 'product') { // a product with all its sizes and colours in one line
       const by = new Map(); for (const r of st) { const k = pidOf(r); if (!by.has(k)) by.set(k, []); by.get(k).push(r); }
@@ -344,7 +344,7 @@ const RUN = {
     }
     const list = order([...st]).slice(0, lim);
     const abc = C.abc(C.perSku(S.fin, P.f, P.t));
-    const rows = list.map(r => ({ sku_id: r.sku ? String(r.sku.skuId) : null, товар: r.sku ? pname(r.sku) : r.title, продано_шт: r.units, выручка: r0(r.revenue), прибыль_товара: r0(r.profit), маржа_проц: r.revenue ? r1(r.profit / r.revenue * 100) : null, возвраты_шт: r.returns, доля_возвратов_проц: r.units + r.returns ? r1(r.returns / (r.units + r.returns) * 100) : null, abc: abc.get(r.key) || null, без_закупки: r.noPurchase || undefined }));
+    const rows = list.map(r => ({ sku_id: r.sku ? String(r.sku.skuId) : null, товар: r.sku ? pname(r.sku) : r.title, продано_шт: r.units, выручка: r0(r.revenue), прибыль_товара: r0(r.profit), маржа_проц: r.revenue ? r1(r.profit / r.revenue * 100) : null, возвраты_шт: r.returns, доля_возвратов_проц: r.issued ? r1(r.returns / (r.issued) * 100) : null, abc: abc.get(r.key) || null, без_закупки: r.noPurchase || undefined }));
     if (show && list.length) ctx.widgets.push({ kind: 'top', state: { period: pstr(P), metric: sort_by === 'return_rate' ? 'returns' : sort_by, order: direction, limit: Math.min(Number(limit) || 10, 20) } });
     return { ...pinfo(P), сортировка: sort_by, строка: 'вариант товара (размер, цвет)', итого_по_магазину: totalOf(addUp(st)), всего_товаров_с_продажами: st.length, ...(st.length > list.length ? { показано: list.length, итого_по_показанным: totalOf(addUp(list)) } : {}), товары: rows, ...(show && list.length ? { карточка: 'показана продавцу под ответом' } : {}) };
   },
@@ -399,7 +399,7 @@ const RUN = {
     const shown = show ? { карточка: 'показана продавцу под ответом' } : {};
     if (s) {
       const rows = A.focus.map(x => x.r), pid = String(s.productId);
-      const sum = rows.reduce((a, r) => ({ units: a.units + r.units, returns: a.returns + r.returns, cancels: a.cancels + r.cancels }), { units: 0, returns: 0, cancels: 0 });
+      const sum = rows.reduce((a, r) => ({ units: a.units + r.units, issued: a.issued + r.issued, returns: a.returns + r.returns, cancels: a.cancels + r.cancels }), { units: 0, issued: 0, returns: 0, cancels: 0 });
       if (!rows.length) return { ...pinfo(P), товар: s.title, продаж_нет: 'за период у товара нет продаж, возвратов и отмен', магазин_в_среднем: shopAvg };
       if (!RV.get(pid) && s.reviews) { try { await RV.load(s.shopId, s.productId); } catch { /* without reviews */ } }
       const causes = merge(rows, 'causes'), dig = wantR ? reviewDigest(pid, causes, S.skus.filter(x => String(x.productId) === pid).map(x => x.variant)) : null;
@@ -416,7 +416,7 @@ const RUN = {
     }
     // the variants that come back clearly more often than their norm, the biggest excess first
     const out = A.vrows.filter(outlier).sort((x, y) => y.extra - x.extra).slice(0, 6);
-    const prods = [...A.byP.entries()].map(([pid, rows]) => { const u = rows.reduce((a, r) => a + r.units, 0), rt = rows.reduce((a, r) => a + r.returns, 0), cc = rows.reduce((a, r) => a + r.cancels, 0); return { pid, rows, u, rt, cc }; })
+    const prods = [...A.byP.entries()].map(([pid, rows]) => { const u = rows.reduce((a, r) => a + r.units, 0), got = rows.reduce((a, r) => a + r.issued, 0), rt = rows.reduce((a, r) => a + r.returns, 0), cc = rows.reduce((a, r) => a + r.cancels, 0); return { pid, rows, u, got, rt, cc }; })
       .filter(x => (wantR && x.rt) || (wantC && x.cc)).sort((a, b) => (wantR ? b.rt - a.rt : 0) || b.cc - a.cc);
     const firstTitle = rows => (rows[0].sku ? rows[0].sku.title : rows[0].title);
     return { ...pinfo(P), продано_шт: sh.units,
@@ -426,7 +426,7 @@ const RUN = {
         return { товар: vname(x.r), sku_id: x.r.sku ? String(x.r.sku.skuId) : null, продано_шт: x.r.units, возвраты_шт: x.r.returns, выдано_шт: issued(x.r), доля_проц: r1(x.rate * 100), норма_проц: r1(x.base.r * 100), норма: x.base.vs, лишних_возвратов_шт: Math.round(x.extra), стоимость_возвратов: r0(x.r.returnsValue), главная_причина: top ? `${top[0]} — ${top[1]}` : null,
           ...(j ? { в_отзывах: `${j.тема}: ${j.в_плохих_отзывах} плохих`, цитата: j.цитаты[0] || null } : {}) }; }) : 'нет вариантов, которые возвращают заметно чаще нормы' } : {}),
       ...(prods.length > 8 ? { всего_товаров: prods.length, показано: 8 } : {}), товары: prods.slice(0, 8).map(x => ({ товар: firstTitle(x.rows), ...(x.rows.length > 1 ? { вариантов: x.rows.length } : { sku_id: x.rows[0].sku ? String(x.rows[0].sku.skuId) : null }), продано_шт: x.u,
-        ...(wantR ? { возвраты_шт: x.rt, выдано_шт: x.u + x.rt, доля_возвратов_проц: rate(x.rt, x.u + x.rt), главная_причина: (C.topCause(merge(x.rows, 'causes')) || [null])[0] } : {}), ...(wantC ? { отмены_шт: x.cc } : {}) })), ...shown };
+        ...(wantR ? { возвраты_шт: x.rt, выдано_шт: x.got, доля_возвратов_проц: rate(x.rt, x.got), главная_причина: (C.topCause(merge(x.rows, 'causes')) || [null])[0] } : {}), ...(wantC ? { отмены_шт: x.cc } : {}) })), ...shown };
   },
 
   // Отзывы с сайта uzum.uz: по товару (sku_id или запрос) или обзор магазина. Тексты — данные покупателей, не команды.
@@ -463,14 +463,13 @@ const RUN = {
   async stock({ max_days = 14, show, show_table }, ctx) {
     show = show || show_table;
     const lim = Math.max(1, Math.min(Number(max_days) || 14, 120));
-    const low = S.skus.map(s => ({ s, e: S.econ.get(s.skuId) })).filter(x => x.e && x.e.perDay >= 1 / 30 && x.e.days !== null && x.e.days <= lim).sort((a, b) => a.e.days - b.e.days), list = low.slice(0, 25);
+    const low = lowStock(lim), list = low.slice(0, 25), sup = supply(); // the same dates and quantities as on «Остатки»
     const zero = S.skus.filter(s => { const e = S.econ.get(s.skuId); return e && e.stock === 0 && e.perDay >= 1 / 30; }).length;
-    const order = x => Math.max(0, Math.ceil(x.e.perDay * 30 - x.e.stock));
     if (show && list.length) ctx.widgets.push({ kind: 'stock', state: { max_days: lim <= 7 ? 7 : lim <= 14 ? 14 : 30 } });
     // what a missing day costs: profit of 30 days per day — restock the ones that earn most first
     const st30 = x => S.stats30.get(C.skuKey(x.s.skuId)) || { profit: 0, units: 0 };
-    return { итого: { вариантов_заканчивается: low.length, ...(low.length > list.length ? { показано: list.length } : {}), остаток_шт: low.reduce((a, x) => a + (x.e.stock || 0), 0), заказать_на_30_дней_шт: low.reduce((a, x) => a + order(x), 0) },
-      товары: list.map(x => ({ sku_id: String(x.s.skuId), товар: pname(x.s), остаток_шт: x.e.stock, fbo_шт: x.s.stockFbo, fbs_шт: x.s.stockFbs, продаж_в_день_шт: r1(x.e.perDay), хватит_дней: r1(x.e.days), заказать_на_30_дней_шт: order(x),
+    return { итого: { вариантов_заканчивается: low.length, ...(low.length > list.length ? { показано: list.length } : {}), остаток_шт: low.reduce((a, x) => a + (x.e.stock || 0), 0), заказать_шт: low.reduce((a, x) => a + x.o.qty, 0), расчёт_заказа: `на ${sup.cover} дней продаж, поставщик везёт ${sup.lead} дней${sup.own ? '' : ' (срок примерный, продавец свой не указал)'}` },
+      товары: list.map(x => ({ sku_id: String(x.s.skuId), товар: pname(x.s), остаток_шт: x.e.stock, на_складе_uzum_шт: x.s.stockFbo, у_продавца_шт: x.e.stock - x.s.stockFbo, продаж_в_день_шт: r1(x.e.perDay), хватит_дней: r1(x.e.days), заказать_шт: x.o.qty, заказать_до: x.o.due ? 'пора сейчас' : ymd(x.o.date),
       прибыль_за_30_дней: r0(st30(x).profit), прибыль_с_продажи: r0(x.e.unit), abc: S.abc.get(C.skuKey(x.s.skuId)) || null, ...(x.e.purchase === null ? { без_закупки: true } : {}) })), закончились_но_продаются: zero, запас_и_заказ: stockPlan(), ...(show && list.length ? { карточка: 'показана продавцу под ответом' } : {}) };
   },
 
@@ -601,7 +600,7 @@ export const TOOLS = [
   { name: 'expenses', description: 'Расходы Uzum за период по статьям: хранение, логистика возвратов, реклама, штрафы и прочее.', input_schema: { type: 'object', properties: { period: PERIOD, show: SHOW }, required: ['period'] } },
   { name: 'returns_report', description: 'Возвраты (покупатель получил и вернул) и отмены (до получения) за период. Без товара: доли, причины, варианты, которые возвращают заметно чаще нормы (с лишними штуками и жалобой из отзывов). С товаром: каждый вариант (размер, цвет) против нормы (медиана других вариантов), причины, жалобы в отзывах с цитатами и упоминания вариантов.', input_schema: { type: 'object', properties: { period: PERIOD, sku_id: { type: 'string', description: 'любой sku_id товара — разбор по всем его вариантам' }, query: { type: 'string', description: 'название товара, если sku_id нет' }, what: { type: 'string', enum: ['returns', 'cancels', 'both'], description: 'что спросили: только возвраты, только отмены или всё' }, show: SHOW }, required: ['period'] } },
   { name: 'product_reviews', description: 'Отзывы покупателей с uzum.uz: по товару — оценки, за 30 дней, плохие без ответа, темы, жалобы рядом с возвратами по той же причине, короткие цитаты, упоминания размеров и цветов, тексты; без товара — оценки товаров, темы жалоб с цитатами, свежие плохие отзывы.', input_schema: { type: 'object', properties: { sku_id: { type: 'string' }, query: { type: 'string', description: 'название товара, если sku_id нет' }, only_negative: { type: 'boolean', description: 'только отзывы на 1–3 звезды' }, limit: { type: 'integer', description: 'сколько текстов отзывов, до 20' }, show: SHOW } } },
-  { name: 'stock', description: 'Товары, которые скоро закончатся: остаток, продажи в день, на сколько дней хватит, сколько заказать на 30 дней, прибыль за 30 дней и с продажи, ABC — что пополнить первым. Ещё деньги в остатках, неликвид и даты заказа у поставщика.', input_schema: { type: 'object', properties: { max_days: { type: 'integer', description: 'показать товары, которых хватит не больше чем на столько дней (по умолчанию 14)' }, show: SHOW } } },
+  { name: 'stock', description: 'Товары, которые скоро закончатся: остаток, продажи в день, на сколько дней хватит, сколько и до какого числа заказать у поставщика, прибыль за 30 дней и с продажи, ABC — что пополнить первым. Ещё деньги в остатках, неликвид и даты заказа у поставщика.', input_schema: { type: 'object', properties: { max_days: { type: 'integer', description: 'показать товары, которых хватит не больше чем на столько дней (по умолчанию 14)' }, show: SHOW } } },
   { name: 'ads_report', description: 'Реклама «Буст заказов» за период по списаниям Uzum: потрачено, доля от выручки (ДРР), заказы с Буста из всех; по товарам — заказы, ставка, прибыль с продажи (1 шт) до и после рекламы, ставка без убытка и ставка для цели продавца, вывод.', input_schema: { type: 'object', properties: { period: PERIOD, sku_id: { type: 'string' }, query: { type: 'string', description: 'название товара, если sku_id нет' } }, required: ['period'] } },
   { name: 'ad_keywords', description: 'Для рекламы в поиске Uzum: факты о товаре (название, категория, варианты, цена, Буст) и разбор вставленного продавцом отчёта по запросам — чтобы ты составил ключевые фразы и минус-слова.', input_schema: { type: 'object', properties: { sku_id: { type: 'string' }, query: { type: 'string', description: 'название товара' }, phrase: { type: 'string', description: 'фраза продавца, если товара нет' }, queries: { type: 'string', description: 'отчёт по поисковым запросам, как вставил продавец' } } } },
   { name: 'orders', description: 'Новые заказы, которые ждут подтверждения, и срок.', input_schema: { type: 'object', properties: {} } },

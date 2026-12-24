@@ -1,10 +1,10 @@
 // «Конкуренты»: what the browser extension (extension/) has remembered from Uzum Market pages the seller opened himself.
 // The history is kept by the extension in this browser; this page asks for it through extension/bridge.js.
 // Only the pairs «competitor — my product» are kept here, in localStorage.
-import { S, render, dtable, col, head } from './app.js?v=64';
-import * as M from './marketcalc.js?v=64';
-import * as C from './calc.js?v=64';
-import { esc, fs, fm, fp, plural, dateDM, timeHM, ico, thumb, table, toast, ask } from './ui.js?v=64';
+import { S, render, dtable, col, head } from './app.js?v=65';
+import * as M from './marketcalc.js?v=65';
+import * as C from './calc.js?v=65';
+import { esc, fs, fm, fp, plural, dateDM, timeHM, ico, thumb, table, toast, ask } from './ui.js?v=65';
 
 export const EXT_VERSION = '1.0.2', ZIP = 'extension/hisob-extension.zip';
 const PAIRS = 'hisob.rivals', X = { data: null, err: '', tab: 'products', mine: '' };
@@ -61,10 +61,10 @@ function atPrice(sku, price) {
   return price - e.purchase - price * e.comm / e.price - (e.logi || 0);
 }
 const moveHtml = m => (m ? `<span class="delta ${m.to < m.from ? 'down' : 'flat'}" title="Было ${fs(m.from)} сум, ${esc(dateDM(m.since))}">${m.to < m.from ? '↓' : '↑'} ${fp(Math.abs(m.pct), 0)}</span>` : '');
-const small = t => `<span class="muted" style="font-size:12px">${t}</span>`;
+const small = t => `<span class="muted nt">${t}</span>`;
 function paceHtml(f) {
   const s = f.s;
-  if (s.source === 'stock') return `<b>≈ ${fs(s.perDay < 1 && s.perDay > 0 ? 1 : s.perDay)} в день</b><br>${small(`${fs(s.units)} шт за ${spanText(s.span)}`)}${s.odd ? `<br><span class="apr" style="font-size:12px" title="Со склада ушло намного больше, чем покупателей за неделю на странице Uzum. Скорее всего, часть товара вывезли.">похоже на вывоз</span>` : ''}`;
+  if (s.source === 'stock') return `<b>≈ ${fs(s.perDay < 1 && s.perDay > 0 ? 1 : s.perDay)} в день</b><br>${small(`${fs(s.units)} шт за ${spanText(s.span)}`)}${s.odd ? `<br><span class="apr nt" title="Со склада ушло намного больше, чем покупателей за неделю на странице Uzum. Скорее всего, часть товара вывезли.">похоже на вывоз</span>` : ''}`;
   if (s.week !== null) return `<b>${fs(s.week)}</b> ${small('покупателей<br>за неделю')}`;
   return small('нужен ещё<br>один просмотр');
 }
@@ -94,7 +94,8 @@ function installCard() {
   const ex = [['Кольцо «Волна», серебристое', 'Магазин А', 54000, -9, '≈ 12 в день', 'остаток 140', '59 000', '<span class="apr">дороже на 5 000</span>'], ['Кольцо «Волна», чёрное', 'Магазин Б', 61000, 0, '≈ 7 в день', 'остаток 38', '59 000', '<span class="gain">дешевле на 2 000</span>'], ['Цепочка «Фигаро», 50 см', 'Магазин В', 118000, 0, '≈ 4 в день', '<span class="gain">закончился</span>', '109 000', '<span class="gain">дешевле на 9 000</span>']];
   const sample = table([{ t: 'Товар' }, { t: 'Цена', r: 1 }, { t: 'Продаёт', r: 1 }, { t: 'У вас', r: 1 }], ex.map(([t, shop, p, d, pace, left, my, mine]) => [`<span class="pname">${thumb('')}<span class="col" style="min-width:0"><b class="ellipsis" style="max-width:170px">${t}</b><span class="muted" style="font-size:13px">${shop}</span></span></span>`, `<b>${fs(p)}</b>${d ? `<br><span class="delta down">↓ ${-d}%</span>` : ''}`, `<b>${pace}</b><br>${small(left)}`, `${my}<br><span style="font-size:12px">${mine}</span>`]), { stack: true });
   return `<div class="grid2 mk-install"><section class="card"><div class="chead"><h2>Поставьте расширение</h2><a class="btn pri sm" href="${ZIP}" download>${ico('download', 16)}Скачать</a></div>
-<ol class="mk-steps">${li('Скачайте архив и распакуйте его', 'Папку не удаляйте: браузер запускает расширение из неё.')}${li('Откройте <button class="linkbtn" data-mk="copy" data-v="chrome://extensions" title="Скопировать адрес">chrome://extensions</button>', 'Нажмите на адрес — он скопируется. Подойдёт Chrome, Edge или Яндекс Браузер на компьютере.')}${li('Включите «Режим разработчика»', 'Переключатель справа вверху.')}${li('Нажмите «Загрузить распакованное расширение»', 'Выберите папку hisob-extension.')}${li('Обновите эту страницу', 'Потом открывайте товары конкурентов на uzum.uz как обычно.')}</ol>
+<span class="t2">Подойдёт Chrome, Edge или Яндекс Браузер. Только на компьютере.</span>
+<ol class="mk-steps">${li('Скачайте архив и распакуйте его', 'Папку не удаляйте: браузер запускает расширение из неё.')}${li('Откройте <button class="linkbtn" data-mk="copy" data-v="chrome://extensions" title="Скопировать адрес">chrome://extensions</button>', 'Нажмите на адрес — он скопируется.')}${li('Включите «Режим разработчика»', 'Переключатель справа вверху.')}${li('Нажмите «Загрузить распакованное расширение»', 'Выберите папку hisob-extension.')}${li('Обновите эту страницу', 'Потом открывайте товары конкурентов на uzum.uz как обычно.')}</ol>
 <div class="row wrap" style="gap:10px;margin-top:auto"><button class="btn ghost" data-mk="reload">Готово, обновить страницу</button></div></section>
 <section class="card"><div class="chead"><h2>Что вы увидите</h2><span class="pill idle">пример</span></div>${sample}
 <div class="elines"><div class="eline"><span>${ico('eye', 18, 'var(--t3)')}</span><span class="grow">Цена, остаток каждого варианта и число покупателей — с первого просмотра</span></div><div class="eline"><span>${ico('chart', 18, 'var(--t3)')}</span><span class="grow">Сколько конкурент продаёт в день — со второго просмотра</span></div><div class="eline"><span>${ico('tag', 18, 'var(--t3)')}</span><span class="grow">Сколько вы заработаете, если поставите его цену</span></div></div>
@@ -130,7 +131,7 @@ ${dtable('rivals', cols, P, { sort: { k: 'pace', dir: 'desc' }, hl: f => !!(f.pa
 function mineCell(f) {
   if (!f.pair) return `<a class="muted" href="#market/${f.id}" style="font-size:13px">сравнить</a>`;
   const my = (S.econ.get(f.pair.skuId) || {}).price; if (!my || !f.price) return '<span class="muted">—</span>';
-  const d = my - f.price; return `${fs(my)}<br><span class="${d > 0 ? 'apr' : 'gain'}" style="font-size:12px">${Math.abs(d) < 1 ? 'цена та же' : `${d > 0 ? 'дороже' : 'дешевле'} на ${fs(Math.abs(d))}`}</span>`;
+  const d = my - f.price; return `${fs(my)}<br><span class="${d > 0 ? 'apr' : 'gain'} nt">${Math.abs(d) < 1 ? 'цена та же' : `${d > 0 ? 'дороже' : 'дешевле'} на ${fs(Math.abs(d))}`}</span>`;
 }
 function seenCard(list, n) {
   if (!list.length) return '';
@@ -200,7 +201,7 @@ function compareCard(f, pair) {
       ['Цена, сум', `<b>${fs(e.price)}</b>`, `<b>${fs(f.price)}</b>`],
       ['Продажи в день, шт', few(my), f.s.source === 'stock' ? `≈ ${few(f.s.perDay)}` : f.s.week !== null ? `${fs(f.s.week)} ${small('покупателей<br>за неделю')}` : '—'],
       ['Остаток, шт', fs(e.stock), fs(f.stock)], ['Оценка', pair.rating ? `★ ${fp(pair.rating).replace('%', '')}` : '—', f.last.r ? `★ ${fp(f.last.r).replace('%', '')}` : '—'], ['Отзывов', fs(pair.reviews), fs(f.last.n)],
-      ['Вам с продажи, сум', u(e.unit), `${u(at)}<br>${small('по его цене')}`]], { cls: 'mk-cmp' })
+      ['Прибыль с продажи, сум', u(e.unit), `${u(at)}<br>${small('по его цене')}`]], { cls: 'mk-cmp' })
       + (at !== null && f.price < e.price ? `<span class="foot">${at < 0 ? 'По цене конкурента вы продаёте в минус. Опускать цену до его уровня невыгодно.' : `По цене конкурента вы ещё в плюсе: с продажи останется ${fs(at)} сум вместо ${fs(e.unit)}.`} До общих расходов магазина.</span>` : '')
       + `<div><button class="btn ghost sm" data-act="price" data-sku="${esc(pair.skuId)}">Изменить свою цену</button></div>`;
   }

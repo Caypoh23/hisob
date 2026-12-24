@@ -1,17 +1,18 @@
 // «Помощник» в виде Telegram: список чатов (темы), переписка, меню бота, плавающее окно поверх кабинета.
 // Ответы даёт Claude Haiku через посредника Hisob. Цифры модель берёт инструментами из данных Uzum (tools.js),
 // таблицы рисует кабинет, грубые слова отсекаются до модели, а цену и заказы меняет только продавец кнопкой.
-import { S, doPrice, confirmOrders, errText, needsCost } from './app.js?v=64';
-import * as C from './calc.js?v=64';
-import { api, auth } from './api.js?v=64';
-import { esc, fs, fp, timeHM, dateLong, ico, orb, mark, toast, ask, plural, thumb } from './ui.js?v=64';
-import { leave, originFrom } from './motion.js?v=64';
-import { TOOLS, STATUS, runTool, fit, searchProducts, parsePeriod, returnsAnalysis } from './tools.js?v=64';
-import { checkNumbers } from './numcheck.js?v=64';
-import * as ADS from './ads.js?v=64';
-import { widgetHtml, widgetTable, widgetTitle, prepare } from './widgets.js?v=64';
-import { hasMat, maskMat, MAT_REPLY } from './moderation.js?v=64';
-import * as RV from './reviews.js?v=64';
+import { S, doPrice, confirmOrders, errText, needsCost } from './app.js?v=65';
+import * as C from './calc.js?v=65';
+import { api, auth } from './api.js?v=65';
+import { esc, fs, fp, timeHM, dateLong, ico, orb, mark, toast, ask, plural, thumb } from './ui.js?v=65';
+import { leave, originFrom } from './motion.js?v=65';
+import { TOOLS, STATUS, runTool, fit, searchProducts, parsePeriod, returnsAnalysis } from './tools.js?v=65';
+import { checkNumbers } from './numcheck.js?v=65';
+import * as ADS from './ads.js?v=65';
+import { widgetHtml, widgetTable, widgetTitle, prepare } from './widgets.js?v=65';
+import { hasMat, maskMat, MAT_REPLY } from './moderation.js?v=65';
+import * as RV from './reviews.js?v=65';
+import { lowStock } from './money.js?v=65';
 
 // ---------------- хранение ----------------
 const KEY = 'hisob.chats', OLD = 'hisob.chat', FLOAT = 'hisob.float', LISTW = 'hisob.listw';
@@ -21,7 +22,7 @@ function loadStore() {
   try { st = JSON.parse(localStorage.getItem(KEY)); } catch { /* new store below */ }
   if (!st || !Array.isArray(st.chats)) {
     st = { v: 2, cur: null, chats: [] };
-    try { const old = JSON.parse(localStorage.getItem(OLD) || '[]'); if (Array.isArray(old) && old.length) st.chats.push({ id: uid(), title: 'Hisob AI', auto: false, pinned: false, created: old[0].t || Date.now(), t: old[old.length - 1].t || Date.now(), unread: 0, msgs: old }); } catch { /* nothing to move */ }
+    try { const old = JSON.parse(localStorage.getItem(OLD) || '[]'); if (Array.isArray(old) && old.length) st.chats.push({ id: uid(), title: 'Помощник', auto: false, pinned: false, created: old[0].t || Date.now(), t: old[old.length - 1].t || Date.now(), unread: 0, msgs: old }); } catch { /* nothing to move */ }
     if (st.chats.length) { // the old history moves into the first chat; the old key goes only after the new one is written
       st.cur = st.chats[0].id;
       try { localStorage.setItem(KEY, JSON.stringify(st)); localStorage.removeItem(OLD); } catch { /* storage full: keep the old key */ }
@@ -96,7 +97,7 @@ function md(text) {
 const plain = v => (v && typeof v === 'object' && 'v' in v ? v.v : v && typeof v === 'object' && 'text' in v ? v.text : v);
 function cell(v, f) {
   if (v && typeof v === 'object' && 'v' in v) return cell(v.v, v.f);
-  if (f === 'prod' && v && typeof v === 'object') return `<span class="ct-prod">${thumb(v.img, 36)}<span class="col" style="min-width:0"><span class="ellipsis">${esc(v.text)}</span>${v.sub ? `<span class="muted" style="font-size:12px">${esc(v.sub)}</span>` : ''}</span></span>`;
+  if (f === 'prod' && v && typeof v === 'object') return `<span class="ct-prod">${thumb(v.img, 36)}<span class="col" style="min-width:0"><span class="ellipsis">${esc(v.text)}</span>${v.sub ? `<span class="muted nt">${esc(v.sub)}</span>` : ''}</span></span>`;
   if (v === null || v === undefined || v === '' || (typeof v === 'number' && !Number.isFinite(v))) return f === 'text' || f === 'prod' ? esc(v || '') : '<span class="muted">—</span>';
   if (typeof v !== 'number') return esc(String(v));
   switch (f) {
@@ -146,12 +147,12 @@ function checkLine(m) {
   if (m.check.bad.length) return `<span class="b-check bad">${ico('info', 14)}<span>Нет в данных Uzum: ${esc(m.check.bad.join('; '))}. Не опирайтесь на ${m.check.bad.length > 1 ? 'эти числа' : 'это число'} без проверки.</span></span>`;
   return `<span class="b-check" title="Кабинет нашёл числа этого ответа в данных Uzum или пересчитал их сам. Выводы и советы — мнение помощника">${ico('check', 14, 'currentColor', 2.2)}<span>Числа есть в данных Uzum. Советы проверяйте</span></span>`;
 }
-const HELLO = `<div class="b-in tail hello"><span class="b-txt"><b>Новый чат с Hisob AI</b>\nОтвечаю цифрами вашего магазина в Uzum: почему возвращают, что пополнить, почему упала прибыль, окупается ли реклама. Напишите вопрос своими словами или начните с готового.</span></div><div class="kb hints">${[['/маржа', 'Почему изменилась маржа'], ['/остатки', 'Что скоро закончится'], ['/реклама', 'Окупается ли реклама'], ['/возвраты', 'Почему возвращают'], ['/минус', 'Что продаётся в минус'], ['/итоги', 'Итоги за 30 дней']].map(([q, t]) => `<button type="button" data-tg="cmd" data-q="${q}">${t}</button>`).join('')}</div>`;
+const HELLO = `<div class="b-in tail hello"><span class="b-txt"><b>Новый чат с помощником</b>\nОтвечаю цифрами вашего магазина в Uzum: почему возвращают, что пополнить, почему упала прибыль, окупается ли реклама. Напишите вопрос своими словами или начните с готового.</span></div><div class="kb hints">${[['/маржа', 'Почему изменилась маржа'], ['/остатки', 'Что скоро закончится'], ['/реклама', 'Окупается ли реклама'], ['/возвраты', 'Почему возвращают'], ['/минус', 'Что продаётся в минус'], ['/итоги', 'Итоги за 30 дней']].map(([q, t]) => `<button type="button" data-tg="cmd" data-q="${q}">${t}</button>`).join('')}</div>`;
 function msgsHtml(c) {
   const typing = busy && busy.id === c.id ? `<div class="b-in tail typing-b"><span class="think" aria-hidden="true">${mark(17)}</span><span>${esc(busy.status)}</span></div>` : '';
   return (c.msgs.length ? c.msgs.map((m, i) => msgHtml(c, m, i)).join('') : `<div class="datepill"><span>Сегодня</span></div>${HELLO}`) + typing;
 }
-const statusOf = c => (busy && busy.id === c.id ? `<span class="ai">${esc(busy.status)}</span>` : 'бот · отвечает по данным Uzum');
+const statusOf = c => (busy && busy.id === c.id ? `<span class="ai">${esc(busy.status)}</span>` : 'отвечает по данным Uzum');
 
 // Команды бота. У большинства готовый ответ: кабинет сразу показывает карточку и пару фраз по данным, без модели.
 // each command wears the sign of its page in the menu
@@ -196,21 +197,22 @@ const LOCAL = {
     return { text: loss.length ? `За 30 дней в минус ${loss.length} ${plural(loss.length, 'товар', 'товара', 'товаров')}, вместе ${fs(sum)} сум. Хуже всех — ${nm(loss[0])}: ${fs(loss[0].profit)} сум. Спросите, что с ним делать, — посчитаю безубыточную цену.` : 'Товаров в минус за 30 дней нет.', widgets: loss.length ? [{ kind: 'top', state: { period: 'd30', metric: 'profit', order: 'asc', only: 'loss', limit: 10 } }] : [] };
   },
   '/остатки'() {
-    const low = S.skus.map(s => ({ s, e: S.econ.get(s.skuId) })).filter(x => x.e && x.e.perDay >= 1 / 30 && x.e.days !== null && x.e.days <= 14).sort((a, b) => a.e.days - b.e.days);
-    const out = low.filter(x => Math.round(x.e.days) <= 0).sort((a, b) => b.e.perDay - a.e.perDay), soon = low.filter(x => Math.round(x.e.days) > 0), nm2 = x => `«${x.s.title}${x.s.variant ? ', ' + x.s.variant : ''}»`;
-    const parts = [];
-    if (out.length) parts.push(`${plural(out.length, 'Закончился', 'Закончились', 'Закончились')} ${out.length} ${plural(out.length, 'товар', 'товара', 'товаров')} с продажами за месяц. Быстрее всех продавался ${nm2(out[0])}: ${fs((S.stats30.get(C.skuKey(out[0].s.skuId)) || { units: 0 }).units)} шт за 30 дней — его стоит пополнить первым.`);
-    if (soon.length) parts.push(`${out.length ? 'Ещё ' : ''}${soon.length} ${plural(soon.length, 'товар закончится', 'товара закончатся', 'товаров закончатся')} в ближайшие 2 недели, раньше всех — ${nm2(soon[0])}, примерно через ${Math.round(soon[0].e.days)} дн.`);
+    const low = lowStock(14), gone = x => Math.round(x.e.days) <= 0, out = low.filter(gone), soon = low.filter(x => !gone(x)), nm2 = x => `«${x.s.title}${x.s.variant ? ', ' + x.s.variant : ''}»`;
+    const parts = [], first = low[0]; // what to do comes first, with the quantity: the same as in «Остатки»
+    if (first) parts.push(`**Закажите ${first.o.due ? 'сегодня' : 'до ' + dateLong(first.o.date)} ${nm2(first)}: ${fs(first.o.qty)} шт.** ${gone(first) ? `Он закончился, а за 30 дней купили ${fs((S.stats30.get(C.skuKey(first.s.skuId)) || { units: 0 }).units)} шт.` : `Остатка хватит примерно на ${Math.round(first.e.days)} дн.`}`);
+    if (out.length > 1) parts.push(`Всего закончилось ${out.length} ${plural(out.length, 'товар', 'товара', 'товаров')} с продажами.`);
+    const next = first && gone(first) ? soon : soon.slice(1);
+    if (next.length) parts.push(`Ещё ${next.length} ${plural(next.length, 'товар закончится', 'товара закончатся', 'товаров закончатся')} в ближайшие 2 недели${next !== soon ? '' : `, раньше всех — ${nm2(next[0])}, примерно через ${Math.round(next[0].e.days)} дн`}.`);
     return { text: parts.length ? parts.join(' ') : 'Товаров, которые закончатся в ближайшие 2 недели, нет.', widgets: [{ kind: 'stock', state: { max_days: 14 } }] };
   },
   '/возвраты'() {
-    const P = p30(), A = returnsAnalysis(P.f, P.t), all = A.all, u = A.shop.units, r = A.shop.returns, c = A.shop.cancels;
+    const P = p30(), A = returnsAnalysis(P.f, P.t), all = A.all, u = A.shop.issued, r = A.shop.returns, c = A.shop.cancels;
     const causes = {}; all.forEach(x => Object.entries(x.causes).forEach(([k, n]) => { causes[k] = (causes[k] || 0) + n; }));
     const top = C.topCause(causes);
     // the variant that comes back clearly more often than its norm — the place to start
     const odd = A.vrows.filter(x => x.base && x.r.returns >= 2 && x.rate >= x.base.r * 1.5 && x.rate - x.base.r >= 0.03 && x.extra >= 1).sort((a, b) => b.extra - a.extra)[0];
-    const oddTxt = odd ? ` Чаще нормы возвращают ${nm(odd.r)}: ${fs(odd.r.returns)} из ${fs(odd.r.units + odd.r.returns)} (${fp(odd.rate * 100)}) против ${fp(odd.base.r * 100)} ${odd.base.vs}${C.topCause(odd.r.causes) ? `, чаще всего — «${C.topCause(odd.r.causes)[0]}»` : ''}. Спросите, почему его возвращают, — разберу по вариантам и отзывам.` : '';
-    return { text: r || c ? `За 30 дней ${fs(r)} ${plural(r, 'возврат', 'возврата', 'возвратов')} (${fp(u + r ? r / (u + r) * 100 : 0)} выданных) и ${fs(c)} ${plural(c, 'отмена', 'отмены', 'отмен')} до получения.${top ? ` Главная причина возвратов — «${top[0]}» (${fs(top[1])} шт).` : ''}${oddTxt}` : 'Возвратов и отмен за 30 дней нет.', widgets: [{ kind: 'returns', state: { period: 'd30' } }], ...(odd && odd.r.sku ? { ctx: { skus: [String(odd.r.sku.skuId)], period: 'd30' } } : {}) };
+    const oddTxt = odd ? ` Чаще нормы возвращают ${nm(odd.r)}: ${fs(odd.r.returns)} из ${fs(odd.r.issued)} (${fp(odd.rate * 100)}) против ${fp(odd.base.r * 100)} ${odd.base.vs}${C.topCause(odd.r.causes) ? `, чаще всего — «${C.topCause(odd.r.causes)[0]}»` : ''}. Спросите, почему его возвращают, — разберу по вариантам и отзывам.` : '';
+    return { text: r || c ? `За 30 дней ${fs(r)} ${plural(r, 'возврат', 'возврата', 'возвратов')} (${fp(u ? r / u * 100 : 0)} выданных) и ${fs(c)} ${plural(c, 'отмена', 'отмены', 'отмен')} до получения.${top ? ` Главная причина возвратов — «${top[0]}» (${fs(top[1])} шт).` : ''}${oddTxt}` : 'Возвратов и отмен за 30 дней нет.', widgets: [{ kind: 'returns', state: { period: 'd30' } }], ...(odd && odd.r.sku ? { ctx: { skus: [String(odd.r.sku.skuId)], period: 'd30' } } : {}) };
   },
   '/реклама'() {
     const P = p30(), R = ADS.adsReport(P.f, P.t);
@@ -221,7 +223,7 @@ const LOCAL = {
     // narrow enough for the chat: the verdict sits under the product's name
     const t = boost.length ? [{ title: 'Буст заказов по товарам · 30 дней', cols: [{ t: 'Товар и вывод', f: 'prod' }, { t: 'Заказов', f: 'int' }, { t: 'Потрачено, сум', f: 'money' }, { t: 'Ставка', f: 'pct' }, { t: 'Без убытка', f: 'pct' }],
       rows: R.products.map(g => [{ text: g.title, img: g.sku ? g.sku.image : '', sub: g.verdict.tag || '' }, g.orders, g.spent, g.bid, g.even]),
-      total: ['Итого', R.adOrders, R.spend, null, null], note: 'Списания уже вычтены в «Расходах Uzum». «С продажи» — выплата Uzum минус закупка минус списание за Буст, на 1 шт; «без убытка» — ставка, при которой продажа в ноль.' }] : [];
+      total: ['Итого', R.adOrders, R.spend, null, null], note: 'Списания уже вычтены в «Расходах Uzum». «Сум с продажи» — выплата Uzum минус закупка минус списание за Буст, на 1 шт; «без убытка» — ставка, при которой продажа в ноль.' }] : [];
     return { text: head + say, tables: t };
   },
   '/отзывы'() {
@@ -289,16 +291,20 @@ function refresh() {
     const c = chat(conv.dataset.conv); if (!c) return;
     const body = conv.querySelector('.tg-body'), near = body.scrollHeight - body.scrollTop - body.clientHeight < 80;
     const n0 = shown.get(c.id) ?? c.msgs.length, box = conv.querySelector('.tg-msgs'), wasBusy = !!box.querySelector('.typing-b'); box.innerHTML = msgsHtml(c); shown.set(c.id, c.msgs.length);
+    // where the new question stands, measured before anything starts to move
+    const q = c.msgs.length > n0 && [...box.querySelectorAll('.b-out')].pop(), top = q ? q.getBoundingClientRect().top - body.getBoundingClientRect().top + body.scrollTop - 10 : Infinity;
     box.querySelectorAll('[data-mi]').forEach(m => { if (Number(m.dataset.mi) >= n0) m.classList.add('b-new'); }); if (!wasBusy) { const t = box.querySelector('.typing-b'); if (t) t.classList.add('b-new'); }
     conv.querySelectorAll('.tg-status').forEach(e => { e.innerHTML = statusOf(c); });
     conv.querySelectorAll('.tg-title').forEach(e => { e.textContent = c.title; });
-    if (near) body.scrollTop = body.scrollHeight;
+    if (!near && c.msgs.length <= n0) return; // reading above, nothing new: the page does not move
+    // a long answer is read from its beginning: the question goes to the top, a short one simply stands at the end
+    body.scrollTop = Math.min(body.scrollHeight - body.clientHeight, top);
   });
 }
 const visible = id => !!document.querySelector(`.tg-conv[data-conv="${CSS.escape(id)}"]`);
 
 // ---------------- данные для модели ----------------
-const SYSTEM = `Ты — Hisob AI, аналитик магазина продавца Uzum Market в кабинете Hisob (чат как в Telegram). Продавец опытный: общие советы он знает. Ценен разбор его собственных цифр.
+const SYSTEM = `Ты — помощник Hisob, аналитик магазина продавца Uzum Market в кабинете Hisob (чат как в Telegram). Продавец опытный: общие советы он знает. Ценен разбор его собственных цифр.
 
 Как отвечать
 1. Сначала — прямой ответ на заданный вопрос: 1–3 предложения с цифрами этого магазина и периодом. Без вступлений («Отличный вопрос», «Давайте разберём») и без пересказа вопроса.
@@ -335,8 +341,8 @@ const SYSTEM = `Ты — Hisob AI, аналитик магазина прода�
 - Цен и продаж конкурентов у тебя нет: скажи об этом и направь на страницу «Конкуренты» — она запоминает товары и цены со страниц Uzum, которые продавец открывает с расширением Hisob.
 - Не показывай продавцу sku_id, product_id и названия инструментов.`;
 
-// Internal ids mean nothing to the seller: «(skuId 680703)», «sku_id: 680703» are cut from answers.
-// «(артикул 680703)» goes only when the number is an id: a seller's own article stays.
+// Internal ids mean nothing to the seller: «(skuId 123456)», «sku_id: 123456» are cut from answers.
+// «(артикул 123456)» goes only when the number is an id: a seller's own article stays.
 const dropIds = t => t.replace(/\s*\((?:артикул|арт\.?|код|товар|ID|№)?\s*[:№]?\s*(\d{4,})\)/gi, (m, n) => (S.skuMap.has(n) && String((S.skuMap.get(n) || {}).code) !== n ? '' : m));
 export const cleanIds = t => dropIds(t).replace(/\s*\((?:sku[ _-]?id|id sku|productId|product_id)\s*[:=—-]?\s*\d+\)/gi, '').replace(/,?\s*\b(?:sku[ _-]?id|productId|product_id)\s*[:=—-]?\s*\d+/gi, '').replace(/,?\s*\bsku\s*[:№=]?\s*\d{4,}/gi, '').replace(/\(\s*,\s*/g, '(').replace(/\s*\(\s*\)/g, '').replace(/^[,\s]+/, '');
 async function dataBlock(question, c) {
@@ -632,7 +638,7 @@ function clampGeo(g) {
   const x = Math.max(8, Math.min(g.x ?? innerWidth - w - 24, innerWidth - w - 8)), y = Math.max(8, Math.min(g.y ?? 82, innerHeight - h - 8)); // under the button in the header
   return { ...g, w, h, x, y };
 }
-const askBtn = () => [...document.querySelectorAll('.phead .ask, .fab')].find(b => b.offsetWidth);
+const askBtn = () => document.querySelector('.phead .ask');
 function openFloat() { const fresh = !document.querySelector('.tg-float'); fsave({ ...fgeo(), open: true }); syncFloat(true); const w = document.querySelector('.tg-float'); if (fresh && w) { originFrom(w, askBtn()); w.classList.add('in'); } const t = document.querySelector('.tg-float textarea'); if (t) t.focus(); }
 function closeFloat() { const g = fgeo(), w = document.querySelector('.tg-float'); if (g.open) fsave({ ...g, open: false }); if (w) { originFrom(w, askBtn()); w.classList.remove('tg-float', 'in'); w.classList.add('tg-gone'); leave(w, [{ opacity: 1, transform: 'none' }, { opacity: 0, transform: 'scale(0.86)' }], 170); } syncFloat(); }
 // Вызывается после каждой отрисовки кабинета: окно живёт вне страницы и переживает её перерисовку.

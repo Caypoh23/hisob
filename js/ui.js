@@ -31,7 +31,7 @@ const P = {
   send: 'M4 12 20 4l-6 16-3-7z', mic: 'M12 3a3 3 0 0 0-3 3v6a3 3 0 0 0 6 0V6a3 3 0 0 0-3-3zM5 11a7 7 0 0 0 14 0M12 18v3',
   calendar: 'M4 6h16v15H4zM4 10h16M8 3v5M16 3v5',
   pencil: 'M4 20h4L19 9l-4-4L4 16zM14 6l4 4', more: 'M12 5h.01M12 12h.01M12 19h.01', dots: 'M5 12a.6.6 0 1 0 1.2 0a.6.6 0 1 0-1.2 0M11.4 12a.6.6 0 1 0 1.2 0a.6.6 0 1 0-1.2 0M17.8 12a.6.6 0 1 0 1.2 0a.6.6 0 1 0-1.2 0', back: 'M19 12H5M11 18l-6-6 6-6',
-  pin: 'M9 3h6l-1 6 4 3v2H6v-2l4-3zM12 14v7', copy: 'M9 9h11v11H9zM5 15H4V4h11v1', expand: 'M14 4h6v6M10 20H4v-6M20 4l-7 7M4 20l7-7',
+  pin: 'M9 3h6l-1 6 4 3v2H6v-2l4-3zM12 14v7', copy: 'M9 9h11v11H9zM5 15H4V4h11v1', expand: 'M14 4h6v6M10 20H4v-6M20 4l-7 7M4 20l7-7', out: 'M7 17L17 7M9 7h8v8',
   menu: 'M4 7h16M4 12h16M4 17h10', check2: 'M2 12.5l4.5 4.5L15 8.5M9 15.5l1.5 1.5L19 8.5', chevd: 'M6 9l6 6 6-6', redo: 'M3 12a9 9 0 1 0 3-6.7L3 8M3 3v5h5',
   table: 'M4 5h16v14H4zM4 10h16M10 5v14', window: 'M4 5h16v14H4zM4 9h16', unpin: 'M9 3h6l-1 6 4 3v2H6v-2l4-3zM12 14v7M3 3l18 18',
   refresh: 'M21 12a9 9 0 1 1-3-6.7L21 8M21 3v5h-5', upload: 'M12 16V4M7 9l5-5 5 5M4 20h16',
@@ -55,8 +55,13 @@ export const appIcon = () => `<svg viewBox="0 0 32 32" aria-hidden="true"><defs>
 // Product pictures come in two sizes only: 36 in lists, 32 in compact places (chat cards). Any other size snaps to one of them.
 export const thumb = (src, size = 40) => {
   const s = size < 40 ? 32 : 36, st = `width:${s}px;height:${s}px`;
-  return src ? `<img class="thumb" src="${esc(src)}" alt="" loading="lazy" style="${st}" onerror="this.replaceWith(Object.assign(document.createElement('span'),{className:'thumb'}))">` : `<span class="thumb" style="${st}">${ico('box', s === 36 ? 17 : 15, 'var(--t3)')}</span>`;
+  return src ? `<img class="thumb" src="${esc(src)}" alt="" loading="lazy" style="${st}">` : `<span class="thumb" style="${st}">${ico('box', s === 36 ? 17 : 15, 'var(--t3)')}</span>`;
 };
+// A photo that does not load gives its place to the cube a product without a photo has.
+if (typeof document !== 'undefined') document.addEventListener('error', e => {
+  const i = e.target; if (!i || i.tagName !== 'IMG') return;
+  if (i.classList.contains('thumb')) i.outerHTML = thumb('', i.style.width === '32px' ? 32 : 40); else if (i.closest('.pphoto')) i.outerHTML = ico('box', 32, 'var(--t3)');
+}, true);
 export const delta = (v, goodUp = true, suffix = '%') => {
   if (v === null || v === undefined || !Number.isFinite(v)) return '';
   if (Math.abs(v) < 0.05) return `<span class="delta flat">→ 0${suffix}</span>`; // no change is neither good nor bad
@@ -71,8 +76,10 @@ export const delta = (v, goodUp = true, suffix = '%') => {
 // label of a cell on a phone when the header is html. stack: on a phone each row becomes a card of «label: value»
 // lines; mark — rows set apart in a neutral way (hl — the ones to worry about).
 const plain = h => String(h).replace(/<br\s*\/?>/gi, ' ').replace(/<[^>]*>/g, '').replace(/\s+/g, ' ').trim();
+// A short word does not hang at the end of a line: «Прибыль / с продажи», never «Прибыль с / продажи».
+const glueShort = s => String(s).replace(/(^|[\s(])([А-Яа-яЁё]{1,2}) (?=\S)/g, '$1$2\u00a0');
 export function table(cols, rows, { total, cls = '', hl, mark, state, sort, stack = false } = {}) {
-  const th = cols.map((c, j) => { const ci = c.ci ?? j, empty = !plain(c.t); return `<th class="${c.r ? 'r' : ''}${c.hm ? ' hm' : ''}${empty ? ' nosort' : ''}" data-col="${ci}"${c.drop ?? (c.hm ? 9 : 0) ? ` data-drop="${c.drop ?? 9}"` : ''} ${c.title ? `title="${esc(c.title)}"` : ''} ${sort && sort.col === ci ? `aria-sort="${sort.dir === 'asc' ? 'ascending' : 'descending'}"` : ''}>${empty ? '<span class="sr">Действия</span>' : c.t}</th>`; }).join('');
+  const th = cols.map((c, j) => { const ci = c.ci ?? j, empty = !plain(c.t); return `<th class="${c.r ? 'r' : ''}${c.hm ? ' hm' : ''}${empty ? ' nosort' : ''}" data-col="${ci}"${c.drop ?? (c.hm ? 9 : 0) ? ` data-drop="${c.drop ?? 9}"` : ''} ${c.title ? `title="${esc(c.title)}"` : ''} ${sort && sort.col === ci ? `aria-sort="${sort.dir === 'asc' ? 'ascending' : 'descending'}"` : ''}>${empty ? '<span class="sr">Действия</span>' : glueShort(c.t)}</th>`; }).join('');
   const lab = cols.map(c => esc(c.lbl ?? plain(c.t)));
   const td = (v, j) => `<td class="${cols[j].r ? 'r num' : ''}${cols[j].hm ? ' hm' : ''}${cols[j].w ? ' across' : ''}" data-label="${lab[j]}">${v}</td>`;
   const tr = rows.map((r, i) => `<tr class="${hl && hl(i) ? 'hl' : mark && mark(i) ? 'cur' : ''}">${r.map(td).join('')}</tr>`).join('');

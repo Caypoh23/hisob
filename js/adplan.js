@@ -2,14 +2,14 @@
 // Uzum's official API has no methods for ads. Hisob says which bid to set; the seller sets it in the cabinet and presses
 // «Готово», or the local Hisob server does it (autobid.js, autobid.py). The next charges show whether the new bid is really in force.
 // The advice always looks at the last 30 days; the tiles and the table follow the period chosen on the page.
-import { S, render, dtable, col, needBtn } from './app.js?v=64';
-import { form, field, buttons, withOwn, adMonth, adBudget, adMonthName } from './money.js?v=64';
-import { adsReport, inShopSkus, skusOf, pctTxt, keywordsCard, adProducts } from './ads.js?v=64';
-import { auto, autoPill, autoRows, autoFold, marketFold, hoursOn, topList, cabAds, cabDo, isAuto } from './autobid.js?v=64';
-import { MODES, shopMode, ownMode, adMode, setMode, adTarget, setAdTarget } from './adrules.js?v=64';
-import { lift, hours, TEST, DAYS } from './adlab.js?v=64';
-import * as C from './calc.js?v=64';
-import { esc, fs, fp, plural, thumb, ico, toast, dateDM, delta } from './ui.js?v=64';
+import { S, render, dtable, col, needBtn } from './app.js?v=65';
+import { form, field, buttons, adMonth, adBudget, adMonthName } from './money.js?v=65';
+import { adsReport, inShopSkus, skusOf, pctTxt, keywordsCard, adProducts } from './ads.js?v=65';
+import { auto, autoPill, autoRows, autoFold, marketFold, hoursOn, topList, cabAds, cabDo, isAuto } from './autobid.js?v=65';
+import { MODES, shopMode, ownMode, adMode, setMode, adTarget, setAdTarget } from './adrules.js?v=65';
+import { lift, hours, TEST, DAYS } from './adlab.js?v=65';
+import * as C from './calc.js?v=65';
+import { esc, fs, fp, plural, thumb, ico, toast, dateDM, delta } from './ui.js?v=65';
 
 const DAY = C.DAY, LOG = 'hisob.adlog', TOP = 'hisob.adtop', CABINET = 'https://seller.uzum.uz/';
 const LOW = 7;        // days of stock: fewer — the goods sell out without ads
@@ -31,7 +31,7 @@ const history = () => adsReport(S.loadedFrom || nowT() - 120 * DAY, nowT() + 1);
 // stock and pace of a product: all its variants together, with the seller's own warehouse
 export function stockOf(pid) {
   let stock = 0, perDay = 0;
-  for (const s of inShopSkus(pid)) { const e = withOwn(s, S.econ.get(s.skuId)); if (e) { stock += e.stock || 0; perDay += e.perDay || 0; } }
+  for (const s of inShopSkus(pid)) { const e = S.econ.get(s.skuId); if (e) { stock += e.stock || 0; perDay += e.perDay || 0; } }
   return { stock, perDay, days: perDay > 0 ? stock / perDay : null };
 }
 // The changes of the autobid go to the same log: that is how their result is seen. A press is already there.
@@ -70,7 +70,7 @@ export function adPlan(now = nowT()) {
       const lose = cur > g.even;
       add({ kind: 'off', to: null, save: lose ? Math.min(g.spent, (cur - g.even) / 100 * g.pricePer * g.soldUnits) : 0, text: before <= 0 ? `Товар продаётся в минус и без рекламы: ${fs(g.before)} сум с продажи.` : `Даже без рекламы с продажи остаётся ${pctTxt(before)} цены${lose ? `, а ставка ${pctTxt(cur)}` : `, это меньше ваших ${pctTxt(g.target)}`}.` });
     } else if (adMode(pid) !== 'clear' && st.days !== null && st.stock > 0 && st.days < LOW) add({ kind: 'stock', to: null, text: `Товара осталось на ${fs(Math.max(1, st.days))} ${dayW(Math.max(1, Math.round(st.days)))}. Он продастся и без рекламы.` });
-    else if (cur > g.even) add({ kind: 'loss', to, save: save(to), text: `Ставка ${pctTxt(cur)}, а продажа выходит в ноль уже при ${pctTxt(g.even)}. С каждой продажи теряете ${fs((cur - g.even) / 100 * g.pricePer)} сум.` });
+    else if (cur > g.even) add({ kind: 'loss', to, save: save(to), text: `Ставка ${pctTxt(cur)}, а продажа выходит в ноль уже при ${pctTxt(g.even)}. ${g.after < 0 ? `За 30 дней с каждой продажи теряли в среднем ${fs(-g.after)} сум.` : `При ней с каждой продажи теряете около ${fs((cur - g.even) / 100 * g.pricePer)} сум.`}` });
     else if (cur - g.goal >= 0.5) add({ kind: 'lower', to, save: save(to), text: `При ставке ${pctTxt(cur)} вам остаётся ${pctTxt(Math.max(0, left))} цены, а вы хотите ${pctTxt(g.target)}.` });
     else if (adMode(pid) !== 'profit' && Math.floor(g.goal) - cur >= 2 && (st.days === null ? st.stock > 0 : st.days >= ENOUGH) && !(lc && now - lc.t < WAIT * DAY)) add({ kind: 'raise', to: Math.min(Math.floor(g.goal), Math.floor(cur) + STEP), text: `Вам остаётся ${pctTxt(left)} цены${st.days === null ? '' : `, товара на ${fs(st.days)} ${dayW(Math.round(st.days))}`}. Если нужно больше заказов, ставку можно поднять, потолок ${Math.floor(g.goal)}%.` });
     else state.set(pid, 'ok');
@@ -95,7 +95,7 @@ function roomOf(pid) {
   let logi = 0, n = 0; for (const e of S.econ.values()) if (e.logi) { logi += e.logi; n++; }
   let left = Infinity, price = 0, sku = null;
   for (const s of inShopSkus(pid)) {
-    const e = withOwn(s, S.econ.get(s.skuId)); if (!e || !(e.stock > 0)) continue;
+    const e = S.econ.get(s.skuId); if (!e || !(e.stock > 0)) continue;
     if (e.unit === null || !e.price) return null;
     const m = (e.unit - (e.logi === null && n ? logi / n : 0)) / e.price * 100; // never sold: the usual delivery cost of this shop
     if (m < left) { left = m; price = e.price; sku = s; }
@@ -136,7 +136,7 @@ export const goods = (sku, title, text = '', extra = '') => { const one = sku &&
 const skipBtn = pid => `<button class="btn ghost sm" data-adp="skip" data-pid="${esc(pid)}" title="Спрятать совет на 14 дней">Не сейчас</button>`;
 const VERB = { test: () => `Выключить на ${TEST} дней`, loss: a => `Снизить до ${a.to}%`, lower: a => `Снизить до ${a.to}%`, off: () => 'Выключить', stock: () => 'Выключить', raise: a => `Поднять до ${a.to}%`, on: () => 'Включить снова' };
 function actionRow(a) {
-  const main = a.kind === 'cost' ? needBtn(a.g.sku) : `<button class="btn ${a.kind === 'raise' ? 'ghost' : 'pri'} sm" data-adp="do" data-pid="${esc(a.pid)}">${VERB[a.kind](a)}</button>`;
+  const main = a.kind === 'cost' ? needBtn(a.g.sku, true) : `<button class="btn ${a.kind === 'raise' ? 'ghost' : 'pri'} sm" data-adp="do" data-pid="${esc(a.pid)}">${VERB[a.kind](a)}</button>`;
   return `<div class="adrow">${goods(a.g.sku, a.g.title, a.text, a.save >= 1000 ? `<span class="gain" style="font-size:13px">Сбережёт около ${fs(a.save)} сум в месяц, если заказов будет столько же</span>` : '')}<span class="adbtns">${main}${skipBtn(a.pid)}</span></div>`;
 }
 export const fold = (key, rows, n) => (rows.length <= n ? rows.join('') : `${rows.slice(0, n).join('')}<details data-keep="${key}"${S.open[key] ? ' open' : ''}><summary class="muted">Ещё ${fs(rows.length - n)}</summary>${rows.slice(n).join('')}</details>`);
@@ -216,7 +216,7 @@ function hoursFold(h) {
 <span class="foot">По ${fs(h.n)} заказам за ${8} недель, время ташкентское.${ready ? '' : ' Менять ставки по часам может только автоставка, для неё нужен вход в кабинет.'}</span>`;
 }
 
-const PILL = { loss: ['bad', 'Снизить ставку'], off: ['bad', 'Выключить'], stock: ['bad', 'Товар кончается'], lower: ['bad', 'Снизить ставку'], cost: ['idle', 'Нет закупки'], raise: ['ok', 'Можно поднять'], on: ['ok', 'Можно включить'], wait: ['idle', 'Ждём результат'], ok: ['ok', 'Хорошо'], stopped: ['idle', 'Выключена'], silent: ['idle', 'Нет показов'], skipped: ['idle', 'Отложено'], auto: ['ok', 'Автоставка'], test: ['idle', 'Идёт проверка'] };
+const PILL = { loss: ['bad', 'Снизить ставку'], off: ['bad', 'Выключить'], stock: ['bad', 'Заканчивается'], lower: ['bad', 'Снизить ставку'], cost: ['idle', 'Нет закупки'], raise: ['ok', 'Можно поднять'], on: ['ok', 'Можно включить'], wait: ['idle', 'Ждём результат'], ok: ['ok', 'Хорошо'], stopped: ['idle', 'Выключена'], silent: ['idle', 'Нет показов'], skipped: ['idle', 'Отложено'], auto: ['ok', 'Автоставка'], test: ['idle', 'Идёт проверка'] };
 function table(R, P) {
   if (!R.payments) return '<div class="empty">Списаний за рекламу за этот период нет</div>';
   const dash = '<span class="muted">—</span>', est = R.products.reduce((a, g) => a + g.est, 0);
@@ -224,7 +224,7 @@ function table(R, P) {
   const cols = [col('name', 'Товар', g => g.title, g => `<span class="pname">${goods(g.sku, g.title)}</span>`, { r: 0, d: 'asc' }), col('spent', 'Потрачено, сум', g => g.spent),
     col('orders', 'Заказы с рекламы', g => g.orders, g => (g.orders === null ? dash : `${fs(g.orders)}${g.share === null ? '' : ` <span class="muted">(${fp(g.share, 0)})</span>`}`), { drop: 9, title: 'В скобках доля от всех заказов товара' }),
     col('bid', 'Ставка', g => g.cur, g => (g.cur === null ? dash : fp(g.cur, 1)), { drop: 7, title: 'Последняя ставка, по которой Uzum списал деньги в этом периоде' }),
-    col('after', 'Остаётся с продажи, сум', g => g.after, g => (g.after === null ? dash : `<b class="${g.after < 0 ? 'apr' : ''}">${fs(g.after)}</b> <span class="muted">(${fp(g.after / g.pricePer * 100, 0)})</span>`), { title: 'Выплата Uzum минус закупка минус реклама, на 1 шт. В скобках доля от цены' }),
+    col('after', 'Прибыль с продажи после рекламы, сум', g => g.after, g => (g.after === null ? dash : `<b class="${g.after < 0 ? 'apr' : ''}">${fs(g.after)}</b> <span class="muted">(${fp(g.after / g.pricePer * 100, 0)})</span>`), { title: 'Выплата Uzum минус закупка минус реклама, на 1 шт. В скобках доля от цены' }),
     col('do', 'Вывод', g => { const k = P.state.get(g.productId); return k in RANK ? RANK[k] : 9; }, pill, { d: 'asc', w: 1 })];
   return `${dtable('adprod', cols, R.products, { sort: { k: 'spent', dir: 'desc' }, lim: 10, total: ['<b>Итого</b>', fs(R.spend), fs(R.adOrders), '', '', ''] })}
 <span class="foot">Эти деньги уже вычтены в «Расходах Uzum» и в чистой прибыли. Uzum списывает их, когда покупатель получил товар, поэтому свежие заказы приходят позже.${R.otherSpend ? ' «Другая реклама Uzum»: списания без товара, например «Буст в топ».' : ''}${est ? ` Для ${fs(est)} ${plural(est, 'списания', 'списаний', 'списаний')} продажа старше загруженных данных, прибыль оценена.` : ''}</span>`;
@@ -339,7 +339,7 @@ function editTarget() {
 function info(pid) {
   const [f, t] = C.rangeOf(S.range, nowT()), g = adsReport(f, t).products.find(x => String(x.productId) === String(pid)); if (!g) return;
   const st = stockOf(pid), line = (l, v) => (v === null || v === undefined ? '' : `<div class="row" style="justify-content:space-between;gap:16px;padding:9px 0;border-top:var(--hair) solid var(--line2)"><span class="t2">${l}</span><b class="num" style="text-align:right">${v}</b></div>`), sum = v => (v === null ? null : `${fs(v)} сум`), lim = v => (v === null ? null : v < 0 ? 'нет' : pctTxt(v));
-  const d = form(`<h2 class="h2">${esc(g.title)}</h2><div class="col">${line('Потрачено', sum(g.spent))}${line('Выручка с рекламы', sum(g.adRevenue))}${line('С продажи до рекламы', sum(g.before))}${line('С продажи после рекламы', sum(g.after))}${line('Всего осталось после рекламы', sum(g.afterSum))}${line('Последняя ставка', lim(g.cur))}${line('Средняя за период', lim(g.bid))}${line('Ставка без убытка', lim(g.even))}${line(`Ставка, чтобы осталось ${pctTxt(g.target)}`, lim(g.goal))}${line('Списания за возвращённые заказы', g.returned ? `${fs(g.returned)} на ${fs(g.retCost)} сум` : null)}${line('Нет закупки у заказов', g.noPurchase || null)}${line('Запас', st.days === null ? `${fs(st.stock)} шт` : `${fs(st.stock)} шт на ${fs(st.days)} ${dayW(Math.round(st.days))}`)}</div>${field('Цель для этого товара', `<select data-adin="pmode" data-pid="${esc(pid)}"><option value="">Как у всех: ${MODES[shopMode()].t.toLowerCase()}</option>${Object.entries(MODES).filter(([k]) => k !== 'own').map(([k, m]) => `<option value="${k}" ${ownMode(pid) === k ? 'selected' : ''}>${m.t}</option>`).join('')}</select>`)}<div class="row wrap" style="justify-content:flex-end;gap:10px">${g.sku ? `<button class="btn ghost" value="x" data-ads="kwfor" data-pid="${esc(pid)}">Ключевые фразы</button>` : ''}<button class="btn pri" value="x">Закрыть</button></div>`, () => '');
+  const d = form(`<h2 class="h2">${esc(g.title)}</h2><div class="col">${line('Потрачено', sum(g.spent))}${line('Выручка с рекламы', sum(g.adRevenue))}${line('Прибыль с продажи до рекламы', sum(g.before))}${line('Прибыль с продажи после рекламы', sum(g.after))}${line('Всего осталось после рекламы', sum(g.afterSum))}${line('Последняя ставка', lim(g.cur))}${line('Средняя за период', lim(g.bid))}${line('Ставка без убытка', lim(g.even))}${line(`Ставка, чтобы осталось ${pctTxt(g.target)}`, lim(g.goal))}${line('Списания за возвращённые заказы', g.returned ? `${fs(g.returned)} на ${fs(g.retCost)} сум` : null)}${line('Нет закупки у заказов', g.noPurchase || null)}${line('Запас', st.days === null ? `${fs(st.stock)} шт` : `${fs(st.stock)} шт на ${fs(st.days)} ${dayW(Math.round(st.days))}`)}</div>${field('Цель для этого товара', `<select data-adin="pmode" data-pid="${esc(pid)}"><option value="">Как у всех: ${MODES[shopMode()].t.toLowerCase()}</option>${Object.entries(MODES).filter(([k]) => k !== 'own').map(([k, m]) => `<option value="${k}" ${ownMode(pid) === k ? 'selected' : ''}>${m.t}</option>`).join('')}</select>`)}<div class="row wrap" style="justify-content:flex-end;gap:10px">${g.sku ? `<button class="btn ghost" value="x" data-ads="kwfor" data-pid="${esc(pid)}">Ключевые фразы</button>` : ''}<button class="btn pri" value="x">Закрыть</button></div>`, () => '');
   d.addEventListener('click', e => { if (e.target === d) d.close(); });
 }
 function topDialog() {

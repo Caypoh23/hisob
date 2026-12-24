@@ -1,15 +1,16 @@
 // The seller's own money: costs Uzum does not know about, stock («Остатки»: money in goods, slow goods, when to order)
 // and the monthly limit for ads. Counting is in calc.js; settings live in this browser only and never go to Uzum.
-import { S, render, dtable, col, C_NAME, head, updated, errBanner, expType, shopOf, needBtn, tabs, allDone, kpiTile, unitS, priceMarks } from './app.js?v=64';
-import { pickName, qtyCell, dueBtn, selBar, draftCards } from './draft.js?v=64';
-import { ownStockCard, ownTodo, ownCount } from './ownstock.js?v=64';
-import { adTodo } from './adplan.js?v=64';
-import { tail } from './adlab.js?v=64';
-import * as C from './calc.js?v=64';
-import { esc, fs, fp, plural, dateDM, dateLong, ico, toast, ask, moneyFields } from './ui.js?v=64';
+import { S, render, dtable, col, C_NAME, head, updated, errBanner, expType, shopOf, needBtn, tabs, allDone, kpiTile, unitS, priceMarks } from './app.js?v=65';
+import { pickName, qtyCell, dueBtn, selBar, draftCards } from './draft.js?v=65';
+import { ownStockCard, ownTodo, ownCount } from './ownstock.js?v=65';
+import { adTodo } from './adplan.js?v=65';
+import { tail } from './adlab.js?v=65';
+import * as C from './calc.js?v=65';
+import { esc, fs, fp, plural, dateDM, dateLong, ico, toast, ask, moneyFields } from './ui.js?v=65';
 
 const TERMS = [1, 3, 7, 14, 21, 30, 60, 90]; // days to choose from in «Когда заказывать»
-const DAY = C.DAY, AHEAD = 60; // orders further than AHEAD days away are not listed: the pace of sales will change by then
+const DAY = C.DAY;
+export const AHEAD = 60; // orders further than AHEAD days away are not listed: the pace of sales will change by then
 const read = (key, dflt) => { try { return JSON.parse(localStorage.getItem(key) || 'null') ?? dflt; } catch { return dflt; } };
 const ymd = t => new Date(t + C.TZ_OFF).toISOString().slice(0, 10);
 const fromYmd = v => { const t = Date.parse(v + 'T00:00:00+05:00'); return Number.isFinite(t) ? t : null; };
@@ -117,17 +118,20 @@ export function supply() {
   return { lead: ok(v.lead, 0, 365, 14), cover: ok(v.cover, 1, 365, 30), own: Number.isInteger(v.lead) };
 }
 const forTable = s => ({ sku: s, img: s.image, title: s.title, variant: s.variant || s.code });
-// The seller's own warehouse counts as stock too. FBS goods lie there as well, so of the two numbers the larger one is taken.
-export function withOwn(s, e) {
-  const own = C.ownStock.get(s.skuId); if (!e || own <= s.stockFbs) return e;
-  const stock = s.stockFbo + own; return { ...e, stock, days: e.perDay > 0 ? stock / e.perDay : null };
+// When and how much to order: one answer for «Остатки», the product's page and the assistant.
+export const orderOf = (s, now = S.now || Date.now()) => (s.blocked ? null : C.reorder(S.econ.get(s.skuId), supply(), now));
+// Goods that run out within «max» days and sell at least once a month: the finished ones first, the best sellers of them on top.
+export function lowStock(max) {
+  const gone = x => Math.round(x.e.days) <= 0;
+  return S.skus.map(s => ({ s, e: S.econ.get(s.skuId), o: orderOf(s) })).filter(x => x.o && x.e.perDay >= 1 / 30 && x.e.days <= max)
+    .sort((a, b) => (gone(a) && gone(b) ? b.e.perDay - a.e.perDay : a.e.days - b.e.days));
 }
 export function stockRows(now = S.now || Date.now()) {
   const st = supply(), orders = [], held = [], last = new Map();
   for (const it of S.fin) { if (it.status === 'CANCELED' || !it._sku) continue; const t = C.toMs(it.date ?? it.dateIssued); if (t && t > (last.get(it._sku) || 0)) last.set(it._sku, t); }
   for (const s of S.skus) {
-    const e = withOwn(s, S.econ.get(s.skuId)), st30 = S.stats30.get(C.skuKey(s.skuId)), units = st30 ? st30.units : 0;
-    const o = s.blocked ? null : C.reorder(e, st, now), h = C.stockMoney(s, e, units);
+    const e = S.econ.get(s.skuId), st30 = S.stats30.get(C.skuKey(s.skuId)), units = st30 ? st30.units : 0;
+    const o = orderOf(s, now), h = C.stockMoney(s, e, units);
     if (o) orders.push({ ...forTable(s), e, ...o });
     if (h) held.push({ ...forTable(s), e, units, last: last.get(s) || null, ...h });
   }
@@ -151,21 +155,22 @@ ${kpiTile('Пора заказать', fs(due.length) + unitS(skuWord(due.length
   const near = orders.filter(o => o.date <= C.startOfDay(S.now) + SOON * DAY), part = { due, soon: near, all: orders };
   const cur = part[want] && part[want].length ? want : due.length ? 'due' : near.length ? 'soon' : 'all', list = part[cur];
   const seg = `<div class="seg" role="group" aria-label="Что показать">${[['due', 'Пора'], ['soon', `Ближайшие ${SOON} дней`], ['all', 'Все']].map(([k, t]) => `<button data-money-act="want" data-v="${k}" aria-pressed="${cur === k}" ${part[k].length ? '' : 'disabled'}>${t} <span class="${k === 'due' && part[k].length ? 'apr' : 'muted'}">${fs(part[k].length)}</span></button>`).join('')}</div>`;
-  const when = o => (o.due ? `<b class="apr">сегодня</b>${o.gap && o.e.stock > 0 ? `<br><span class="muted" style="font-size:12px">не хватит на ${o.gap} дн.</span>` : ''}` : dateLong(o.date));
-  const rate = o => (Math.round(o.e.perDay * 10) / 10 || '<0,1').toString().replace('.', ','), sub = t => `<br><span class="muted" style="font-size:12px">${t}</span>`;
+  const when = o => (o.due ? `<b class="apr">сегодня</b>${o.gap && o.e.stock > 0 ? `<br><span class="muted nt">не хватит на ${o.gap}\u00a0дн.</span>` : ''}` : dateLong(o.date));
+  const rate = o => (Math.round(o.e.perDay * 10) / 10 || '<0,1').toString().replace('.', ','), sub = t => `<br><span class="muted nt">${t}</span>`;
   const cols = [pickName(), col('stock', 'Остаток, шт', o => o.e.stock, o => `${fs(o.e.stock)}${sub(`${rate(o)} в день`)}`, { drop: 5, title: 'Ниже: сколько продаётся в день, в среднем за 30 дней' }),
     col('days', 'Хватит', o => o.e.days, o => (o.e.stock <= 0 ? '<span class="apr">закончился</span>' : `${fs(Math.round(o.e.days))} дн.`), { d: 'asc', drop: 9 }), col('date', 'Заказать', o => o.date + o.e.days / 1e3, when, { d: 'asc' }),
     col('qty', 'Сколько, шт', o => o.qty, qtyCell), col('cost', 'Сумма, сум', o => o.cost, o => (o.cost === null ? needBtn(o.sku) : fs(o.cost)))];
   // one field: a day at a time by hand, or a usual term from the list behind the arrow inside it
   const inp = (k, v, l, title) => `<label class="row" style="gap:8px" title="${title}"><span class="t2" style="font-size:14px;white-space:nowrap">${l}</span><span class="dayfield"><input class="input num-in" type="number" min="${k === 'lead' ? 0 : 1}" max="365" step="1" inputmode="numeric" data-money-in="${k}" value="${v}" aria-label="${title}"><span class="dayarrow">${ico('chevd', 16)}<select data-money-in="${k}" aria-label="${title}: выбрать из списка">${TERMS.includes(v) ? '' : `<option value="${v}" selected hidden>${v}</option>`}${TERMS.map(n => `<option value="${n}"${n === v ? ' selected' : ''}>${n} ${plural(n, 'день', 'дня', 'дней')}</option>`).join('')}</select></span></span></label>`;
   return `${kpis}<section class="card"><div class="chead"><h2>Когда заказывать у поставщика</h2>${dueBtn(orders)}</div>
-${orders.length ? `<div class="chead tools">${seg}<div class="row" style="gap:10px 20px">${inp('lead', st.lead, 'Доставка, дней', 'Сколько дней везёт поставщик')}${inp('cover', st.cover, 'Запас, дней', 'На сколько дней продаж заказывать')}</div></div>${dtable('restock', cols, list, { sort: { k: 'date', dir: 'asc' }, lim: 30 })}${selBar(orders)}` : `<div class="empty">${later ? `<b>В ближайшие ${AHEAD} дней заказывать ничего не нужно</b>` : 'За 30 дней продаж нет — считать не из чего'}</div>`}
-<span class="foot">${st.own ? '' : '<b>Сейчас стоит примерный срок доставки 14 дней: впишите свой.</b> '}Дата — когда закончится остаток (Uzum и ваш склад) минус срок доставки. Количество — продажи в день × дни запаса. То, что уже едет на склад, сюда не входит.${orders.length && later ? ` Ещё ${fs(later)} ${skuWord(later)} можно не заказывать в ближайшие ${AHEAD} дней.` : ''}</span></section>${draftCards()}`;
+${orders.length ? `<span class="t2">${st.own ? '' : '<b>Срок доставки пока примерный, впишите свой.</b> '}Дата — когда закончится остаток минус срок доставки. Количество — продажи в день × дни запаса.</span>` : ''}
+${orders.length ? `<div class="chead tools">${seg}<div class="row daysets" style="gap:10px 20px">${inp('lead', st.lead, 'Доставка, дней', 'Сколько дней везёт поставщик')}${inp('cover', st.cover, 'Запас, дней', 'На сколько дней продаж заказывать')}</div></div>${dtable('restock', cols, list, { sort: { k: 'date', dir: 'asc' }, lim: 30 })}${selBar(orders)}` : `<div class="empty">${later ? `<b>В ближайшие ${AHEAD} дней заказывать ничего не нужно</b>` : 'За 30 дней продаж нет — считать не из чего'}</div>`}
+<span class="foot">Остаток — на складе Uzum и у вас. То, что уже едет на склад, сюда не входит.${orders.length && later ? ` Ещё ${fs(later)} ${skuWord(later)} можно не заказывать в ближайшие ${AHEAD} дней.` : ''}</span></section>${draftCards()}`;
 }
 function slowPage(held, slow) {
   const money = total(held, h => h.value), sum = total(slow, h => h.value), out = h => priceMarks(h.e);
   if (!slow.length) return `<section class="card">${allDone('Залежавшихся товаров нет')}</section>`;
-  const why = h => `${h.idle ? '<span class="apr">нет продаж 30 дней</span>' : `<span class="apr">хватит на ${fs(Math.round(h.e.days))} дн.</span>`}<br><span class="muted" style="font-size:12px">${h.last ? `последняя продажа ${dateDM(h.last)}` : `не продавался с ${dateDM(S.loadedFrom || Date.now())}`}</span>`;
+  const why = h => `${h.idle ? '<span class="apr">нет продаж 30 дней</span>' : `<span class="apr">хватит на ${fs(Math.round(h.e.days))} дн.</span>`}<br><span class="muted nt">${h.last ? `последняя продажа ${dateDM(h.last)}` : `не продавался с ${dateDM(S.loadedFrom || Date.now())}`}</span>`;
   const cols = [C_NAME, col('why', 'Почему', h => (h.idle ? Infinity : h.e.days), why, { r: 0 }), col('stock', 'Остаток, шт', h => h.stock), col('value', 'Заморожено, сум', h => h.value, h => (h.value === null ? needBtn(h.sku) : `<b>${fs(h.value)}</b>`)), col('price', 'Цена, сум', h => h.e.price, null, { hm: 1 }),
     col('even', 'Без убытка от, сум', h => { const m = out(h); return m ? m.even : null; }, h => { const m = out(h); return m && m.even ? fs(m.even) : '<span class="muted">—</span>'; }, { title: 'Ниже этой цены продажа приносит убыток: закупка, комиссия и логистика' }),
     { k: 'act', t: '', lbl: '', v: () => null, r: 1, h: h => `<button class="btn ghost sm" data-act="price" data-sku="${esc(h.sku.skuId)}">Снизить цену</button>` }];
@@ -202,7 +207,7 @@ function editLimit() {
 // Lines for «Нужно сделать»: [icon, text, note, link].
 export function moneyTodo() {
   const out = [], a = adMonth();
-  if (a.share !== null && a.share >= 80) out.push([ico('tag', 20, 'var(--apr)'), a.share >= 100 ? 'Лимит рекламы превышен' : `Потрачено ${fp(a.share, 0)} лимита рекламы`, `${fs(a.spent)} из ${fs(a.limit)} сум в этом месяце`, '#ads']);
+  if (a.share !== null && a.share >= 80) out.push([ico('tag', 20, 'var(--apr)'), a.share >= 100 ? 'Лимит рекламы превышен' : `Потрачено ${fp(a.share, 0)} лимита рекламы`, `${fs(a.spent)} из ${fs(a.limit)} сум в этом месяце`, '#ads', '', a.share >= 100 ? 'Открыть' : '']);
   out.push(...adTodo());
   if (supply().own) { // only with the seller's own delivery time: a guess is no reason to call for action
     const due = stockRows().orders.filter(o => o.due && o.e.stock > 0);

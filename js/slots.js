@@ -1,11 +1,11 @@
 // The time of a supply on the page «Накладные»: a button hands an invoice to the seller's own Telegram bot, which searches
 // Uzum for a free time and books it. The bot's name is kept in this browser; its token is never asked for here.
-import { S, render } from './app.js?v=64';
-import { form, field, buttons } from './money.js?v=64';
-import { created } from './draft.js?v=64';
-import { loadSupply } from './supply.js?v=64';
-import * as C from './calc.js?v=64';
-import { esc, toast } from './ui.js?v=64';
+import { S, render } from './app.js?v=65';
+import { form, field, buttons } from './money.js?v=65';
+import { created } from './draft.js?v=65';
+import { loadSupply } from './supply.js?v=65';
+import * as C from './calc.js?v=65';
+import { esc, toast, ico } from './ui.js?v=65';
 
 const BOT = 'hisob.slotbot';
 const bot = () => { const n = localStorage.getItem(BOT) || ''; return /^[A-Za-z]\w{4,31}$/.test(n) ? n : ''; };
@@ -21,9 +21,9 @@ export async function findCreated() {
 }
 
 const link = x => `https://t.me/${bot()}?start=slot_${encodeURIComponent(x.shopId)}_${encodeURIComponent(x.id)}`;
-export const seekBtn = x => (bot() ? `<a class="btn pri sm" href="${esc(link(x))}" target="_blank" rel="noopener">Искать время</a>` : '<button class="btn pri sm" data-slot-act="bot">Искать время</button>');
+export const seekBtn = x => (bot() ? `<a class="btn pri sm" href="${esc(link(x))}" target="_blank" rel="noopener">Искать время в Telegram ${ico('out', 16)}</a>` : '<button class="btn pri sm" data-slot-act="bot">Искать время в Telegram</button>');
 export const madeHere = x => fromList(x, created());
-export const botLine = () => `«Искать время» откроет вашего бота в Telegram: нажмите там «Старт», и он начнёт искать свободное время. ${bot() ? `Сейчас подключён @${esc(bot())}. ` : ''}<button class="linkbtn" data-slot-act="bot">${bot() ? 'Сменить бота' : 'Подключить бота'}</button>`;
+export const botLine = () => `«Искать время» откроет вашего бота: нажмите в нём «Старт», и он начнёт искать свободное время. ${bot() ? `Сейчас подключён @${esc(bot())}. ` : ''}<button class="linkbtn" data-slot-act="bot">${bot() ? 'Сменить бота' : 'Подключить бота'}</button>`;
 
 function editBot() {
   form(`<h2 class="h2">Бот для поиска времени</h2><span class="t2">Впишите имя вашего бота. Оно видно в Telegram под названием бота. Токен здесь не нужен.</span>${field('Имя бота', `<input class="input" name="bot" autocomplete="off" autocapitalize="off" spellcheck="false" maxlength="60" value="${esc(bot() && '@' + bot())}">`)}${buttons()}`, f => {
