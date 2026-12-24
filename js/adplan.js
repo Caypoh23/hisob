@@ -2,14 +2,14 @@
 // Uzum's official API has no methods for ads. Hisob says which bid to set; the seller sets it in the cabinet and presses
 // «Готово», or the local Hisob server does it (autobid.js, autobid.py). The next charges show whether the new bid is really in force.
 // The advice always looks at the last 30 days; the tiles and the table follow the period chosen on the page.
-import { S, render, dtable, col, needBtn } from './app.js?v=65';
-import { form, field, buttons, adMonth, adBudget, adMonthName } from './money.js?v=65';
-import { adsReport, inShopSkus, skusOf, pctTxt, keywordsCard, adProducts } from './ads.js?v=65';
-import { auto, autoPill, autoRows, autoFold, marketFold, hoursOn, topList, cabAds, cabDo, isAuto } from './autobid.js?v=65';
-import { MODES, shopMode, ownMode, adMode, setMode, adTarget, setAdTarget } from './adrules.js?v=65';
-import { lift, hours, TEST, DAYS } from './adlab.js?v=65';
-import * as C from './calc.js?v=65';
-import { esc, fs, fp, plural, thumb, ico, toast, dateDM, delta } from './ui.js?v=65';
+import { S, render, dtable, col, needBtn } from './app.js?v=66';
+import { form, field, buttons, adMonth, adBudget, adMonthName } from './money.js?v=66';
+import { adsReport, inShopSkus, skusOf, pctTxt, keywordsCard, adProducts } from './ads.js?v=66';
+import { auto, autoPill, autoRows, autoFold, marketFold, hoursOn, topList, cabAds, cabDo, isAuto } from './autobid.js?v=66';
+import { MODES, shopMode, ownMode, adMode, setMode, adTarget, setAdTarget } from './adrules.js?v=66';
+import { lift, hours, TEST, DAYS } from './adlab.js?v=66';
+import * as C from './calc.js?v=66';
+import { esc, fs, fp, plural, thumb, ico, toast, dateDM, delta } from './ui.js?v=66';
 
 const DAY = C.DAY, LOG = 'hisob.adlog', TOP = 'hisob.adtop', CABINET = 'https://seller.uzum.uz/';
 const LOW = 7;        // days of stock: fewer — the goods sell out without ads
@@ -160,7 +160,8 @@ function limitTile() {
 }
 // The main screen: what was spent, what was earned, how much of the month's limit is left.
 function summaryTiles(R, prev) {
-  return `<div class="kpis three">${tile('Потратили', `${fs(R.spend)} <small>сум</small>`, R.drr === null ? '' : `${fp(R.drr, 1)} выручки${prev && prev.drr !== null ? `, было ${fp(prev.drr, 1)}` : ''}`)}${tile('Заработали после рекламы', R.afterTotal === null ? '—' : `<span class="${R.afterTotal < 0 ? 'apr' : ''}">${fs(R.afterTotal)} <small>сум</small></span>`, `${fs(R.adOrders)} ${plural(R.adOrders, 'заказ', 'заказа', 'заказов')} с рекламы`, prev && prev.afterTotal !== null ? ch(R.afterTotal, prev.afterTotal, true) : '')}${limitTile()}</div>`;
+  const blind = R.products.filter(g => g.productId && g.after === null && g.noPurchase).length; // their profit is not in the sum
+  return `<div class="kpis three">${tile('Потратили', `${fs(R.spend)} <small>сум</small>`, R.drr === null ? '' : `${fp(R.drr, 1)} выручки${prev && prev.drr !== null ? `, было ${fp(prev.drr, 1)}` : ''}`)}${tile('Заработали после рекламы', R.afterTotal === null ? '—' : `<span class="${R.afterTotal < 0 ? 'apr' : ''}">${fs(R.afterTotal)} <small>сум</small></span>`, `${fs(R.adOrders)} ${plural(R.adOrders, 'заказ', 'заказа', 'заказов')} с рекламы${blind ? `<br><a class="apr" href="#products" data-filter="nopurchase">без ${fs(blind)} ${plural(blind, 'товара', 'товаров', 'товаров')} — нет закупки</a>` : ''}`, prev && prev.afterTotal !== null ? ch(R.afterTotal, prev.afterTotal, true) : '')}${limitTile()}</div>`;
 }
 // What the limit does: it depends on who changes the bids.
 function limitNote() {
@@ -356,9 +357,8 @@ function topDialog() {
 if (typeof document !== 'undefined') document.addEventListener('click', e => {
   const b = e.target.closest('[data-adp]'); if (!b) return; const a = b.dataset.adp, pid = b.dataset.pid;
   if (a === 'do') doAction(pid); else if (a === 'test') testAction(pid); else if (a === 'start') startAction(pid); else if (a === 'target') editTarget(); else if (a === 'info') info(pid); else if (a === 'top') topDialog();
-  else if (a === 'skip') { save({ pid, kind: 'skip' }); toast('Совет спрятан на 14 дней'); }
-  else if (a === 'unlog') { write(LOG, read(LOG).filter(x => x.id !== b.dataset.id)); render(); toast('Запись убрана'); }
-  else if (a === 'untop') { write(TOP, read(TOP).filter(x => x.id !== b.dataset.id)); render(); toast('Проверка убрана'); }
+  else if (a === 'skip') { const was = read(LOG); save({ pid, kind: 'skip' }); toast('Совет спрятан на 14 дней', 7000, () => { write(LOG, was); render(); }); }
+  else if (a === 'unlog' || a === 'untop') { const key = a === 'unlog' ? LOG : TOP, was = read(key); write(key, was.filter(x => x.id !== b.dataset.id)); render(); toast(a === 'unlog' ? 'Запись убрана' : 'Проверка убрана', 7000, () => { write(key, was); render(); }); }
 });
 if (typeof document !== 'undefined') document.addEventListener('change', e => {
   const k = e.target.dataset && e.target.dataset.adin; if (!k) return;

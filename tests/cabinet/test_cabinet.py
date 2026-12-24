@@ -422,7 +422,7 @@ with sync_playwright() as pw:
     card = pg.locator('.tg-conv .w').last
     hs = pg.evaluate("[...document.querySelectorAll('.tg-conv .w-track')].map(t => t.getBoundingClientRect().height)")
     check('card_out_of_stock', card.locator('.meter.out').count() == 1 and 'закончился' in card.inner_text() and max(hs) <= 9, (card.locator('.meter.out').count(), max(hs)))
-    say_ = pg.locator('.tg-conv .b-in').last.inner_text(); check('cmd_stock_text_out', re.match(r'Закажите сегодня «Чехол MagSafe iPhone 15, Чёрный»: \d+\sшт\. Он закончился, а за 30 дней купили \d+\sшт\.', say_) is not None, say_[:160])
+    say_ = pg.locator('.tg-conv .b-in').last.inner_text(); check('cmd_stock_text_out', re.match(r'Закажите сегодня «Чехол MagSafe iPhone 15, Чёрный»: \d+\sшт\. Товар закончился, а за 30 дней купили \d+\sшт\.', say_) is not None, say_[:160])
     pg.evaluate("import('/js/app.js?v=@V@').then(m => { const s = m.S.skuMap.get('1011'); s.stockFbo = s._fbo; s.stockFbs = s._fbs; m.derive(); })")
     check('cards_no_model_calls', len(state()['ai']) == n_ai0)
     pg.wait_for_timeout(100)
@@ -822,7 +822,7 @@ with sync_playwright() as pw:
     # 18. phone
     # a narrow window (a browser pane, a tablet): the sum, the deadline and the button stay in sight, less important columns leave and are named
     nw = b.new_context(viewport={'width': 789, 'height': 780}, timezone_id='Asia/Tashkent'); np_ = nw.new_page(); np_.on('pageerror', lambda e: R['errors'].append('NARROW ' + str(e)[:200]))
-    np_.add_init_script("localStorage.setItem('hisob.token', 'ring-key')"); np_.goto(BASE + '/app.html') if 'BASE' in globals() else np_.goto(pg.url.split('#')[0]); np_.wait_for_selector('.kpis', timeout=60000)
+    np_.add_init_script("localStorage.setItem('hisob.token', 'ring-key')"); np_.goto(BASE + 'app.html'); np_.wait_for_selector('.kpis', timeout=60000)
     def go_n(p): np_.evaluate(f"location.hash='#{p}'"); np_.wait_for_timeout(300); np_.wait_for_function("!document.querySelector('.skel')", timeout=60000); np_.wait_for_timeout(700)
     SEEN = "(q) => { const e = [...document.querySelectorAll(q)].filter(x => x.offsetParent); return e.length > 0 && e.every(x => { const r = x.getBoundingClientRect(), w = x.closest('.tbl-wrap').getBoundingClientRect(); return r.right <= w.right + 1 && r.left >= w.left - 1; }); }"
     OVER = "[...document.querySelectorAll('.tbl-wrap')].filter(e => e.offsetParent && e.scrollWidth > e.clientWidth + 1).map(e => e.clientWidth + '+' + (e.scrollWidth - e.clientWidth))"
@@ -841,6 +841,14 @@ with sync_playwright() as pw:
     np_.set_viewport_size({'width': 1440, 'height': 900}); go_n('ads')
     loss_ = re.findall(r'теряли в среднем ([\d\s]+) сум', np_.inner_text('main')); left_ = [N(x.split('(')[0]) for x in np_.evaluate("[...document.querySelectorAll('main table.tbl tbody tr:not(.tot)')].map(r => r.cells[4].innerText)") if '(' in x]
     check('ads_loss_is_one', len(loss_) >= 1 and all(-N(x) in left_ for x in loss_), (loss_, left_))
+    # goods without a purchase price are not in «Заработали после рекламы»: said right there
+    blind_ = np_.evaluate("import('/js/ads.js?v=@V@').then(async m => { const { S } = await import('/js/app.js?v=@V@'), C = await import('/js/calc.js?v=@V@'), [f, t] = C.rangeOf(S.range); return m.adsReport(f, t).products.filter(g => g.productId && g.noPurchase && g.after === null).length; })")
+    note_ = np_.locator('main .kpis a[data-filter=nopurchase]'); check('ads_sum_says_what_is_missing', blind_ > 0 and note_.count() == 1 and N(note_.inner_text()) == blind_, (blind_, note_.count() and note_.inner_text()))
+    # «Скрыть» can be taken back; the number on the tab counts what waits for an action
+    go_n('supply'); np_.wait_for_selector('main [data-sup-act=done]', timeout=15000); rows_ = np_.locator('main [data-sup-act=done]').count(); tab_ = np_.locator('main .tabs a').first
+    want_ = rows_ + int(N(np_.locator('main .kpis .kpi').nth(1).locator('.v').inner_text())); check('supply_tab_counts_tasks', N(tab_.locator('.n').inner_text()) == want_ and 'оспорить' in tab_.locator('.n').get_attribute('title'), (tab_.inner_text(), want_))
+    np_.locator('main [data-sup-act=done]').first.click(); np_.wait_for_timeout(300); gone_ = np_.locator('main [data-sup-act=done]').count(); np_.click('.toast button'); np_.wait_for_timeout(300)
+    check('hidden_can_come_back', gone_ == rows_ - 1 and np_.locator('main [data-sup-act=done]').count() == rows_, (rows_, gone_))
     for w_ in (744, 834, 1024):
         np_.set_viewport_size({'width': w_, 'height': 900}); np_.wait_for_timeout(300); bad_ = {}
         for p_ in ('orders', 'stock', 'supply', 'ads', 'returns', 'home'):
@@ -862,6 +870,11 @@ with sync_playwright() as pw:
     mp.evaluate("location.hash='#home'"); mp.wait_for_timeout(400); hb_ = mp.evaluate("['.ask', '.find-sm', '[data-act=reload]'].map(q => { const r = document.querySelector('.phead ' + q).getBoundingClientRect(); return [Math.round(r.left), Math.round(r.right), Math.round(r.height)]; })")
     check('phone_header_buttons', all(b[1] - b[0] >= 44 and b[2] >= 44 for b in hb_) and hb_[0][1] <= hb_[1][0] and hb_[1][1] <= hb_[2][0] and hb_[2][1] <= 390 and mp.locator('.fab').count() == 0, hb_)
     mp.click('.phead .ask'); mp.wait_for_timeout(500); check('phone_ask_opens_chat', mp.evaluate('location.hash').startswith('#ai') and (mp.locator('.tg-conv').is_visible() or mp.locator('.tg-list').is_visible()))
+    # what matters is on the first screen: the first product to order, two orders with everything about them, the whole barcode
+    mp.evaluate("location.hash='#stock'"); mp.wait_for_timeout(600); y_ = mp.evaluate("document.querySelector('main table.stack tbody tr').getBoundingClientRect().top"); check('phone_first_order_in_sight', y_ < 640, y_)
+    mp.evaluate("location.hash='#orders'"); mp.wait_for_timeout(600); o1_ = mp.evaluate("[...document.querySelector('main table.stack tbody tr').cells].filter(c => c.dataset.label).map(c => Math.round(c.getBoundingClientRect().top))")
+    check('phone_order_on_one_line', len(o1_) == 3 + 1 and len(set(o1_[1:])) == 1 or len(set(o1_)) == 1, o1_)
+    mp.evaluate("location.hash='#product/1002'"); mp.wait_for_timeout(600); check('phone_codes_whole', mp.evaluate("[...document.querySelectorAll('.pcodes > *')].every(e => { const r = e.getBoundingClientRect(); return r.left >= 0 && r.right <= innerWidth; })"))
     check('phone_bottom_nav', mp.evaluate("getComputedStyle(document.querySelector('.rail')).position") == 'fixed')
     mp.evaluate("location.hash='#ai'"); mp.wait_for_timeout(300)
     # nothing to choose from yet: the conversation opens straight away, with no back link to an empty list

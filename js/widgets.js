@@ -3,12 +3,12 @@
 // «график / таблица» пересчитывают её на месте, без нового вопроса.
 // Цвета по правилам визуализации: величина — один синий, знак — синий/красный, состояние (остатки) — зелёный,
 // жёлтый, красный и всегда с подписью, изменение — стрелкой и знаком, не только цветом.
-import { S } from './app.js?v=65';
-import * as C from './calc.js?v=65';
-import { parsePeriod } from './tools.js?v=65';
-import { lowStock, supply } from './money.js?v=65';
-import { esc, fs, fp, thumb, ico, plural } from './ui.js?v=65';
-import * as RV from './reviews.js?v=65';
+import { S } from './app.js?v=66';
+import * as C from './calc.js?v=66';
+import { parsePeriod } from './tools.js?v=66';
+import { lowStock, supply } from './money.js?v=66';
+import { esc, fs, fp, thumb, ico, plural } from './ui.js?v=66';
+import * as RV from './reviews.js?v=66';
 
 const DAY = C.DAY;
 const pname = s => s.title + (s.variant ? ' · ' + s.variant : '');
@@ -40,7 +40,7 @@ const periodSeg = st => seg('period', PERIODS.concat(PERIODS.some(p => p[0] === 
 // нужные дни догружаются до перерисовки
 export async function prepare(st) {
   const P = parsePeriod(st.period || 'd30');
-  if (!P.error && S.loadedFrom && P.f < S.loadedFrom) { const { ensureFrom } = await import('./app.js?v=65'); await ensureFrom(P.f); }
+  if (!P.error && S.loadedFrom && P.f < S.loadedFrom) { const { ensureFrom } = await import('./app.js?v=66'); await ensureFrom(P.f); }
 }
 function per(st) { const P = parsePeriod(st.period || 'd30'); return P.error ? parsePeriod('d30') : P; }
 const prevOk = P => !!S.loadedFrom && P.pf >= S.loadedFrom;
@@ -180,9 +180,10 @@ ${top.length ? `<div class="w-sub-h">Товары с возвратами и о�
   // Остатки: шкала «на сколько дней хватит» — красная до 7, жёлтая до 14, зелёная дальше
   stock(st) {
     const lim = Number(st.max_days) || 14;
+    const sold30 = x => { const n = (S.stats30.get(C.skuKey(x.s.skuId)) || { units: 0 }).units; return n ? `продано ${fs(n)} за 30 дней` : rate(x.e.perDay); };
     const list = lowStock(lim).slice(0, 15), { cover } = supply(); // те же товары, даты и количество, что в «Остатках»
     return { title: `Остатки · хватит до ${lim} дн`, controls: seg('max_days', [[7, 'до 7 дн'], [14, 'до 14 дн'], [30, 'до 30 дн']], lim, 'Срок'),
-      chart: list.length ? `<div class="w-ranks">${list.map((x, i) => { const d = x.e.days, rd = Math.round(d), lvl = rd <= 7 ? 'crit' : rd <= 14 ? 'warn' : 'ok'; return `<div class="w-rank img"><span class="w-n">${i + 1}</span>${thumb(x.s.image, 36)}<span class="w-rn"><a class="w-name plink" href="#product/${esc(x.s.skuId)}">${esc(x.s.title)}</a><span class="w-sub">${esc(x.s.variant ? x.s.variant + ' · ' : '')}остаток ${fs(x.e.stock)} шт · ${rate(x.e.perDay)} · <b>заказать ${fs(x.o.qty)} шт</b></span></span><b class="w-rv ${lvl}">${rd <= 0 ? 'закончился' : '~' + rd + ' дн'}</b><span class="w-track meter ${lvl}${rd <= 0 ? ' out' : ''}"><i style="width:${rd <= 0 ? 0 : Math.max(3, Math.min(100, d / lim * 100)).toFixed(1)}%"></i></span></div>`; }).join('')}</div><span class="w-note">Полоска — на сколько дней хватит остатка при нынешних продажах: красная — меньше недели, жёлтая — до двух. «Заказать» — на ${cover} дней продаж, как в «Остатках».</span>` : `<div class="chart-empty muted">Товаров, которых хватит меньше чем на ${lim} дн, нет</div>`,
+      chart: list.length ? `<div class="w-ranks">${list.map((x, i) => { const d = x.e.days, rd = Math.round(d), lvl = rd <= 7 ? 'crit' : rd <= 14 ? 'warn' : 'ok'; return `<div class="w-rank img"><span class="w-n">${i + 1}</span>${thumb(x.s.image, 36)}<span class="w-rn"><a class="w-name plink" href="#product/${esc(x.s.skuId)}">${esc(x.s.title)}</a><span class="w-sub">${esc(x.s.variant ? x.s.variant + ' · ' : '')}остаток ${fs(x.e.stock)} шт · ${sold30(x)} · <b>заказать ${fs(x.o.qty)} шт</b></span></span><b class="w-rv ${lvl}">${rd <= 0 ? 'закончился' : '~' + rd + ' дн'}</b><span class="w-track meter ${lvl}${rd <= 0 ? ' out' : ''}"><i style="width:${rd <= 0 ? 0 : Math.max(3, Math.min(100, d / lim * 100)).toFixed(1)}%"></i></span></div>`; }).join('')}</div><span class="w-note">Полоска — на сколько дней хватит остатка при нынешних продажах: красная — меньше недели, жёлтая — до двух. «Заказать» — на ${cover} дней продаж, как в «Остатках».</span>` : `<div class="chart-empty muted">Товаров, которых хватит меньше чем на ${lim} дн, нет</div>`,
       table: { cols: [{ t: 'Товар', f: 'prod' }, { t: 'Остаток, шт', f: 'int' }, { t: 'Продаж в день, шт (30 дн)', f: 'dec' }, { t: 'Хватит, дн', f: 'days' }, { t: `Заказать на ${cover} дн, шт`, f: 'int' }], rows: list.map(x => [{ text: pname(x.s), img: x.s.image, sub: x.s.code }, x.e.stock, x.e.perDay, x.e.days, x.o.qty]) } };
   },
 

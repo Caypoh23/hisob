@@ -1,18 +1,18 @@
 // «Помощник» в виде Telegram: список чатов (темы), переписка, меню бота, плавающее окно поверх кабинета.
 // Ответы даёт Claude Haiku через посредника Hisob. Цифры модель берёт инструментами из данных Uzum (tools.js),
 // таблицы рисует кабинет, грубые слова отсекаются до модели, а цену и заказы меняет только продавец кнопкой.
-import { S, doPrice, confirmOrders, errText, needsCost } from './app.js?v=65';
-import * as C from './calc.js?v=65';
-import { api, auth } from './api.js?v=65';
-import { esc, fs, fp, timeHM, dateLong, ico, orb, mark, toast, ask, plural, thumb } from './ui.js?v=65';
-import { leave, originFrom } from './motion.js?v=65';
-import { TOOLS, STATUS, runTool, fit, searchProducts, parsePeriod, returnsAnalysis } from './tools.js?v=65';
-import { checkNumbers } from './numcheck.js?v=65';
-import * as ADS from './ads.js?v=65';
-import { widgetHtml, widgetTable, widgetTitle, prepare } from './widgets.js?v=65';
-import { hasMat, maskMat, MAT_REPLY } from './moderation.js?v=65';
-import * as RV from './reviews.js?v=65';
-import { lowStock } from './money.js?v=65';
+import { S, doPrice, confirmOrders, errText, needsCost } from './app.js?v=66';
+import * as C from './calc.js?v=66';
+import { api, auth } from './api.js?v=66';
+import { esc, fs, fp, timeHM, dateLong, ico, orb, mark, toast, ask, plural, thumb } from './ui.js?v=66';
+import { leave, originFrom } from './motion.js?v=66';
+import { TOOLS, STATUS, runTool, fit, searchProducts, parsePeriod, returnsAnalysis } from './tools.js?v=66';
+import { checkNumbers } from './numcheck.js?v=66';
+import * as ADS from './ads.js?v=66';
+import { widgetHtml, widgetTable, widgetTitle, prepare } from './widgets.js?v=66';
+import { hasMat, maskMat, MAT_REPLY } from './moderation.js?v=66';
+import * as RV from './reviews.js?v=66';
+import { lowStock } from './money.js?v=66';
 
 // ---------------- хранение ----------------
 const KEY = 'hisob.chats', OLD = 'hisob.chat', FLOAT = 'hisob.float', LISTW = 'hisob.listw';
@@ -199,10 +199,10 @@ const LOCAL = {
   '/остатки'() {
     const low = lowStock(14), gone = x => Math.round(x.e.days) <= 0, out = low.filter(gone), soon = low.filter(x => !gone(x)), nm2 = x => `«${x.s.title}${x.s.variant ? ', ' + x.s.variant : ''}»`;
     const parts = [], first = low[0]; // what to do comes first, with the quantity: the same as in «Остатки»
-    if (first) parts.push(`**Закажите ${first.o.due ? 'сегодня' : 'до ' + dateLong(first.o.date)} ${nm2(first)}: ${fs(first.o.qty)} шт.** ${gone(first) ? `Он закончился, а за 30 дней купили ${fs((S.stats30.get(C.skuKey(first.s.skuId)) || { units: 0 }).units)} шт.` : `Остатка хватит примерно на ${Math.round(first.e.days)} дн.`}`);
+    if (first) parts.push(`**Закажите ${first.o.due ? 'сегодня' : 'до ' + dateLong(first.o.date)} ${nm2(first)}: ${fs(first.o.qty)} шт.** ${gone(first) ? `Товар закончился, а за 30 дней купили ${fs((S.stats30.get(C.skuKey(first.s.skuId)) || { units: 0 }).units)} шт.` : `Остатка хватит примерно на ${Math.round(first.e.days)} дн.`}`);
     if (out.length > 1) parts.push(`Всего закончилось ${out.length} ${plural(out.length, 'товар', 'товара', 'товаров')} с продажами.`);
     const next = first && gone(first) ? soon : soon.slice(1);
-    if (next.length) parts.push(`Ещё ${next.length} ${plural(next.length, 'товар закончится', 'товара закончатся', 'товаров закончатся')} в ближайшие 2 недели${next !== soon ? '' : `, раньше всех — ${nm2(next[0])}, примерно через ${Math.round(next[0].e.days)} дн`}.`);
+    if (next.length) parts.push(`Ещё ${next.length} ${plural(next.length, 'товар закончится', 'товара закончатся', 'товаров закончатся')} в ближайшие 2 недели.`);
     return { text: parts.length ? parts.join(' ') : 'Товаров, которые закончатся в ближайшие 2 недели, нет.', widgets: [{ kind: 'stock', state: { max_days: 14 } }] };
   },
   '/возвраты'() {

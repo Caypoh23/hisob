@@ -139,10 +139,13 @@ export function sortTable(table, idx) {
   body.append(...rows, ...tot);
 }
 
-export function toast(text, ms = 2600) {
+// undo: what «Вернуть» does; such a message stays longer, so that there is time to press it.
+export function toast(text, ms = 2600, undo = null) {
   document.querySelectorAll('.toast').forEach(t => t.remove()); // one at a time, the newest wins
   const el = document.createElement('div'); el.className = 'toast'; el.setAttribute('role', 'status'); el.textContent = text; document.body.appendChild(el);
-  setTimeout(() => { el.classList.add('out'); setTimeout(() => el.remove(), 200); }, ms);
+  const bye = () => { el.classList.add('out'); setTimeout(() => el.remove(), 200); };
+  if (undo) { const b = document.createElement('button'); b.type = 'button'; b.textContent = 'Вернуть'; b.addEventListener('click', () => { bye(); undo(); }); el.appendChild(b); ms = Math.max(ms, 7000); }
+  setTimeout(bye, ms);
 }
 
 export function ask(title, body, buttons) {

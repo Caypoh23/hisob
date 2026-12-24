@@ -175,7 +175,7 @@ table.tbl { width: 100%; border-collapse: separate; border-spacing: 0; min-width
 /* the names of the columns stay under the page header while a long table goes by (only a table that fits its card) */
 .tbl-wrap.fit { overflow: visible; }
 /* a table that does not fit: tighter, without the details, then without the columns the line under it names */
-.tbl [hidden] { display: none !important; } .tight .code, .tight .incard { display: none; } .tbl-wrap.tight > .tbl .pname .ellipsis { max-width: var(--nm, 160px) !important; } .tight > .tbl th { white-space: normal; } .tight > .tbl th:not(:first-child) { width: 1px; } /* a heading wraps, so that its column is as wide as its numbers and the names get the rest */ .tight > .tbl { min-width: 0 !important; } .tight > .tbl :is(th, td):not(:first-child, :last-child) { padding-left: 6px; padding-right: 6px; }
+.tbl [hidden] { display: none !important; } .tight .code, .tight .incard { display: none; } .tbl-wrap.tight > .tbl .pname .ellipsis { max-width: var(--nm, 160px) !important; white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; line-height: 1.25; } .tbl-wrap.tight > .tbl .pname > .col { min-width: 160px !important; } .tight > .tbl th { white-space: normal; } .tight > .tbl th:not(:first-child) { width: 1px; } /* a heading wraps, so that its column is as wide as its numbers and the names get the rest */ .tight > .tbl { min-width: 0 !important; } .tight > .tbl :is(th, td):not(:first-child, :last-child) { padding-left: 6px; padding-right: 6px; }
 .tbl-wrap[data-cut] > .tbl :is(th, td):not([hidden]):not(:has(~ :not([hidden]))) { padding-right: var(--card-px, var(--sp-5)); }
 .tbl-wrap[data-cut]::after { content: "Не поместились: " attr(data-cut) ". Расширьте окно, чтобы увидеть."; display: block; position: sticky; left: 0; padding: 10px var(--card-px, var(--sp-5)) 0; color: var(--t3); font-size: var(--fs-meta); }
 .tbl-wrap.fit > .tbl > thead th { position: sticky; top: var(--head, 74px); z-index: 3; padding-top: 6px; background: var(--s1); }
@@ -296,6 +296,7 @@ dialog[open] { animation: sheet 340ms var(--spring); } dialog[open]::backdrop { 
 .dlg-ghost { position: fixed; z-index: 90; margin: 0; pointer-events: none; overflow: hidden; }
 .toast { position: fixed; left: 50%; bottom: var(--sp-7); z-index: 95; display: flex; align-items: center; min-height: 38px; max-width: min(560px, calc(100vw - 32px)); padding: 8px 16px; border-radius: var(--r-pop); font-weight: var(--fw-semi); transform: translateX(-50%); animation: toastin 420ms var(--spring); }
 @media (min-width: 641px) { body:has(.tg-conv[data-mode="page"]) .toast { bottom: 92px; } } /* over the message field, not on it */
+.toast > button { margin: -4px -8px -4px 12px; padding: 5px 10px; border: 0; border-radius: var(--r-sm); background: none; color: var(--accent); font: inherit; font-weight: var(--fw-bold); cursor: pointer; } .toast > button:hover { background: var(--accent-soft); }
 .toast.out { opacity: 0; transform: translateX(-50%) scale(0.96); transition: opacity 180ms var(--ease), transform 180ms var(--ease); }
 @keyframes toastin { from { opacity: 0; transform: translateX(-50%) translateY(18px) scale(0.96); } }
 /* quick search (⌘K): everything by its name — a page, a product, a period, an action, or a question to the assistant */
@@ -641,7 +642,6 @@ a.fline:hover > svg { color: var(--t1); }
 @media (max-width: 640px) {
   .phero { grid-template-columns: 72px minmax(0, 1fr); grid-template-areas: "ph tt" "cd cd" "ac ac"; grid-template-rows: auto; gap: var(--sp-3); }
   .pphoto { width: 72px; height: 96px; } .pinfo h1 { font-size: var(--fs-num); -webkit-line-clamp: 3; } .pacts .btn { flex: 1 1 auto; } .phead h1.long { font-size: var(--fs-num); }
-  .pcodes { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; margin: 0 calc(-1 * var(--sp-3)); padding: 0 var(--sp-3); } .pcodes::-webkit-scrollbar { display: none; }
 }
 
 /* reviews */
@@ -763,7 +763,7 @@ a.pname { min-height: 24px; }
 .addcost { display: flex; align-items: center; gap: var(--sp-3); width: calc(100% + 16px); padding: 8px; border: 0; border-radius: var(--r-md); background: transparent; color: var(--t1); font: inherit; text-align: left; cursor: pointer; transition: var(--tr); } .addcost { position: relative; } .addcost + .addcost::before { content: ""; position: absolute; left: 8px; right: 8px; top: 0; height: var(--hair); background: var(--line2); } .addcost > svg { color: var(--accent); flex: none; } .addcost:hover { background: var(--row-hover); }
 /* «Остатки»: number of days with a list of usual terms inside the field, a tick before the product */
 .dayfield { position: relative; display: inline-flex; flex: none; } .dayfield .input { width: 88px; padding-right: 34px; }
-@media (max-width: 640px) { .daysets { width: 100%; } .daysets > label { flex: 1 1 0; flex-direction: column; align-items: flex-start; gap: 4px !important; } .daysets .dayfield, .daysets .input { width: 100%; } }
+@media (max-width: 640px) { .daysets { width: 100%; order: -1; } .daysets > label { flex: 1 1 0; flex-direction: column; align-items: flex-start; gap: 4px !important; } .daysets .dayfield, .daysets .input { width: 100%; } }
 .dayarrow { position: absolute; top: 1px; right: 1px; bottom: 1px; width: 30px; display: flex; align-items: center; justify-content: center; border-left: var(--hair) solid var(--line2); color: var(--t3); } .dayarrow:hover { color: var(--t1); }
 .dayarrow:focus-within { outline: 2px solid var(--focus); outline-offset: -2px; border-radius: var(--r-sm); } .dayarrow svg { pointer-events: none; }
 .dayarrow select { position: absolute; inset: 0; width: 100%; height: 100%; min-width: 0; padding: 0 !important; border: 0; opacity: 0; font-size: 16px; cursor: pointer; }
