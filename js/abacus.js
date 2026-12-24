@@ -75,9 +75,9 @@ function turned(profile, seg) { // a profile of [x along the rod, radius] turned
   return { p, n, ix };
 }
 function bead(fine) { // a flattened ball with a small collar at the hole
-  const pr = [[-HX + 0.03, 0.085], [-HX + 0.004, 0.10], [-HX, 0.15]], k = fine ? 24 : 16;
+  const pr = [[-HX + 0.03, 0.085], [-HX + 0.004, 0.10], [-HX, 0.15]], k = fine ? 18 : 12;
   for (let i = 0; i <= k; i++) { const a = -Math.PI / 2 + Math.PI * i / k, c = Math.cos(a), s = Math.sin(a); pr.push([HX * Math.sign(s) * Math.abs(s) ** 0.94, 0.17 + (R0 - 0.17) * Math.abs(c) ** 0.76]); }
-  pr.push([HX, 0.15], [HX - 0.004, 0.10], [HX - 0.03, 0.085]); return turned(pr, fine ? 40 : 28);
+  pr.push([HX, 0.15], [HX - 0.004, 0.10], [HX - 0.03, 0.085]); return turned(pr, fine ? 34 : 24);
 }
 function bar([x, y, z], r = 0.10) { // a bar with rounded edges
   const p = [], n = [], ix = [], cuts = h => { const o = []; for (let i = 0; i <= 5; i++) o.push(-h + r * i / 5); for (let i = 0; i <= 5; i++) o.push(h - r + r * i / 5); return o; }, h = [x, y, z];
@@ -185,8 +185,9 @@ export function abacus(canvas, { dark = false, still = false, fine = true, soft 
   }
   function frame(t) {
     raf = 0; const raw = last ? t - last : 16, dt = Math.min(0.05, raw / 1000); last = t; let busy = false;
-    // a slow phone gets fewer pixels; if even that is slow, the page goes on with the flat abacus
-    slow = raw > (dpr > 1 ? 30 : 90) && raw < 1000 ? slow + 1 : Math.max(0, slow - 2);
+    // a slow phone gets fewer pixels; if even that is slow, the page goes on with the flat abacus. Longer than 250 ms is not a slow
+    // machine: the browser holds back a window that nobody sees
+    slow = raw > (dpr > 1 ? 30 : 90) && raw < 250 ? slow + 1 : Math.max(0, slow - 2);
     if (slow > 24) { slow = 0; if (dpr > 1) { most = dpr = Math.max(1, dpr * 0.75); canvas.width = Math.round(w * dpr); canvas.height = Math.round(h * dpr); } else if (!soft) { leave(); return; } }
     const n = Math.max(1, Math.round(dt * 240)); for (let i = 0; i < n; i++) if (step(dt / n)) busy = true; if (ease(dt)) busy = true; draw(); if (busy || held || hand.on) wake(); else last = 0;
   }

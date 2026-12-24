@@ -1,11 +1,11 @@
 // The time of a supply on the page «Накладные»: a button hands an invoice to the seller's own Telegram bot, which searches
 // Uzum for a free time and books it. The bot's name is kept in this browser; its token is never asked for here.
-import { S, render } from './app.js?v=68';
-import { form, field, buttons } from './money.js?v=68';
-import { created } from './draft.js?v=68';
-import { loadSupply } from './supply.js?v=68';
-import * as C from './calc.js?v=68';
-import { esc, toast, ico } from './ui.js?v=68';
+import { S, render } from './app.js?v=69';
+import { form, field, buttons } from './money.js?v=69';
+import { created } from './draft.js?v=69';
+import { loadSupply } from './supply.js?v=69';
+import * as C from './calc.js?v=69';
+import { esc, toast, ico } from './ui.js?v=69';
 
 const BOT = 'hisob.slotbot';
 const bot = () => { const n = localStorage.getItem(BOT) || ''; return /^[A-Za-z]\w{4,31}$/.test(n) ? n : ''; };

@@ -78,7 +78,7 @@ ${css}
 <div class="sheet first" data-act="0"><div class="col1"><h1>${p.h1}</h1><p class="lead">${p.lead}</p>
 <div class="go">${cta(p.cta, 'pri big')}<a href="#own">${p.calc}</a></div>
 <ul class="facts"><li>${ico('check', 16)}${p.t1}</li><li>${ico('lock', 16)}${p.t2}</li><li>${ico('tag', 16)}${p.t3}</li></ul></div><a class="cue" href="#count">${p.cue}${ico('down', 16)}</a></div>
-<div class="scene"><canvas role="img" aria-label="${p.abLabel}"></canvas>${abacus(p.abLabel)}<ul class="tags" aria-hidden="true">${[['u', 29, t.tU], ['p', 40, t.tP], ['e', 6, t.tE], ['y', 25, t.tY]].map(([k, n, x]) => `<li data-k="${k}"><b>${n}</b><span>${x}</span></li>`).join('')}</ul><p class="hint off" aria-hidden="true">${p.hint}</p></div>
+<div class="scene"><canvas role="img" aria-label="${p.abLabel}"></canvas>${abacus(p.abLabel)}<ul class="tags" aria-hidden="true">${[['u', 29, t.tU], ['p', 40, t.tP], ['e', 6, t.tE], ['y', 25, t.tY]].map(([k, n, x]) => `<li data-k="${k}" class="off"><b>${n}</b><span>${x}</span></li>`).join('')}</ul><p class="hint off" aria-hidden="true">${p.hint}</p></div>
 <div class="sheet tale">
 ${act(1, p.st1, p.st1t, '', 'count')}
 ${act(2, p.st2, p.st2t)}
