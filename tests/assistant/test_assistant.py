@@ -127,8 +127,14 @@ with sync_playwright() as p:
     check('roles_alternate', all(b[i]['role'] != b[i + 1]['role'] for i in range(len(b) - 1)) and b[-1] == {'role': 'user', 'content': 'точно? пересчитай'}, kinds)
     # 4. the model insists: the seller sees which number is not in the data
     m, c = ask('А всего с отменами?', [say('Всего 77 713 шт.'), say('Всего 77 713 шт, точно.')])
+    check('sums_do_not_break', '77\xa0713\xa0шт' in pg.locator('.tg-conv .b-in').last.inner_text() or '77\u202f713' in pg.locator('.tg-conv .b-in').last.inner_text(), pg.locator('.tg-conv .b-in').last.inner_text())
     check('insisting_is_flagged', not m['check']['ok'] and m['check']['bad'] == ['77 713 шт'] and 'Нет в данных Uzum: 77 713 шт' in pg.locator('.tg-conv .b-in').last.inner_text(), m)
     if SHOTS: pg.screenshot(path=SHOTS + '/flagged.png')
+    # the menu of the chat opens at its button and stays whole on the screen
+    pg.click('.tg-head [data-tg=chatmenu]'); pg.wait_for_timeout(400)
+    r = pg.evaluate("(() => { const m = document.querySelector('.tg-ctx').getBoundingClientRect(), b = document.querySelector('.tg-head [data-tg=chatmenu]').getBoundingClientRect(); return [m.left, m.top, m.right, m.bottom, b.right, innerWidth, innerHeight]; })()")
+    check('menu_on_the_screen', r[0] >= 8 and r[1] >= 8 and r[2] <= r[5] - 8 + 0.5 and r[3] <= r[6] - 8 and abs(r[2] - min(r[4], r[5] - 8)) < 1.5, r)
+    pg.keyboard.press('Escape'); pg.wait_for_timeout(250); check('menu_closes', pg.locator('.tg-ctx').count() == 0)
     # 5. after a ready card the follow-up has its numbers too
     pg.click('.tg-list .tg-new'); pg.wait_for_timeout(300)
     m, _ = ask('/топ', []); m, c = ask('а сколько всего продано?', [say(lambda b: f"За 30 дней продано {result(b)['итого_по_магазину']['продано_шт']} шт.")])

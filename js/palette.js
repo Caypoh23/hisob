@@ -1,6 +1,6 @@
 // Quick search (⌘K, on Windows Ctrl+K): a page, a product, a period, an action — by name, from any place of the cabinet.
 // What does not match anything can be asked: the last line sends the words to the assistant.
-import { esc, ico } from './ui.js?v=61';
+import { esc, ico } from './ui.js?v=62';
 
 export const isMac = /mac|iphone|ipad/i.test((navigator.userAgentData && navigator.userAgentData.platform) || navigator.platform || '');
 export const KEYS = isMac ? '⌘K' : 'Ctrl K';

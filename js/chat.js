@@ -1,17 +1,17 @@
 // «Помощник» в виде Telegram: список чатов (темы), переписка, меню бота, плавающее окно поверх кабинета.
 // Ответы даёт Claude Haiku через посредника Hisob. Цифры модель берёт инструментами из данных Uzum (tools.js),
 // таблицы рисует кабинет, грубые слова отсекаются до модели, а цену и заказы меняет только продавец кнопкой.
-import { S, doPrice, confirmOrders, errText, needsCost } from './app.js?v=61';
-import * as C from './calc.js?v=61';
-import { api, auth } from './api.js?v=61';
-import { esc, fs, fp, timeHM, dateLong, ico, orb, mark, toast, ask, plural, thumb } from './ui.js?v=61';
-import { leave, originFrom } from './motion.js?v=61';
-import { TOOLS, STATUS, runTool, fit, searchProducts, parsePeriod, returnsAnalysis } from './tools.js?v=61';
-import { checkNumbers } from './numcheck.js?v=61';
-import * as ADS from './ads.js?v=61';
-import { widgetHtml, widgetTable, widgetTitle, prepare } from './widgets.js?v=61';
-import { hasMat, maskMat, MAT_REPLY } from './moderation.js?v=61';
-import * as RV from './reviews.js?v=61';
+import { S, doPrice, confirmOrders, errText, needsCost } from './app.js?v=62';
+import * as C from './calc.js?v=62';
+import { api, auth } from './api.js?v=62';
+import { esc, fs, fp, timeHM, dateLong, ico, orb, mark, toast, ask, plural, thumb } from './ui.js?v=62';
+import { leave, originFrom } from './motion.js?v=62';
+import { TOOLS, STATUS, runTool, fit, searchProducts, parsePeriod, returnsAnalysis } from './tools.js?v=62';
+import { checkNumbers } from './numcheck.js?v=62';
+import * as ADS from './ads.js?v=62';
+import { widgetHtml, widgetTable, widgetTitle, prepare } from './widgets.js?v=62';
+import { hasMat, maskMat, MAT_REPLY } from './moderation.js?v=62';
+import * as RV from './reviews.js?v=62';
 
 // ---------------- хранение ----------------
 const KEY = 'hisob.chats', OLD = 'hisob.chat', FLOAT = 'hisob.float', LISTW = 'hisob.listw';
@@ -75,8 +75,10 @@ function listItems() {
 }
 
 // Простая разметка ответа: жирный, курсив, код, списки, заголовки, таблицы Markdown.
+// a sum, its unit and «№ 123» never break in two lines
+const glue = s => s.replace(/(\d)[ \u202f](?=\d{3}(?!\d))/g, '$1\u00a0').replace(/(\d) (?=(?:сум|шт|дн|мин|ч|млн|млрд|тыс|%|п\.п|so[ʻ'‘’]m|dona|kun|mln|ming)(?![а-яёa-z]))/gi, '$1\u00a0').replace(/№ (?=\d)/g, '№\u00a0');
 function md(text) {
-  const lines = esc(text).replace(/```[a-z]*\n?|```/g, '').split('\n');
+  const lines = glue(esc(text)).replace(/```[a-z]*\n?|```/g, '').split('\n');
   const out = []; let tbl = [];
   const flush = () => {
     if (!tbl.length) return;
@@ -152,6 +154,8 @@ function msgsHtml(c) {
 const statusOf = c => (busy && busy.id === c.id ? `<span class="ai">${esc(busy.status)}</span>` : 'бот · отвечает по данным Uzum');
 
 // Команды бота. У большинства готовый ответ: кабинет сразу показывает карточку и пару фраз по данным, без модели.
+// each command wears the sign of its page in the menu
+const CMD_ICON = { '/итоги': 'home', '/тренд': 'chart', '/топ': 'up', '/минус': 'down', '/остатки': 'layers', '/возвраты': 'undo', '/расходы': 'table', '/заказы': 'bag', '/отзывы': 'chat', '/маржа': 'bolt', '/реклама': 'mega' };
 export const COMMANDS = [
   ['/итоги', 'Итоги за 30 дней', 'Итоги за 30 дней'],
   ['/тренд', 'Тренд продаж', 'Тренд продаж за 30 дней'],
@@ -558,8 +562,8 @@ function openMenu(x, y, items, anchor) {
   el.className = 'tg-ctx menu'; el.setAttribute('role', 'menu');
   el.innerHTML = items.map((it, k) => it === '-' ? '<span class="sep"></span>' : `<button role="menuitem" data-k="${k}" class="${it.danger ? 'danger' : ''}">${ico(it.icon, 16)}<span>${esc(it.label)}</span>${it.hint ? `<span class="hint">${esc(it.hint)}</span>` : ''}</button>`).join('');
   document.body.appendChild(el);
-  const r = el.getBoundingClientRect();
-  let left = x, top = y;
+  const r = { width: el.offsetWidth, height: el.offsetHeight }; // not the box on the screen: the menu is still growing to its size
+  let left = anchor === 'right' ? x - r.width : x, top = y;
   if (anchor === 'above') top = y - r.height - 8;
   left = Math.max(8, Math.min(left, innerWidth - r.width - 8)); top = Math.max(8, Math.min(top, innerHeight - r.height - 8));
   el.style.left = left + 'px'; el.style.top = top + 'px'; el.style.setProperty('--ox', Math.max(0, Math.min(r.width, x - left)) + 'px'); el.style.setProperty('--oy', anchor === 'above' ? '100%' : Math.max(0, Math.min(r.height, y - top)) + 'px');
@@ -591,7 +595,7 @@ async function clearHistory(c) {
   if (await ask('Очистить историю?', 'Сообщения этого чата удалятся из этого браузера, сам чат останется.', [{ t: 'Отмена', v: '' }, { t: 'Очистить', v: 'ok', kind: 'pri' }]) !== 'ok') return;
   c.msgs = []; c.unread = 0; save(); refresh();
 }
-function chatMenu(c, x, y) {
+function chatMenu(c, x, y, anchor) {
   openMenu(x, y, [
     { icon: 'plus', label: 'Новый чат', run: () => startNew() },
     '-',
@@ -601,7 +605,7 @@ function chatMenu(c, x, y) {
     '-',
     { icon: 'trash', label: 'Очистить историю', run: () => clearHistory(c) },
     { icon: 'trash', label: 'Удалить чат', danger: true, run: () => deleteChat(c) },
-  ]);
+  ], anchor);
 }
 function tsv(t) { return [t.cols.map(c => c.t), ...t.rows.map(r => r.map(plain)), ...(t.total ? [t.total.map(plain)] : [])].map(r => r.map(v => (typeof v === 'number' ? (Number.isInteger(v) ? v : Math.round(v * 10) / 10) : String(v ?? '')).toString().replace(/\t|\n/g, ' ')).join('\t')).join('\n'); }
 async function copy(text, what) { try { await navigator.clipboard.writeText(text); toast(`${what} скопирован${what === 'Таблица' ? 'а' : ''}`); } catch { toast('Не получилось скопировать'); } }
@@ -616,7 +620,7 @@ function msgMenu(c, i, x, y) {
 }
 function cmdMenu(form) {
   const r = form.getBoundingClientRect();
-  openMenu(r.left + 8, r.top, COMMANDS.map(([k, label]) => ({ icon: LOCAL[k] ? 'chart' : 'bolt', label, hint: k, run: () => send(form.dataset.tgForm, k) })), 'above');
+  openMenu(r.left + 8, r.top, COMMANDS.map(([k, label]) => ({ icon: CMD_ICON[k] || 'chat', label, hint: k, run: () => send(form.dataset.tgForm, k) })), 'above');
 }
 
 // ---------------- плавающее окно ----------------
@@ -706,11 +710,11 @@ document.addEventListener('click', e => {
   else if (act === 'float') { if (mobile() || !S.shops.length) return; e.preventDefault(); if (fgeo().open && document.querySelector('.tg-float')) closeFloat(); else openFloat(); }
   else if (act === 'close') closeFloat();
   else if (act === 'expand') { const g = fgeo(); fsave({ ...g, open: false }); }
-  else if (act === 'chatmenu') { const r = b.getBoundingClientRect(); const ch = chat(b.dataset.chat); if (ch) chatMenu(ch, r.right - 230, r.bottom + 6); }
+  else if (act === 'chatmenu') { const r = b.getBoundingClientRect(); const ch = chat(b.dataset.chat); if (ch) chatMenu(ch, r.right, r.bottom + 6, 'right'); }
   else if (act === 'pick') {
     if (moved) { moved = false; return; }
     const r = b.getBoundingClientRect();
-    openMenu(r.left, r.bottom + 6, [{ icon: 'plus', label: 'Новый чат', run: () => startNew('float') }, '-', ...ordered().filter(ch => ch.msgs.length).slice(0, 12).map(ch => ({ icon: ch.pinned ? 'pin' : 'bolt', label: ch.title, hint: ch.id === store.cur ? 'открыт' : (ch.unread ? String(ch.unread) : ''), run: () => { store.cur = ch.id; save(); syncFloat(true); } }))]);
+    openMenu(r.left, r.bottom + 6, [{ icon: 'plus', label: 'Новый чат', run: () => startNew('float') }, '-', ...ordered().filter(ch => ch.msgs.length).slice(0, 12).map(ch => ({ icon: ch.pinned ? 'pin' : 'chat', label: ch.title, hint: ch.id === store.cur ? 'открыт' : (ch.unread ? String(ch.unread) : ''), run: () => { store.cur = ch.id; save(); syncFloat(true); } }))]);
   }
   else if (act === 'cmds') cmdMenu(b.closest('form'));
   else if (act === 'cmd' && c) send(c.id, b.dataset.q);

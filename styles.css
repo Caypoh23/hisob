@@ -148,7 +148,9 @@ kbd { font: inherit; font-size: var(--fs-cap); font-weight: var(--fw-semi); colo
 .card > h2:first-child { min-height: var(--h-sm); display: flex; align-items: center; }
 .grid2 .card table.tbl { min-width: 0; } .grid2 .card .tbl th { white-space: normal; }
 .grid2 { display: flex; flex-wrap: wrap; gap: var(--sp-4); align-items: stretch; } .grid2 > * { flex: 1 1 420px; min-width: 0; }
-@media (min-width: 1121px) { .grid2.wide-l { display: grid; grid-template-columns: minmax(0, 1.7fr) minmax(0, 1fr); } }
+@media (min-width: 1121px) { .grid2.wide-l { display: grid; grid-template-columns: minmax(0, 1.7fr) minmax(0, 1fr); }
+  /* the list of things to do shares the height of the card beside it */
+  .grid2.wide-l > .card > .col:has(> .todo) { flex: 1; } .grid2.wide-l .todo { flex: 1 0 auto; max-height: 74px; } }
 /* a table inside a column of a card keeps to its column: no bleeding, headers wrap instead of scrolling */
 .card .grid2 { align-items: flex-start; } .card .grid2 .tbl-wrap { margin: 0; } .card .grid2 .tbl :is(th, td):first-child { padding-left: 0; } .card .grid2 .tbl :is(th, td):last-child { padding-right: 0; }
 .card .grid2 table.tbl { min-width: 0; } .card .grid2 .tbl th { white-space: normal; }
@@ -462,11 +464,11 @@ body.tg-dragging { cursor: col-resize; user-select: none; } body.tg-dragging * {
 .tg-float.in { animation: win 360ms var(--spring); } @keyframes win { from { opacity: 0; transform: scale(0.86); } }
 .tg-float .tg-conv { background: var(--bg); }
 .tg-float .tg-head { cursor: grab; padding-left: var(--sp-2); -webkit-user-select: none; user-select: none; } .tg-dragging .tg-float .tg-head { cursor: grabbing; }
-.tg-float .tg-msgs { padding: 10px 12px var(--sp-2); } .tg-float .tg-comp { padding: 0 var(--sp-6) 14px 12px; } /* the resize corner stays clear of the send button */
+.tg-float .tg-msgs { padding: 10px 12px var(--sp-2); } .tg-float .tg-comp { padding: 0 12px 12px; }
 .tg-float .b-in, .tg-float .b-out { max-width: 90%; } .tg-float .b-in.wide { max-width: 100%; }
 .tg-float .tg-menu-btn span { display: none; } .tg-float .tg-menu-btn { padding: 0; width: 30px; justify-content: center; }
 .tg-pick { flex: 1; min-width: 0; display: flex; align-items: center; gap: 10px; border: 0; background-color: transparent; color: inherit; padding: var(--sp-1) 6px; border-radius: var(--r-field); cursor: pointer; text-align: left; }
-.tg-resize { position: absolute; right: 0; bottom: 0; width: 18px; height: 18px; cursor: nwse-resize; z-index: 3; background: linear-gradient(135deg, transparent 50%, var(--tg-muted) 50%, var(--tg-muted) 56%, transparent 56%, transparent 68%, var(--tg-muted) 68%, var(--tg-muted) 74%, transparent 74%); opacity: 0.6; }
+.tg-resize { position: absolute; right: 0; bottom: 0; width: 16px; height: 16px; cursor: nwse-resize; z-index: 3; }
 .w { display: flex; flex-direction: column; gap: 10px; margin: 2px 0 var(--sp-1); min-width: 0; container-type: inline-size; }
 .w.busy { opacity: 0.6; }
 .w-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; }
@@ -487,7 +489,7 @@ body.tg-dragging { cursor: col-resize; user-select: none; } body.tg-dragging * {
 .w-tv { font-size: 18px; line-height: var(--lh-snug); font-weight: var(--fw-bold); letter-spacing: -0.015em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-variant-numeric: tabular-nums; }
 .w-d { font-size: var(--fs-cap); font-weight: var(--fw-semi); white-space: nowrap; } .w-d.good, .w .good { color: var(--w-good); } .w-d.bad, .w .bad { color: var(--w-bad); } .w-d.flat { color: var(--tg-in-meta); }
 .w-d.crit, .w-rv.crit { color: var(--w-crit); } .w-d.warn, .w-rv.warn { color: var(--w-warn-t); } .w-d.ok, .w-rv.ok { color: var(--t1); }
-.w-sub-h { font-size: var(--fs-meta); font-weight: var(--fw-semi); color: var(--tg-in-meta); margin: 4px 0 -3px; }
+.w-sub-h { font-size: var(--fs-meta); font-weight: var(--fw-semi); color: var(--tg-in-meta); margin: 6px 0 0; }
 .w-split { display: flex; flex-direction: column; gap: 6px; }
 .w-row { display: grid; grid-template-columns: minmax(84px, 130px) minmax(40px, 1fr) 40px; align-items: center; gap: var(--sp-2); font-size: var(--fs-meta); }
 .w-row > b { text-align: right; font-variant-numeric: tabular-nums; }
