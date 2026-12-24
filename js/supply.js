@@ -1,12 +1,12 @@
 // «Накладные»: supply invoices to Uzum's warehouse and what was not accepted, goods lost or damaged at the warehouse, the sum
 // Uzum should pay back, and the papers for a claim. Uzum's API only reads invoices, so the seller sends a claim himself.
 // Counting is in calc.js; claims and «разобрано» marks live in this browser only.
-import { S, derive, render, dtable, col, C_NAME, head, updated, errBanner, errText, xlsxLib, tabs, allDone, kpiTile, unitS } from './app.js?v=66';
-import { form } from './money.js?v=66';
-import { seekBtn, madeHere, botLine } from './slots.js?v=66';
-import { api } from './api.js?v=66';
-import * as C from './calc.js?v=66';
-import { esc, fs, plural, dateDM, dateLong, timeHM, ico, toast, ask, table, thumb } from './ui.js?v=66';
+import { S, derive, render, dtable, col, C_NAME, head, updated, errBanner, errText, xlsxLib, tabs, allDone, kpiTile, unitS } from './app.js?v=67';
+import { form } from './money.js?v=67';
+import { seekBtn, madeHere, botLine } from './slots.js?v=67';
+import { api } from './api.js?v=67';
+import * as C from './calc.js?v=67';
+import { esc, fs, plural, dateDM, dateLong, timeHM, ico, toast, ask, table, thumb } from './ui.js?v=67';
 
 const DAY = C.DAY, FRESH = 10 * 60000, DONE = 'hisob.supplydone', MAIL = 'partners@uzum.uz', MANUAL = 'https://seller.uzum.uz/manual/';
 const invWord = n => plural(n, 'накладная', 'накладные', 'накладных');
@@ -105,7 +105,7 @@ function frequentCard(list, rows) {
   const fin = new Map(); for (const it of S.fin) if (it._sku) { const k = String(it._sku.skuId); fin.has(k) ? fin.get(k).push(it) : fin.set(k, [it]); }
   const l = frequent(list, rows, s => { const k = String(s.skuId); if (known.has(k)) return known.get(k); const c = C.compensation(s, fin.get(k)); return c ? c.unit : null; });
   if (!l.length) return '';
-  const cols = [C_NAME, col('bad', 'Накладных с расхождением', r => r.bad, r => (r.inv ? `${fs(r.bad)} из ${fs(r.inv)}` : '—')), col('short', 'Не приняли, шт', r => r.short, r => (r.short ? `${fs(r.short)}<br><span class="muted nt">${r.share < 1 ? '<1' : Math.round(r.share)}% от отправленного</span>` : '0')),
+  const cols = [C_NAME, col('bad', 'Накладных с расхождением', r => r.bad, r => (r.inv ? `${fs(r.bad)} из ${fs(r.inv)}` : '—'), { drop: 8 }), col('short', 'Не приняли, шт', r => r.short, r => (r.short ? `${fs(r.short)}<br><span class="muted nt">${r.share < 1 ? '<1' : Math.round(r.share)}% от отправленного</span>` : '0')),
     col('missing', 'Пропало на складе, шт', r => r.missing), col('sum', 'Не меньше, сум', r => r.sum, r => (r.sum === null ? '<span class="muted">нет цены</span>' : `<b>${fs(r.sum)}</b>`), { title: 'Большее из двух чисел × возмещение за штуку' })];
   return `<section class="card"><div class="chead"><h2>Где теряется чаще</h2><span class="muted">${fs(l.length)} ${plural(l.length, 'товар', 'товара', 'товаров')}</span></div>${dtable('often', cols, l, { sort: { k: 'sum', dir: 'desc' } })}
 <span class="foot">По всем принятым накладным, которые отдал Uzum. Одну и ту же недостачу Uzum может показать и при приёмке, и на складе, поэтому Hisob их не складывает и берёт большее число.</span></section>`;

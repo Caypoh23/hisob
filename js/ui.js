@@ -79,7 +79,7 @@ const plain = h => String(h).replace(/<br\s*\/?>/gi, ' ').replace(/<[^>]*>/g, ''
 // A short word does not hang at the end of a line: «Прибыль / с продажи», never «Прибыль с / продажи».
 const glueShort = s => String(s).replace(/(^|[\s(])([А-Яа-яЁё]{1,2}) (?=\S)/g, '$1$2\u00a0');
 export function table(cols, rows, { total, cls = '', hl, mark, state, sort, stack = false } = {}) {
-  const th = cols.map((c, j) => { const ci = c.ci ?? j, empty = !plain(c.t); return `<th class="${c.r ? 'r' : ''}${c.hm ? ' hm' : ''}${empty ? ' nosort' : ''}" data-col="${ci}"${c.drop ?? (c.hm ? 9 : 0) ? ` data-drop="${c.drop ?? 9}"` : ''} ${c.title ? `title="${esc(c.title)}"` : ''} ${sort && sort.col === ci ? `aria-sort="${sort.dir === 'asc' ? 'ascending' : 'descending'}"` : ''}>${empty ? '<span class="sr">Действия</span>' : glueShort(c.t)}</th>`; }).join('');
+  const th = cols.map((c, j) => { const ci = c.ci ?? j, empty = !plain(c.t); return `<th class="${c.r ? 'r' : ''}${c.hm ? ' hm' : ''}${empty ? ' nosort' : ''}" data-col="${ci}"${c.drop ?? (c.hm ? 9 : 0) ? ` data-drop="${c.drop ?? 9}"${c.lbl ? ` data-name="${esc(plain(c.lbl).split(',')[0])}"` : ''}` : ''} ${c.title ? `title="${esc(c.title)}"` : ''} ${sort && sort.col === ci ? `aria-sort="${sort.dir === 'asc' ? 'ascending' : 'descending'}"` : ''}>${empty ? '<span class="sr">Действия</span>' : glueShort(c.t)}</th>`; }).join('');
   const lab = cols.map(c => esc(c.lbl ?? plain(c.t)));
   const td = (v, j) => `<td class="${cols[j].r ? 'r num' : ''}${cols[j].hm ? ' hm' : ''}${cols[j].w ? ' across' : ''}" data-label="${lab[j]}">${v}</td>`;
   const tr = rows.map((r, i) => `<tr class="${hl && hl(i) ? 'hl' : mark && mark(i) ? 'cur' : ''}">${r.map(td).join('')}</tr>`).join('');
@@ -92,10 +92,11 @@ const wide = w => w.scrollWidth > w.clientWidth + 1;
 function fold(w) {
   const t = w.querySelector(':scope > table'), hs = t && t.tHead ? [...t.tHead.rows[0].cells] : [];
   const show = (i, on) => { for (const r of t.rows) if (r.cells.length === hs.length) r.cells[i].hidden = !on; };
-  hs.forEach((h, i) => { if (h.hidden) show(i, true); }); w.classList.remove('tight'); w.style.removeProperty('--nm'); delete w.dataset.cut;
+  hs.forEach((h, i) => { if (h.hidden) show(i, true); }); w.classList.remove('tight', 'tighter'); w.style.removeProperty('--nm'); delete w.dataset.cut;
   if (!t || !wide(w)) return;
   w.classList.add('tight'); const gone = [];
-  for (const [h, i] of hs.map((x, i) => [x, i]).filter(([x]) => x.dataset.drop).sort((x, y) => y[0].dataset.drop - x[0].dataset.drop)) { if (!wide(w)) break; show(i, false); gone.push(plain(h.textContent).split(',')[0]); }
+  for (const [h, i] of hs.map((x, i) => [x, i]).filter(([x]) => x.dataset.drop).sort((x, y) => y[0].dataset.drop - x[0].dataset.drop)) { if (!wide(w)) break; show(i, false); gone.push(h.dataset.name || plain(h.textContent).split(',')[0]); }
+  w.classList.toggle('tighter', wide(w)); // the last step: names get narrower too
   if (gone.length) w.dataset.cut = gone.join(', ');
   // the room that is left goes to the names
   t.style.width = 'max-content'; const free = w.clientWidth - t.offsetWidth - 2; t.style.width = '';

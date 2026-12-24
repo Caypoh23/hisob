@@ -1,16 +1,16 @@
-import { api, auth, ApiError, LOCAL, cancelPending, setProgress, limits } from './api.js?v=66';
-import * as C from './calc.js?v=66';
-import { esc, fs, fp, plural, timeHM, dateDM, dateLong, ico, orb, wordmark, appIcon, thumb, delta, table, fitTables, sortTable, toast, ask, fmtMoney, moneyFields } from './ui.js?v=66';
-import { renderChat, bindChat, clearChat, syncFloat, refreshChat } from './chat.js?v=66';
-import { cache, keyFor } from './cache.js?v=66';
-import * as RV from './reviews.js?v=66';
-import { tgCard, tgAction, tgLoad, tgSyncPurchase, tgLinked } from './tg.js?v=66';
-import { adsSection } from './adplan.js?v=66';
-import { pageSupply, supplyTodo, loadSupply, resetSupply } from './supply.js?v=66';
-import { ownCostsCard, ownCostsLine, pageStock, moneyTodo, supply, orderOf, AHEAD } from './money.js?v=66';
-import { pageMarket, marketTodo, marketMine } from './market.js?v=66';
-import { KEYS, isMac, openPalette } from './palette.js?v=66';
-import * as M from './motion.js?v=66';
+import { api, auth, ApiError, LOCAL, cancelPending, setProgress, limits } from './api.js?v=67';
+import * as C from './calc.js?v=67';
+import { esc, fs, fp, plural, timeHM, dateDM, dateLong, ico, orb, wordmark, appIcon, thumb, delta, table, fitTables, sortTable, toast, ask, fmtMoney, moneyFields } from './ui.js?v=67';
+import { renderChat, bindChat, clearChat, syncFloat, refreshChat } from './chat.js?v=67';
+import { cache, keyFor } from './cache.js?v=67';
+import * as RV from './reviews.js?v=67';
+import { tgCard, tgAction, tgLoad, tgSyncPurchase, tgLinked } from './tg.js?v=67';
+import { adsSection } from './adplan.js?v=67';
+import { pageSupply, supplyTodo, loadSupply, resetSupply } from './supply.js?v=67';
+import { ownCostsCard, ownCostsLine, pageStock, moneyTodo, supply, orderOf, AHEAD } from './money.js?v=67';
+import { pageMarket, marketTodo, marketMine } from './market.js?v=67';
+import { KEYS, isMac, openPalette } from './palette.js?v=67';
+import * as M from './motion.js?v=67';
 
 const DAY = C.DAY;
 export const S = {
@@ -360,7 +360,7 @@ const dayWord = n => plural(n, 'день', 'дня', 'дней');
 
 // ---------------- pages ----------------
 function periodsTable() {
-  const P = S.periods, cols = [{ t: 'Показатель' }, ...P.map(p => ({ t: `<span class="col" style="align-items:flex-end;gap:2px"><span style="font-size:14px;font-weight:600;color:${p.key === 'today' ? 'var(--t1)' : 'var(--t2)'}">${p.name}</span><span>${p.sub}</span></span>`, r: 1 }))];
+  const P = S.periods, cols = [{ t: 'Показатель' }, ...P.map(p => ({ t: `<span class="col" style="align-items:flex-end;gap:2px"><span style="font-size:14px;font-weight:600;color:${p.key === 'today' ? 'var(--t1)' : 'var(--t2)'}">${p.name}</span><span>${p.sub}</span></span>`, r: 1, ...(p.key === 'yesterday' ? { drop: 7, lbl: p.name } : {}) }))];
   // each number of a real period opens what it is made of, for that period; the forecast is not data and opens nothing
   const dl = (p, k, html, st = '') => (DRILL_PERIODS.includes(p.key) ? `<a class="dcell" href="#drill/${k}/${p.key}" style="color:inherit;text-decoration:none;${st}">${html}</a>` : `<span class="dcell0" style="${st}">${html}</span>`);
   const row = (label, k, f, opts = {}) => [`<span class="${opts.muted ? 't2' : ''}" style="font-weight:${opts.bold ? 600 : 400}">${label}</span>`, ...P.map(p => dl(p, k, `<span class="${p.forecast ? 't2' : ''}" style="font-weight:${opts.bold ? 600 : 400}">${f(p.v)}</span>`))];

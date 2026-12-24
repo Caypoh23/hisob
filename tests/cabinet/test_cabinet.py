@@ -851,7 +851,7 @@ with sync_playwright() as pw:
     check('hidden_can_come_back', gone_ == rows_ - 1 and np_.locator('main [data-sup-act=done]').count() == rows_, (rows_, gone_))
     for w_ in (744, 834, 1024):
         np_.set_viewport_size({'width': w_, 'height': 900}); np_.wait_for_timeout(300); bad_ = {}
-        for p_ in ('orders', 'stock', 'supply', 'ads', 'returns', 'home'):
+        for p_ in ('orders', 'stock', 'stock/slow', 'supply', 'supply/losses', 'ads', 'returns', 'returns/reviews', 'returns/pickup', 'finance', 'home'):
             go_n(p_); o_ = np_.evaluate(OVER); d_ = np_.evaluate('document.documentElement.scrollWidth - innerWidth')
             if o_ or d_ > 0: bad_[p_] = (o_, d_)
         check(f'tables_fit_{w_}', not bad_, bad_)

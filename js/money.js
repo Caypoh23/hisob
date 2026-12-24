@@ -1,12 +1,12 @@
 // The seller's own money: costs Uzum does not know about, stock («Остатки»: money in goods, slow goods, when to order)
 // and the monthly limit for ads. Counting is in calc.js; settings live in this browser only and never go to Uzum.
-import { S, render, dtable, col, C_NAME, head, updated, errBanner, expType, shopOf, needBtn, tabs, allDone, kpiTile, unitS, priceMarks } from './app.js?v=66';
-import { pickName, qtyCell, dueBtn, selBar, draftCards } from './draft.js?v=66';
-import { ownStockCard, ownTodo, ownCount } from './ownstock.js?v=66';
-import { adTodo } from './adplan.js?v=66';
-import { tail } from './adlab.js?v=66';
-import * as C from './calc.js?v=66';
-import { esc, fs, fp, plural, dateDM, dateLong, ico, toast, ask, moneyFields } from './ui.js?v=66';
+import { S, render, dtable, col, C_NAME, head, updated, errBanner, expType, shopOf, needBtn, tabs, allDone, kpiTile, unitS, priceMarks } from './app.js?v=67';
+import { pickName, qtyCell, dueBtn, selBar, draftCards } from './draft.js?v=67';
+import { ownStockCard, ownTodo, ownCount } from './ownstock.js?v=67';
+import { adTodo } from './adplan.js?v=67';
+import { tail } from './adlab.js?v=67';
+import * as C from './calc.js?v=67';
+import { esc, fs, fp, plural, dateDM, dateLong, ico, toast, ask, moneyFields } from './ui.js?v=67';
 
 const TERMS = [1, 3, 7, 14, 21, 30, 60, 90]; // days to choose from in «Когда заказывать»
 const DAY = C.DAY;
@@ -170,9 +170,9 @@ ${orders.length ? `<div class="chead tools">${seg}<div class="row daysets" style
 function slowPage(held, slow) {
   const money = total(held, h => h.value), sum = total(slow, h => h.value), out = h => priceMarks(h.e);
   if (!slow.length) return `<section class="card">${allDone('Залежавшихся товаров нет')}</section>`;
-  const why = h => `${h.idle ? '<span class="apr">нет продаж 30 дней</span>' : `<span class="apr">хватит на ${fs(Math.round(h.e.days))} дн.</span>`}<br><span class="muted nt">${h.last ? `последняя продажа ${dateDM(h.last)}` : `не продавался с ${dateDM(S.loadedFrom || Date.now())}`}</span>`;
-  const cols = [C_NAME, col('why', 'Почему', h => (h.idle ? Infinity : h.e.days), why, { r: 0 }), col('stock', 'Остаток, шт', h => h.stock), col('value', 'Заморожено, сум', h => h.value, h => (h.value === null ? needBtn(h.sku) : `<b>${fs(h.value)}</b>`)), col('price', 'Цена, сум', h => h.e.price, null, { hm: 1 }),
-    col('even', 'Без убытка от, сум', h => { const m = out(h); return m ? m.even : null; }, h => { const m = out(h); return m && m.even ? fs(m.even) : '<span class="muted">—</span>'; }, { title: 'Ниже этой цены продажа приносит убыток: закупка, комиссия и логистика' }),
+  const why = h => `<span class="why">${h.idle ? '<span class="apr nw">нет продаж 30 дней</span>' : `<span class="apr nw">хватит на ${fs(Math.round(h.e.days))} дн.</span>`}<br><span class="muted nt">${h.last ? `последняя продажа ${dateDM(h.last).replace(' ', '\u00a0')}` : `не продавался с\u00a0${dateDM(S.loadedFrom || Date.now()).replace(' ', '\u00a0')}`}</span></span>`;
+  const cols = [C_NAME, col('why', 'Почему', h => (h.idle ? Infinity : h.e.days), why, { r: 0 }), col('stock', 'Остаток, шт', h => h.stock, null, { drop: 6 }), col('value', 'Заморожено, сум', h => h.value, h => (h.value === null ? needBtn(h.sku) : `<b>${fs(h.value)}</b>`)), col('price', 'Цена, сум', h => h.e.price, null, { hm: 1 }),
+    col('even', 'Без убытка от, сум', h => { const m = out(h); return m ? m.even : null; }, h => { const m = out(h); return m && m.even ? fs(m.even) : '<span class="muted">—</span>'; }, { title: 'Ниже этой цены продажа приносит убыток: закупка, комиссия и логистика', drop: 7 }),
     { k: 'act', t: '', lbl: '', v: () => null, r: 1, h: h => `<button class="btn ghost sm" data-act="price" data-sku="${esc(h.sku.skuId)}">Снизить цену</button>` }];
   return `<div class="kpis three">${kpiTile('Заморожено', fs(sum) + unitS('сум'), '', money ? `${fp(sum / money * 100, 0)} всех денег в остатках` : '')}${kpiTile('Позиций', fs(slow.length), '', `${fs(total(slow, h => h.stock))} шт на складах`)}${kpiTile('Без продаж 30 дней', fs(slow.filter(h => h.idle).length), '', `остальных хватит дольше чем на ${C.SLOW_DAYS} дней`)}</div>
 <section class="card"><div class="chead"><h2>Залежавшийся товар</h2><span class="muted">сначала там, где больше денег</span></div>${dtable('slow', cols, slow, { sort: { k: 'value', dir: 'desc' }, lim: 20 })}
