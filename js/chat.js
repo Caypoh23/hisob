@@ -1,16 +1,17 @@
 // «Помощник» в виде Telegram: список чатов (темы), переписка, меню бота, плавающее окно поверх кабинета.
 // Ответы даёт Claude Haiku через посредника Hisob. Цифры модель берёт инструментами из данных Uzum (tools.js),
 // таблицы рисует кабинет, грубые слова отсекаются до модели, а цену и заказы меняет только продавец кнопкой.
-import { S, doPrice, confirmOrders, errText, needsCost } from './app.js?v=59';
-import * as C from './calc.js?v=59';
-import { api, auth } from './api.js?v=59';
-import { esc, fs, fp, timeHM, dateLong, ico, orb, toast, ask, plural, thumb } from './ui.js?v=59';
-import { TOOLS, STATUS, runTool, fit, searchProducts, parsePeriod, returnsAnalysis } from './tools.js?v=59';
-import { checkNumbers } from './numcheck.js?v=59';
-import * as ADS from './ads.js?v=59';
-import { widgetHtml, widgetTable, widgetTitle, prepare } from './widgets.js?v=59';
-import { hasMat, maskMat, MAT_REPLY } from './moderation.js?v=59';
-import * as RV from './reviews.js?v=59';
+import { S, doPrice, confirmOrders, errText, needsCost } from './app.js?v=60';
+import * as C from './calc.js?v=60';
+import { api, auth } from './api.js?v=60';
+import { esc, fs, fp, timeHM, dateLong, ico, orb, mark, toast, ask, plural, thumb } from './ui.js?v=60';
+import { leave, originFrom } from './motion.js?v=60';
+import { TOOLS, STATUS, runTool, fit, searchProducts, parsePeriod, returnsAnalysis } from './tools.js?v=60';
+import { checkNumbers } from './numcheck.js?v=60';
+import * as ADS from './ads.js?v=60';
+import { widgetHtml, widgetTable, widgetTitle, prepare } from './widgets.js?v=60';
+import { hasMat, maskMat, MAT_REPLY } from './moderation.js?v=60';
+import * as RV from './reviews.js?v=60';
 
 // ---------------- хранение ----------------
 const KEY = 'hisob.chats', OLD = 'hisob.chat', FLOAT = 'hisob.float', LISTW = 'hisob.listw';
@@ -58,10 +59,8 @@ let busy = null; // { id, status }
 const mobile = () => matchMedia('(max-width: 640px)').matches;
 
 // ---------------- вид ----------------
-const COLORS = ['#E17076', '#F0A35E', '#A695E7', '#7BC862', '#4FB6C4', '#5FA0E0', '#EE7AAE'];
-const colorOf = id => COLORS[([...String(id)].reduce((a, ch) => (a * 31 + ch.charCodeAt(0)) | 0, 7) >>> 0) % COLORS.length];
-const avatar = (c, s = 50) => `<span class="tg-av" style="width:${s}px;height:${s}px;background:${colorOf(c.id)};font-size:${Math.round(s * 0.4)}px">${esc((c.title || '?').replace(/[^\p{L}\p{N}]/gu, '').charAt(0).toUpperCase() || '#')}</span>`;
-const sendIco = s => `<svg aria-hidden="true" width="${s}" height="${s}" viewBox="0 0 24 24"><path d="M3.4 20.4 21 12 3.4 3.6v6.6L15 12 3.4 13.8z" fill="currentColor"/></svg>`;
+// a chat's letter: it stands for the chat when the list is narrow
+const avatar = (c, s = 40) => `<span class="tg-av" style="width:${s}px;height:${s}px;font-size:${Math.round(s * 0.4)}px">${esc((c.title || '?').replace(/[^\p{L}\p{N}]/gu, '').charAt(0).toUpperCase() || '#')}</span>`;
 const ago = t => { const d = C.startOfDay(Date.now()) - C.startOfDay(t); return d <= 0 ? timeHM(t) : d === C.DAY ? 'вчера' : d < 7 * C.DAY ? new Date(t).toLocaleDateString('ru-RU', { weekday: 'short', timeZone: 'Asia/Tashkent' }) : new Date(t).toLocaleDateString('ru-RU', { day: 'numeric', month: 'short', timeZone: 'Asia/Tashkent' }); };
 const preview = c => { const m = c.msgs[c.msgs.length - 1]; if (busy && busy.id === c.id) return `<span class="ai">${esc(busy.status)}</span>`; if (!m) return '<span class="muted">Спросите о магазине</span>'; const t = (m.text || (m.tables && m.tables.length ? 'Таблица: ' + m.tables[0].title : '')).replace(/[*_`#|]/g, '').replace(/\s+/g, ' ').slice(0, 80); return m.role === 'user' ? `<span class="tg-you">Вы:</span> ${esc(t)}` : esc(t); };
 
@@ -71,7 +70,7 @@ function listItems() {
   const list = ordered().filter(c => c.msgs.length && (!q || c.title.toLowerCase().includes(q) || c.msgs.some(m => (m.text || '').toLowerCase().includes(q))));
   const items = list.map(c => `<a class="tg-item" href="#ai/${esc(c.id)}" data-chat="${esc(c.id)}" title="${esc(c.title)}" ${c.id === store.cur ? 'aria-current="true"' : ''}>${avatar(c)}<span class="tg-it"><span class="tg-l1"><b class="ellipsis">${esc(c.title)}</b><span class="tg-when">${c.msgs.length ? ago(c.t) : ''}</span></span><span class="tg-l2"><span class="ellipsis">${preview(c)}</span>${c.unread ? `<span class="tg-badge">${c.unread}</span>` : c.pinned ? `<span class="tg-pin">${ico('pin', 16)}</span>` : ''}</span></span></a>`).join('');
   const fresh = !cur().msgs.length;
-  const add = `<a class="tg-item tg-new" href="#ai" data-tg="new" title="Новый чат" ${fresh ? 'aria-current="true"' : ''}><span class="tg-av tg-av-new">${ico('plus', 22, '#fff', 2.4)}</span><span class="tg-it"><span class="tg-l1"><b class="ellipsis">Новый чат</b></span><span class="tg-l2"><span class="ellipsis">Отдельная тема для нового вопроса</span></span></span></a>`;
+  const add = `<a class="tg-item tg-new" href="#ai" data-tg="new" title="Новый чат" ${fresh ? 'aria-current="true"' : ''}><span class="tg-av tg-av-new">${ico('plus', 19, '#fff', 2.2)}</span><span class="tg-it"><span class="tg-l1"><b class="ellipsis">Новый чат</b></span><span class="tg-l2"><span class="ellipsis">Отдельная тема для нового вопроса</span></span></span></a>`;
   return add + (items || (q ? '<div class="tg-empty">Ничего не нашли</div>' : ''));
 }
 
@@ -145,9 +144,9 @@ function checkLine(m) {
   if (m.check.bad.length) return `<span class="b-check bad">${ico('info', 14)}<span>Нет в данных Uzum: ${esc(m.check.bad.join('; '))}. Не опирайтесь на ${m.check.bad.length > 1 ? 'эти числа' : 'это число'} без проверки.</span></span>`;
   return `<span class="b-check" title="Кабинет нашёл числа этого ответа в данных Uzum или пересчитал их сам. Выводы и советы — мнение помощника">${ico('check', 14, 'currentColor', 2.2)}<span>Числа есть в данных Uzum. Советы проверяйте</span></span>`;
 }
-const HELLO = `<div class="b-in tail hello"><span class="b-txt"><b>Новый чат с Hisob AI</b>\nОтвечаю цифрами вашего магазина в Uzum: почему возвращают, что пополнить, почему упала прибыль, окупается ли реклама. В «Меню» — готовые отчёты с фильтрами. Или напишите вопрос своими словами.</span></div>`;
+const HELLO = `<div class="b-in tail hello"><span class="b-txt"><b>Новый чат с Hisob AI</b>\nОтвечаю цифрами вашего магазина в Uzum: почему возвращают, что пополнить, почему упала прибыль, окупается ли реклама. Напишите вопрос своими словами или начните с готового.</span></div><div class="kb hints">${[['/маржа', 'Почему изменилась маржа'], ['/остатки', 'Что скоро закончится'], ['/реклама', 'Окупается ли реклама'], ['/возвраты', 'Почему возвращают'], ['/минус', 'Что продаётся в минус'], ['/итоги', 'Итоги за 30 дней']].map(([q, t]) => `<button type="button" data-tg="cmd" data-q="${q}">${t}</button>`).join('')}</div>`;
 function msgsHtml(c) {
-  const typing = busy && busy.id === c.id ? `<div class="b-in tail typing-b"><span class="typing"><i></i><i></i><i></i></span><span class="muted" style="font-size:13px">${esc(busy.status)}</span></div>` : '';
+  const typing = busy && busy.id === c.id ? `<div class="b-in tail typing-b"><span class="think" aria-hidden="true">${mark(17)}</span><span>${esc(busy.status)}</span></div>` : '';
   return (c.msgs.length ? c.msgs.map((m, i) => msgHtml(c, m, i)).join('') : `<div class="datepill"><span>Сегодня</span></div>${HELLO}`) + typing;
 }
 const statusOf = c => (busy && busy.id === c.id ? `<span class="ai">${esc(busy.status)}</span>` : 'бот · отвечает по данным Uzum');
@@ -249,18 +248,19 @@ const LOCAL = {
 };
 
 function convHtml(c, mode) {
+  shown.set(c.id, c.msgs.length);
   const float = mode === 'float';
   const btns = float
     ? `<button class="tg-ico" data-tg="new" data-tip="Новый чат" aria-label="Новый чат">${ico('plus', 20)}</button><a class="tg-ico" href="#ai/${esc(c.id)}" data-tg="expand" data-tip="Открыть на весь экран" aria-label="Открыть на весь экран">${ico('expand', 20)}</a><button class="tg-ico" data-tg="close" data-tip="Свернуть" aria-label="Свернуть">${ico('x', 20)}</button>`
     : `<button class="tg-ico" data-tg="chatmenu" data-chat="${esc(c.id)}" data-tip="Ещё" aria-label="Меню чата">${ico('more', 18, 'currentColor', 3)}</button>`;
   return `<section class="tg-conv" data-conv="${esc(c.id)}" data-mode="${mode}" aria-label="Чат «${esc(c.title)}»">
 <header class="tg-head" ${float ? 'data-tg="drag"' : ''}>${!float && store.chats.some(x => x.msgs.length) ? `<a class="tg-ico tg-back" href="#ai" aria-label="К списку чатов">${ico('back', 20)}</a>` : ''}
-${float ? `<button class="tg-pick" data-tg="pick" data-tip="Другие чаты" aria-label="Выбрать другой чат">${avatar(c, 36)}<span class="col" style="min-width:0;text-align:left"><b class="ellipsis tg-title">${esc(c.title)}</b><span class="tg-status ellipsis">${statusOf(c)}</span></span>${ico('chevd', 16)}</button>`
-    : `${avatar(c, 42)}<span class="col grow" style="min-width:0;gap:1px"><b class="ellipsis tg-title">${esc(c.title)}</b><span class="tg-status ellipsis">${statusOf(c)}</span></span>`}
+${float ? `<button class="tg-pick" data-tg="pick" data-tip="Другие чаты" aria-label="Выбрать другой чат">${orb(32)}<span class="col" style="min-width:0;text-align:left"><b class="ellipsis tg-title">${esc(c.title)}</b><span class="tg-status ellipsis">${statusOf(c)}</span></span>${ico('chevd', 16)}</button>`
+    : `${orb(36)}<span class="col grow" style="min-width:0;gap:1px"><b class="ellipsis tg-title">${esc(c.title)}</b><span class="tg-status ellipsis">${statusOf(c)}</span></span>`}
 <span class="row" style="gap:2px;margin-left:auto">${btns}</span></header>
 <div class="tg-body"><div class="tg-msgs" aria-live="polite">${msgsHtml(c)}</div></div>
 <div class="tg-foot"><form class="tg-comp" data-tg-form="${esc(c.id)}"><div class="tg-input"><button type="button" class="tg-menu-btn" data-tg="cmds" aria-label="Меню команд">${ico('menu', 18)}<span>Меню</span></button><textarea rows="1" maxlength="2000" placeholder="Сообщение" aria-label="Сообщение помощнику" data-tg-text></textarea></div>
-<button class="tg-send" type="submit" aria-label="Отправить">${sendIco(24)}</button></form></div></section>`;
+<button class="tg-send" type="submit" aria-label="Отправить">${ico('up', 18, 'currentColor', 2.4)}</button></form></div></section>`;
 }
 
 export function renderChat(sub) {
@@ -278,15 +278,16 @@ ${convHtml(c, 'page')}</main>`;
 
 // ---------------- точечное обновление (без перерисовки страницы) ----------------
 export function refreshChat() { refresh(); }
+const shown = new Map(); // how many messages of a chat are already on the screen: only the new ones move in
 function refresh() {
   const items = document.querySelector('.tg-items'); if (items) items.innerHTML = listItems();
   document.querySelectorAll('.tg-conv').forEach(conv => {
     const c = chat(conv.dataset.conv); if (!c) return;
     const body = conv.querySelector('.tg-body'), near = body.scrollHeight - body.scrollTop - body.clientHeight < 80;
-    conv.querySelector('.tg-msgs').innerHTML = msgsHtml(c);
+    const n0 = shown.get(c.id) ?? c.msgs.length, box = conv.querySelector('.tg-msgs'), wasBusy = !!box.querySelector('.typing-b'); box.innerHTML = msgsHtml(c); shown.set(c.id, c.msgs.length);
+    box.querySelectorAll('[data-mi]').forEach(m => { if (Number(m.dataset.mi) >= n0) m.classList.add('b-new'); }); if (!wasBusy) { const t = box.querySelector('.typing-b'); if (t) t.classList.add('b-new'); }
     conv.querySelectorAll('.tg-status').forEach(e => { e.innerHTML = statusOf(c); });
     conv.querySelectorAll('.tg-title').forEach(e => { e.textContent = c.title; });
-    conv.querySelectorAll('.tg-head .tg-av').forEach(e => { const n = parseInt(e.style.width) || 42; e.outerHTML = avatar(c, n); });
     if (near) body.scrollTop = body.scrollHeight;
   });
 }
@@ -554,18 +555,18 @@ async function run(c, i, j) {
 function openMenu(x, y, items, anchor) {
   closeMenu();
   const el = document.createElement('div');
-  el.className = 'tg-ctx'; el.setAttribute('role', 'menu');
-  el.innerHTML = items.map((it, k) => it === '-' ? '<span class="sep"></span>' : `<button role="menuitem" data-k="${k}" class="${it.danger ? 'danger' : ''}">${ico(it.icon, 18)}<span>${esc(it.label)}</span>${it.hint ? `<span class="hint">${esc(it.hint)}</span>` : ''}</button>`).join('');
+  el.className = 'tg-ctx menu'; el.setAttribute('role', 'menu');
+  el.innerHTML = items.map((it, k) => it === '-' ? '<span class="sep"></span>' : `<button role="menuitem" data-k="${k}" class="${it.danger ? 'danger' : ''}">${ico(it.icon, 16)}<span>${esc(it.label)}</span>${it.hint ? `<span class="hint">${esc(it.hint)}</span>` : ''}</button>`).join('');
   document.body.appendChild(el);
   const r = el.getBoundingClientRect();
   let left = x, top = y;
   if (anchor === 'above') top = y - r.height - 8;
   left = Math.max(8, Math.min(left, innerWidth - r.width - 8)); top = Math.max(8, Math.min(top, innerHeight - r.height - 8));
-  el.style.left = left + 'px'; el.style.top = top + 'px';
+  el.style.left = left + 'px'; el.style.top = top + 'px'; el.style.setProperty('--ox', Math.max(0, Math.min(r.width, x - left)) + 'px'); el.style.setProperty('--oy', anchor === 'above' ? '100%' : Math.max(0, Math.min(r.height, y - top)) + 'px');
   el.addEventListener('click', e => { const b = e.target.closest('[data-k]'); if (!b) return; closeMenu(); items[+b.dataset.k].run(); });
   setTimeout(() => el.querySelector('button') && el.querySelector('button').focus(), 0);
 }
-function closeMenu() { document.querySelectorAll('.tg-ctx').forEach(e => e.remove()); }
+function closeMenu() { document.querySelectorAll('.tg-ctx').forEach(e => { e.classList.remove('tg-ctx'); leave(e, [{ opacity: 1 }, { opacity: 0 }], 110); }); }
 
 function promptText(title, value) {
   return new Promise(res => {
@@ -624,11 +625,12 @@ const fsave = g => localStorage.setItem(FLOAT, JSON.stringify(g));
 const g0open = () => !!fgeo().open;
 function clampGeo(g) {
   const w = Math.max(320, Math.min(g.w || 400, innerWidth - 16)), h = Math.max(380, Math.min(g.h || 600, innerHeight - 16));
-  const x = Math.max(8, Math.min(g.x ?? innerWidth - w - 24, innerWidth - w - 8)), y = Math.max(8, Math.min(g.y ?? innerHeight - h - 24, innerHeight - h - 8));
+  const x = Math.max(8, Math.min(g.x ?? innerWidth - w - 24, innerWidth - w - 8)), y = Math.max(8, Math.min(g.y ?? 82, innerHeight - h - 8)); // under the button in the header
   return { ...g, w, h, x, y };
 }
-function openFloat() { fsave({ ...fgeo(), open: true }); syncFloat(true); const t = document.querySelector('.tg-float textarea'); if (t) t.focus(); }
-function closeFloat() { const g = fgeo(); if (g.open) fsave({ ...g, open: false }); document.querySelector('.tg-float')?.remove(); syncFloat(); }
+const askBtn = () => [...document.querySelectorAll('.phead .ask, .fab')].find(b => b.offsetWidth);
+function openFloat() { const fresh = !document.querySelector('.tg-float'); fsave({ ...fgeo(), open: true }); syncFloat(true); const w = document.querySelector('.tg-float'); if (fresh && w) { originFrom(w, askBtn()); w.classList.add('in'); } const t = document.querySelector('.tg-float textarea'); if (t) t.focus(); }
+function closeFloat() { const g = fgeo(), w = document.querySelector('.tg-float'); if (g.open) fsave({ ...g, open: false }); if (w) { originFrom(w, askBtn()); w.classList.remove('tg-float', 'in'); w.classList.add('tg-gone'); leave(w, [{ opacity: 1, transform: 'none' }, { opacity: 0, transform: 'scale(0.86)' }], 170); } syncFloat(); }
 // Вызывается после каждой отрисовки кабинета: окно живёт вне страницы и переживает её перерисовку.
 export function syncFloat(force = false) {
   const page = (location.hash.slice(1) || 'home').split('/')[0];

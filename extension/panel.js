@@ -6,20 +6,21 @@
   const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const when = t => new Date(t).toLocaleDateString('ru-RU', { day: 'numeric', month: 'short', timeZone: 'Asia/Tashkent' }) + ', ' + new Date(t).toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Tashkent' });
   const send = async (cmd, args) => { try { const r = await chrome.runtime.sendMessage({ cmd, args }); return r && r.ok ? r.v : null; } catch { return null; } };
-  const LOGO = '<svg width="18" height="20" viewBox="7 6 18 20" aria-hidden="true"><rect x="7" y="6" width="5" height="20" rx=".9" fill="#fff"/><rect x="20" y="14" width="5" height="12" rx=".9" fill="#fff"/><circle cx="16" cy="17.25" r="3.25" fill="#C8F53C"/></svg>';
+  const LOGO = '<svg width="18" height="20" viewBox="7 6 18 20" aria-hidden="true"><rect x="7" y="6" width="5" height="20" rx=".9" fill="#fff"/><rect x="20" y="14" width="5" height="12" rx=".9" fill="#fff"/><circle cx="16" cy="17.25" r="3.25" fill="#F0AE4B"/></svg>';
   const CSS = `:host{all:initial}*{box-sizing:border-box}
-.p{position:fixed;left:16px;bottom:16px;z-index:2147483000;width:292px;max-width:calc(100vw - 32px);font:14px/1.45 Inter,-apple-system,"Segoe UI",Roboto,sans-serif;color:#0B0B0D;background:#fff;border:1px solid rgba(11,11,13,.12);border-radius:20px;box-shadow:0 14px 40px rgba(16,16,24,.18);padding:12px 14px 14px}
-.h{display:flex;align-items:center;gap:10px}.m{width:30px;height:30px;flex:none;border-radius:9px;background:#0B0B0D;display:flex;align-items:center;justify-content:center}
-.h b{flex:1;font-size:14px;font-weight:700}button,a{font:inherit;cursor:pointer}
-.x{width:32px;height:32px;flex:none;border:0;border-radius:10px;background:transparent;color:#5F5F68;font-size:18px;line-height:1}.x:hover{background:#EEEEF1}
-.b{margin-top:8px;display:flex;flex-direction:column;gap:6px}.r{display:flex;justify-content:space-between;gap:12px}.r span{color:#5F5F68}.r b{font-weight:700;text-align:right;font-variant-numeric:tabular-nums}
-.g{color:#3D6B00}.s{color:#5F5F68;font-size:12.5px}.a{display:flex;gap:8px;margin-top:8px}
-.a button,.a a{flex:1;min-height:38px;display:flex;align-items:center;justify-content:center;border-radius:999px;border:0;padding:0 12px;font-weight:700;text-decoration:none;font-size:14px;white-space:nowrap}
-.pri{background:#0B0B0D;color:#fff}.on{background:rgba(61,107,0,.12);color:#3D6B00}.gh{background:#EEEEF1;color:#0B0B0D}
-button:focus-visible,a:focus-visible,summary:focus-visible{outline:2px solid #2563EB;outline-offset:2px}
-details{border-top:1px solid rgba(11,11,13,.08);padding-top:6px}summary{cursor:pointer;color:#44444C;font-weight:600;font-size:13px}
-.v{max-height:180px;overflow:auto;margin-top:6px;display:grid;grid-template-columns:1fr auto auto;gap:3px 12px;font-size:13px;font-variant-numeric:tabular-nums}.v span:nth-child(3n+2),.v span:nth-child(3n){text-align:right}.v i{font-style:normal;color:#5F5F68;font-size:12px}
-.f{position:fixed;left:16px;bottom:16px;z-index:2147483000;width:44px;height:44px;border-radius:14px;border:0;background:#0B0B0D;display:flex;align-items:center;justify-content:center;box-shadow:0 8px 24px rgba(16,16,24,.25)}`;
+.p{position:fixed;left:16px;bottom:16px;z-index:2147483000;width:292px;max-width:calc(100vw - 32px);font:14px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI Variable Text","Segoe UI",Inter,Roboto,sans-serif;color:#17181C;background:rgba(252,252,254,.88);-webkit-backdrop-filter:blur(30px) saturate(1.8);backdrop-filter:blur(30px) saturate(1.8);border:1px solid rgba(23,24,28,.12);border-radius:14px;box-shadow:0 1px 3px rgba(20,24,40,.1),0 14px 44px rgba(20,24,40,.2);padding:10px 14px 14px;animation:in .34s cubic-bezier(.22,.9,.24,1)}
+@keyframes in{from{opacity:0;transform:translateY(10px) scale(.96)}}@media (prefers-reduced-motion:reduce){.p,.f{animation:none!important}}
+.h{display:flex;align-items:center;gap:9px}.m{width:28px;height:28px;flex:none;border-radius:8px;background:#1C3CB2;display:flex;align-items:center;justify-content:center}.m svg{width:14px;height:15px}
+.h b{flex:1;font-size:14px;font-weight:600}button,a{font:inherit;cursor:pointer}
+.x{width:32px;height:32px;margin-right:-6px;flex:none;border:0;border-radius:8px;background:transparent;color:#62656C;font-size:17px;line-height:1}.x:hover{background:rgba(23,24,28,.06);color:#17181C}
+.b{margin-top:6px;display:flex;flex-direction:column;gap:5px}.r{display:flex;justify-content:space-between;gap:12px}.r span{color:#62656C}.r b{font-weight:600;text-align:right;font-variant-numeric:tabular-nums}
+.g{color:#14764A}.s{color:#62656C;font-size:12.5px}.a{display:flex;gap:8px;margin-top:8px}
+.a button,.a a{flex:1;min-height:36px;display:flex;align-items:center;justify-content:center;border-radius:9px;border:0;padding:0 12px;font-weight:500;text-decoration:none;font-size:14px;white-space:nowrap;transition:filter .14s}.a button:hover,.a a:hover{filter:brightness(1.08)}
+.pri{background:#1C3CB2;color:#fff}.on{background:rgba(28,60,178,.09);color:#1C3CB2}.gh{background:#fff;color:#17181C;box-shadow:0 0 0 1px rgba(23,24,28,.14),0 1px 1.5px rgba(23,24,28,.07)}.gh:hover{filter:brightness(.97)!important}
+button:focus-visible,a:focus-visible,summary:focus-visible{outline:3px solid rgba(74,108,224,.45);outline-offset:1px}
+details{border-top:1px solid rgba(23,24,28,.1);padding-top:6px}summary{cursor:pointer;color:#43464D;font-weight:500;font-size:13px}
+.v{max-height:180px;overflow:auto;margin-top:6px;display:grid;grid-template-columns:1fr auto auto;gap:3px 12px;font-size:13px;font-variant-numeric:tabular-nums}.v span:nth-child(3n+2),.v span:nth-child(3n){text-align:right}.v i{font-style:normal;color:#62656C;font-size:12px}
+.f{position:fixed;left:16px;bottom:16px;z-index:2147483000;width:44px;height:44px;border-radius:13px;border:0;background:#1C3CB2;display:flex;align-items:center;justify-content:center;box-shadow:0 8px 24px rgba(20,24,40,.25);animation:in .3s cubic-bezier(.22,.9,.24,1)}`;
   let host = null, root = null, cur = null, folded = null, open = false;
   function draw() {
     if (!cur) { if (host) host.remove(); host = null; return; }

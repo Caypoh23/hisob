@@ -2,14 +2,14 @@
 // Uzum's official API has no methods for ads. Hisob says which bid to set; the seller sets it in the cabinet and presses
 // «Готово», or the local Hisob server does it (autobid.js, autobid.py). The next charges show whether the new bid is really in force.
 // The advice always looks at the last 30 days; the tiles and the table follow the period chosen on the page.
-import { S, render, dtable, col, needBtn } from './app.js?v=59';
-import { form, field, buttons, withOwn, adMonth, adBudget, adMonthName } from './money.js?v=59';
-import { adsReport, inShopSkus, skusOf, pctTxt, keywordsCard, adProducts } from './ads.js?v=59';
-import { auto, autoPill, autoRows, autoFold, marketFold, hoursOn, topList, cabAds, cabDo, isAuto } from './autobid.js?v=59';
-import { MODES, shopMode, ownMode, adMode, setMode, adTarget, setAdTarget } from './adrules.js?v=59';
-import { lift, hours, TEST, DAYS } from './adlab.js?v=59';
-import * as C from './calc.js?v=59';
-import { esc, fs, fp, plural, thumb, ico, toast, dateDM, delta } from './ui.js?v=59';
+import { S, render, dtable, col, needBtn } from './app.js?v=60';
+import { form, field, buttons, withOwn, adMonth, adBudget, adMonthName } from './money.js?v=60';
+import { adsReport, inShopSkus, skusOf, pctTxt, keywordsCard, adProducts } from './ads.js?v=60';
+import { auto, autoPill, autoRows, autoFold, marketFold, hoursOn, topList, cabAds, cabDo, isAuto } from './autobid.js?v=60';
+import { MODES, shopMode, ownMode, adMode, setMode, adTarget, setAdTarget } from './adrules.js?v=60';
+import { lift, hours, TEST, DAYS } from './adlab.js?v=60';
+import * as C from './calc.js?v=60';
+import { esc, fs, fp, plural, thumb, ico, toast, dateDM, delta } from './ui.js?v=60';
 
 const DAY = C.DAY, LOG = 'hisob.adlog', TOP = 'hisob.adtop', CABINET = 'https://seller.uzum.uz/';
 const LOW = 7;        // days of stock: fewer — the goods sell out without ads
@@ -210,7 +210,7 @@ function hoursFold(h) {
   const cell = (d, i) => { const v = h.idx[d][i], k = h.plan[d * 24 + i]; return `<i class="${k === '+' ? 'hi' : k === '-' ? 'lo' : ''}" style="--a:${Math.min(1, v / 2).toFixed(2)}" title="${DAYS[d]}, ${i}:00: ${v >= 1 ? `в ${d1(v)} раза чаще обычного` : `${Math.round(v * 100)}% от обычного`}"></i>`; };
   const up = span(h.plan, '+'), lo = span(h.plan, '-'), on = hoursOn(), D = auto.data, ready = !!D && D.signed;
   const btn = `<button class="btn ${on ? 'ghost' : 'pri'} sm" data-auto="hours">${on ? 'Не учитывать часы' : 'Учитывать часы'}</button>`;
-  return `<div class="col" style="gap:14px"><span class="t2" style="font-size:15px">${up ? `Чаще всего покупают <b>${up}</b>.` : 'Ярких часов пик нет.'}${lo ? ` Реже всего ${lo}.` : ''}</span>
+  return `<div class="col" style="gap:14px"><span class="t2" style="font-size:14px">${up ? `Чаще всего покупают <b>${up}</b>.` : 'Ярких часов пик нет.'}${lo ? ` Реже всего ${lo}.` : ''}</span>
 <div class="adheat" role="img" aria-label="Заказы по часам и дням недели"><span></span>${[0, 6, 12, 18].map(x => `<small>${x}:00</small>`).join('')}${DAYS.map((n, d) => `<b>${n}</b><span>${[...Array(24).keys()].map(i => cell(d, i)).join('')}</span>`).join('')}</div>
 <div class="adsets col">${setRow('Ставки по часам', `${on ? 'Включены. ' : ''}В часы пик ставка на ступень выше, в тихие часы показов вдвое меньше. Выше потолка ставка не поднимается.`, ready ? btn : '')}</div></div>
 <span class="foot">По ${fs(h.n)} заказам за ${8} недель, время ташкентское.${ready ? '' : ' Менять ставки по часам может только автоставка, для неё нужен вход в кабинет.'}</span>`;
@@ -281,7 +281,7 @@ function topBase(pid) {
 function topCard(R) {
   const list = read(TOP).filter(x => skusOf(x.pid).length).reverse(), sum = R.otherSpend;
   const row = x => { const b = topBase(x.pid), s = skusOf(x.pid)[0], r = b && topCheck(x, b); return `<div class="adrow">${goods(s, s.title, r ? r.text : 'Укажите закупку товара, и Hisob посчитает, окупается ли кампания.', `<span class="muted" style="font-size:13px">${dateDM(x.t)}: ${fs(x.spend)} сум, ${fs(x.shows)} показов, ${fs(x.clicks)} кликов, ${fs(x.orders)} ${plural(x.orders, 'заказ', 'заказа', 'заказов')}${b && b.boost ? `. Учтён и «Буст заказов» ${pctTxt(b.boost)}` : ''}</span>`)}<span class="adbtns">${r ? `<span class="pill ${r.kind}">${r.title}</span>` : needBtn(s)}<button class="btn ghost sm" data-adp="untop" data-id="${esc(x.id)}" title="Убрать" aria-label="Убрать проверку">${ico('trash', 16)}</button></span></div>`; };
-  return `<div class="col" style="gap:14px">${topList()}<span class="t2" style="font-size:15px">Перепишите из кабинета четыре числа по кампании с одним товаром, и Hisob скажет, окупается ли она и какую ставку держать.${sum ? ` За выбранный период списаний без товара: <b>${fs(sum)} сум</b>.` : ''}</span>
+  return `<div class="col" style="gap:14px">${topList()}<span class="t2" style="font-size:14px">Перепишите из кабинета четыре числа по кампании с одним товаром, и Hisob скажет, окупается ли она и какую ставку держать.${sum ? ` За выбранный период списаний без товара: <b>${fs(sum)} сум</b>.` : ''}</span>
 <button class="btn pri sm" data-adp="top" style="align-self:flex-start">${ico('plus', 16)}Проверить кампанию</button>${list.length ? `<div class="col">${fold('adtops', list.map(row), 5)}</div>` : ''}</div>`;
 }
 
@@ -338,7 +338,7 @@ function editTarget() {
 }
 function info(pid) {
   const [f, t] = C.rangeOf(S.range, nowT()), g = adsReport(f, t).products.find(x => String(x.productId) === String(pid)); if (!g) return;
-  const st = stockOf(pid), line = (l, v) => (v === null || v === undefined ? '' : `<div class="row" style="justify-content:space-between;gap:16px;padding:9px 0;border-top:1px solid var(--line)"><span class="t2">${l}</span><b class="num" style="text-align:right">${v}</b></div>`), sum = v => (v === null ? null : `${fs(v)} сум`), lim = v => (v === null ? null : v < 0 ? 'нет' : pctTxt(v));
+  const st = stockOf(pid), line = (l, v) => (v === null || v === undefined ? '' : `<div class="row" style="justify-content:space-between;gap:16px;padding:9px 0;border-top:var(--hair) solid var(--line2)"><span class="t2">${l}</span><b class="num" style="text-align:right">${v}</b></div>`), sum = v => (v === null ? null : `${fs(v)} сум`), lim = v => (v === null ? null : v < 0 ? 'нет' : pctTxt(v));
   const d = form(`<h2 class="h2">${esc(g.title)}</h2><div class="col">${line('Потрачено', sum(g.spent))}${line('Выручка с рекламы', sum(g.adRevenue))}${line('С продажи до рекламы', sum(g.before))}${line('С продажи после рекламы', sum(g.after))}${line('Всего осталось после рекламы', sum(g.afterSum))}${line('Последняя ставка', lim(g.cur))}${line('Средняя за период', lim(g.bid))}${line('Ставка без убытка', lim(g.even))}${line(`Ставка, чтобы осталось ${pctTxt(g.target)}`, lim(g.goal))}${line('Списания за возвращённые заказы', g.returned ? `${fs(g.returned)} на ${fs(g.retCost)} сум` : null)}${line('Нет закупки у заказов', g.noPurchase || null)}${line('Запас', st.days === null ? `${fs(st.stock)} шт` : `${fs(st.stock)} шт на ${fs(st.days)} ${dayW(Math.round(st.days))}`)}</div>${field('Цель для этого товара', `<select data-adin="pmode" data-pid="${esc(pid)}"><option value="">Как у всех: ${MODES[shopMode()].t.toLowerCase()}</option>${Object.entries(MODES).filter(([k]) => k !== 'own').map(([k, m]) => `<option value="${k}" ${ownMode(pid) === k ? 'selected' : ''}>${m.t}</option>`).join('')}</select>`)}<div class="row wrap" style="justify-content:flex-end;gap:10px">${g.sku ? `<button class="btn ghost" value="x" data-ads="kwfor" data-pid="${esc(pid)}">Ключевые фразы</button>` : ''}<button class="btn pri" value="x">Закрыть</button></div>`, () => '');
   d.addEventListener('click', e => { if (e.target === d) d.close(); });
 }

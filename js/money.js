@@ -1,12 +1,12 @@
 // The seller's own money: costs Uzum does not know about, stock («Остатки»: money in goods, slow goods, when to order)
 // and the monthly limit for ads. Counting is in calc.js; settings live in this browser only and never go to Uzum.
-import { S, render, dtable, col, C_NAME, head, updated, errBanner, expType, shopOf, needBtn, tabs, allDone, kpiTile, unitS, priceMarks } from './app.js?v=59';
-import { pickName, qtyCell, dueBtn, selBar, draftCards } from './draft.js?v=59';
-import { ownStockCard, ownTodo, ownCount } from './ownstock.js?v=59';
-import { adTodo } from './adplan.js?v=59';
-import { tail } from './adlab.js?v=59';
-import * as C from './calc.js?v=59';
-import { esc, fs, fp, plural, dateDM, dateLong, ico, toast, ask, moneyFields } from './ui.js?v=59';
+import { S, render, dtable, col, C_NAME, head, updated, errBanner, expType, shopOf, needBtn, tabs, allDone, kpiTile, unitS, priceMarks } from './app.js?v=60';
+import { pickName, qtyCell, dueBtn, selBar, draftCards } from './draft.js?v=60';
+import { ownStockCard, ownTodo, ownCount } from './ownstock.js?v=60';
+import { adTodo } from './adplan.js?v=60';
+import { tail } from './adlab.js?v=60';
+import * as C from './calc.js?v=60';
+import { esc, fs, fp, plural, dateDM, dateLong, ico, toast, ask, moneyFields } from './ui.js?v=60';
 
 const TERMS = [1, 3, 7, 14, 21, 30, 60, 90]; // days to choose from in «Когда заказывать»
 const DAY = C.DAY, AHEAD = 60; // orders further than AHEAD days away are not listed: the pace of sales will change by then
@@ -41,14 +41,14 @@ export function ownCostsCard(m) {
   const { list, sum, hidden } = ownCosts(m.from, m.to), left = m.a.net - sum;
   const add = `<button class="btn ${list.length ? 'ghost' : 'pri'} sm" data-money-act="cost">${ico('plus', 16)}Добавить расход</button>`;
   const note = hidden ? `<span class="foot">Ещё ${fs(hidden)} ${plural(hidden, 'расход', 'расхода', 'расходов')} — общие или другого магазина. Они видны, когда выбраны «Все магазины».</span>` : '';
-  if (!list.length) return `<section class="card"><div class="chead"><h2>Ваши расходы</h2></div><div class="col">${[['Аренда', 'склад или офис'], ['Зарплата', 'сотрудники и помощники'], ['Налог', 'процент от выручки или сумма'], ['', 'Другое: упаковка, доставка, связь']].map(([n, t], i) => `<button class="fline addcost" data-money-act="cost" data-name="${n}" style="border-top:${i ? '1px solid var(--line)' : '0'}"><span class="col grow" style="gap:1px"><b>${n || 'Свой расход'}</b><span class="muted" style="font-size:13px">${t}</span></span>${ico('plus', 18)}</button>`).join('')}</div><span class="foot" style="margin-top:auto">Этого Uzum не знает. Добавьте свои расходы — и здесь будет видно, сколько остаётся вам после них.</span>${note}</section>`;
-  const line = (label, v, { sub = '', tot = false, cls = '', btn = '' } = {}) => `<div class="row" style="gap:12px;padding:10px 8px;border-top:${tot ? '2px solid var(--line2)' : '1px solid var(--line)'}"><span class="col grow" style="gap:1px"><b style="font-weight:${tot ? 800 : 600}">${label}</b>${sub ? `<span class="muted" style="font-size:13px">${sub}</span>` : ''}</span><b class="num ${cls}" style="flex:none${tot ? ';font-weight:800;font-size:17px' : ''}">${v}</b>${btn}</div>`;
+  if (!list.length) return `<section class="card"><div class="chead"><h2>Ваши расходы</h2></div><div class="col">${[['Аренда', 'склад или офис'], ['Зарплата', 'сотрудники и помощники'], ['Налог', 'процент от выручки или сумма'], ['', 'Другое: упаковка, доставка, связь']].map(([n, t]) => `<button class="fline addcost" data-money-act="cost" data-name="${n}"><span class="col grow" style="gap:1px"><b>${n || 'Свой расход'}</b><span class="muted" style="font-size:13px">${t}</span></span>${ico('plus', 18)}</button>`).join('')}</div><span class="foot" style="margin-top:auto">Этого Uzum не знает. Добавьте свои расходы — и здесь будет видно, сколько остаётся вам после них.</span>${note}</section>`;
+  const line = (label, v, { sub = '', tot = false, cls = '', btn = '' } = {}) => `<div class="row" style="gap:12px;padding:8px 0;border-top:${tot ? '1px solid color-mix(in srgb, var(--t1) 40%, transparent)' : 'var(--hair) solid var(--line2)'}"><span class="col grow" style="gap:1px"><b style="font-weight:${tot ? 600 : 500}">${label}</b>${sub ? `<span class="muted" style="font-size:13px">${sub}</span>` : ''}</span><b class="num ${cls}" style="flex:none${tot ? ';font-weight:600;font-size:16px' : ''}">${v}</b>${btn}</div>`;
   const edit = c => `<button class="btn ghost sm" style="flex:none" data-money-act="cost" data-id="${esc(c.id)}" title="Изменить или удалить" aria-label="Изменить расход «${esc(c.name)}»">${ico('pencil', 16)}</button>`;
   const rows = list.slice().sort((a, b) => b.sum - a.sum).map(({ c, sum: v }) => line('− ' + esc(c.name), fs(-v), { sub: esc(costSub(c)), btn: edit(c) })).join('');
   const r = !m.a.noPurchaseUnits ? C.roi(left, m.a.purchase) : null;
   return `<section class="card"><div class="chead"><h2>После ваших расходов</h2>${add}</div><div class="col">
 ${line('Чистая прибыль', fs(m.a.net), { sub: 'до ваших расходов' })}${rows}
-${line('= Остаётся вам', `${fs(left)} сум`, { tot: true, cls: left < 0 ? 'apr' : 'gain', sub: [m.a.revenue ? `${fp(left / m.a.revenue * 100)} выручки` : '', r !== null ? `ROI ${fp(r, 0)}` : ''].filter(Boolean).join(' · ') })}</div>
+${line('= Остаётся вам', `${fs(left)} сум`, { tot: true, cls: left < 0 ? 'apr' : '', sub: [m.a.revenue ? `${fp(left / m.a.revenue * 100)} выручки` : '', r !== null ? `ROI ${fp(r, 0)}` : ''].filter(Boolean).join(' · ') })}</div>
 ${note}<span class="foot">Месячные расходы делятся поровну на дни месяца, сегодняшний день считается целиком. Плитка «Чистая прибыль» и график показывают прибыль до этих расходов.</span></section>`;
 }
 // One line under the tiles of «Сводка», only when there are own costs.
@@ -56,7 +56,7 @@ export function ownCostsLine(from, to, net) {
   const { list, sum } = ownCosts(from, to);
   if (!list.length) return '';
   const left = net - sum;
-  return `<div class="hintline">${ico('info', 16)}<span>После ваших расходов (${fs(sum)} сум) остаётся <b class="${left < 0 ? 'apr' : 'gain'}">${fs(left)} сум</b>. <a href="#finance">Подробнее</a></span></div>`;
+  return `<div class="hintline">${ico('info', 16)}<span>После ваших расходов (${fs(sum)} сум) остаётся <b class="${left < 0 ? 'apr' : ''}">${fs(left)} сум</b>. <a href="#finance">Подробнее</a></span></div>`;
 }
 
 export function form(html, onOk) {

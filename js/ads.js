@@ -7,11 +7,11 @@
 // Что с этим делать (список дел, кого рекламировать, журнал ставок, Буст в топ) — в adplan.js.
 // Второе: подбор ключевых фраз и минус-слов для рекламы в поиске (ответ модели через api.ai) — чистые списки,
 // готовые для вставки в кабинет Uzum.
-import { S } from './app.js?v=59';
-import { adTarget, rulesKey } from './adrules.js?v=59';
-import * as C from './calc.js?v=59';
-import { api } from './api.js?v=59';
-import { esc, fs, plural, ico, toast } from './ui.js?v=59';
+import { S } from './app.js?v=60';
+import { adTarget, rulesKey } from './adrules.js?v=60';
+import * as C from './calc.js?v=60';
+import { api } from './api.js?v=60';
+import { esc, fs, plural, ico, toast } from './ui.js?v=60';
 
 const pname = s => s.title + (s.variant ? ' · ' + s.variant : '');
 const r0 = v => (v === null || v === undefined || !Number.isFinite(v) ? null : Math.round(v));
@@ -308,7 +308,7 @@ export const adProducts = () => { const m = new Map(); for (const s of S.skus) {
 const linesOf = l => l.map(x => (typeof x === 'string' ? x : x.w)).join('\n');
 function groupHtml(key, title, list, fmt = x => esc(x)) {
   if (!list.length) return '';
-  return `<div class="col" style="gap:8px;flex:1 1 230px;min-width:0;padding:12px 14px;border:1px solid var(--line);border-radius:12px"><b>${esc(title)} <span class="muted">${fs(list.length)}</span></b><div class="col" style="gap:4px;font-size:15px">${list.map(x => `<span>${fmt(x)}</span>`).join('')}</div><button class="chip" data-ads="copy" data-g="${esc(key)}" style="align-self:flex-start;margin-top:auto">${ico('copy', 14)}Скопировать всё</button></div>`;
+  return `<div class="col" style="gap:8px;flex:1 1 230px;min-width:0;padding:12px 14px;border:var(--hair) solid var(--line2);border-radius:12px"><b>${esc(title)} <span class="muted">${fs(list.length)}</span></b><div class="col" style="gap:4px;font-size:14px">${list.map(x => `<span>${fmt(x)}</span>`).join('')}</div><button class="chip" data-ads="copy" data-g="${esc(key)}" style="align-self:flex-start;margin-top:auto">${ico('copy', 14)}Скопировать всё</button></div>`;
 }
 const why = x => `${esc(x.w)}${x.why ? ` <span class="muted">— ${esc(x.why)}</span>` : ''}`;
 const repNums = r => (r ? ['clicks', 'orders'].filter(k => r[k] !== undefined).map(k => `${fs(r[k])} ${k === 'clicks' ? plural(r[k], 'клик', 'клика', 'кликов') : plural(r[k], 'заказ', 'заказа', 'заказов')}`).join(', ') : '');
@@ -329,7 +329,7 @@ ${o.dropped.length ? `<span class="muted" style="font-size:13px">Не стали
 export function keywordsCard() {
   const list = adProducts(), sel = KW.pid === null ? (list[0] ? String(list[0].productId) : '') : KW.pid;
   return `<details class="diag adfold" id="ads-kw" data-keep="adkw"${S.open.adkw ? ' open' : ''}><summary><b>Ключевые фразы и минус-слова</b><span class="muted">для «Буст в топ»</span></summary><div class="col" style="gap:14px;padding-top:14px">
-<span class="t2" style="font-size:15px">Выберите товар или напишите фразу. Если в рекламном кабинете Uzum есть отчёт по поисковым запросам кампании — вставьте его: помощник скажет, какие запросы оставить, а какие убрать в минус-слова.</span>
+<span class="t2" style="font-size:14px">Выберите товар или напишите фразу. Если в рекламном кабинете Uzum есть отчёт по поисковым запросам кампании — вставьте его: помощник скажет, какие запросы оставить, а какие убрать в минус-слова.</span>
 <div class="row wrap" style="gap:10px"><select data-ads-in="pid" aria-label="Товар" style="flex:1 1 280px;min-width:0;padding:0 12px"><option value="">Без товара — только фраза</option>${list.map(s => `<option value="${esc(s.productId)}" ${String(s.productId) === sel ? 'selected' : ''}>${esc(s.title.length > 70 ? s.title.slice(0, 68) + '…' : s.title)}</option>`).join('')}</select>
 <input class="input" data-ads-in="phrase" value="${esc(KW.phrase)}" maxlength="200" placeholder="или фраза: «цепочка мужская»" aria-label="Фраза" style="flex:1 1 240px;width:auto"></div>
 <textarea class="input" data-ads-in="report" rows="4" maxlength="60000" placeholder="Отчёт по запросам (необязательно): один запрос в строке, можно с колонками «показы, клики, заказы»" aria-label="Отчёт по поисковым запросам">${esc(KW.report)}</textarea>

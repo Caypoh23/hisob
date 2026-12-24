@@ -1,9 +1,9 @@
 // The free profit calculator (calc.html): no key, no requests to Uzum — everything is counted on this page.
-import { money, quote } from './calc.js?v=59';
-import { fs, fp, esc, wordmark, moneyFields } from './ui.js?v=59';
+import { money, quote } from './calc.js?v=60';
+import { fs, fp, esc, wordmark, moneyFields } from './ui.js?v=60';
 
 const saved = localStorage.getItem('hisob.theme');
-document.documentElement.dataset.theme = saved === 'light' || saved === 'dark' ? saved : matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark';
+document.documentElement.dataset.theme = saved === 'light' || saved === 'dark' ? saved : matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
 
 const FIELDS = [['price', 'Цена продажи, сум', 1], ['purchase', 'Закупка за 1 шт, сум', 1], ['commission', 'Комиссия Uzum, %', 0, 'смотрите в кабинете Uzum'], ['logistics', 'Логистика Uzum за 1 шт, сум', 1],
   ['other', 'Упаковка, реклама и прочее за 1 шт, сум', 1, 'необязательно'], ['tax', 'Налог от цены, %', 0, 'необязательно'], ['count', 'Продаж в месяц, шт', 1, 'необязательно']];
@@ -22,8 +22,8 @@ function draw() {
   const v = Object.fromEntries(FIELDS.map(([k, , m]) => [k, m ? money(form[k].value) || 0 : share(form[k].value)]));
   if (v.commission === null || v.tax === null) { out.innerHTML = '<h2>Результат</h2><div class="empty"><span class="apr">Процент — число от 0 до 100.</span></div>'; return; }
   if (!v.price || !v.purchase) { out.innerHTML = '<h2>Результат</h2><div class="empty">Впишите цену и закупку — посчитаем сразу.</div>'; return; }
-  const q = quote(v), cls = q.unit < 0 ? 'apr' : 'gain', mark = (l, p) => (p ? line(l, `от ${fs(p)} сум`) : '');
-  out.innerHTML = `<h2>Остаётся с продажи</h2><b class="num bignum ${cls}">${q.unit > 0 ? '+' : ''}${fs(q.unit)} <small class="muted" style="font-size:17px">сум</small></b>
+  const q = quote(v), cls = q.unit < 0 ? 'apr' : '', mark = (l, p) => (p ? line(l, `от ${fs(p)} сум`) : '');
+  out.innerHTML = `<h2>Остаётся с продажи</h2><b class="num bignum ${cls}">${q.unit > 0 ? '+' : ''}${fs(q.unit)} <small class="muted" style="font-size:16px">сум</small></b>
 <div class="elines">${line('Маржа', fp(q.margin))}${line('ROI — прибыль к закупке', fp(q.roi))}${v.count ? line(`За месяц, ${fs(v.count)} шт`, `<span class="${cls}">${fs(q.unit * v.count)} сум</span>`) : ''}</div>
 <div class="elines">${line('Цена', fs(v.price))}${line('− Закупка', fs(-v.purchase))}${line('− Комиссия Uzum', fs(-q.commission))}${line('− Логистика', fs(-v.logistics))}${v.other ? line('− Прочее', fs(-v.other)) : ''}${v.tax ? line('− Налог', fs(-q.tax)) : ''}${line('= Остаётся', `<span class="${cls}">${fs(q.unit)}</span>`, 'tot')}</div>
 <div class="elines">${mark('Цена без убытка', q.even)}${mark('Цена для маржи 20%', q.m20)}${mark('Цена для маржи 30%', q.m30)}</div>

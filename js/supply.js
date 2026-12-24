@@ -1,12 +1,12 @@
 // «Накладные»: supply invoices to Uzum's warehouse and what was not accepted, goods lost or damaged at the warehouse, the sum
 // Uzum should pay back, and the papers for a claim. Uzum's API only reads invoices, so the seller sends a claim himself.
 // Counting is in calc.js; claims and «разобрано» marks live in this browser only.
-import { S, render, dtable, col, C_NAME, head, updated, errBanner, errText, xlsxLib, tabs, allDone, kpiTile, unitS } from './app.js?v=59';
-import { form } from './money.js?v=59';
-import { seekBtn, madeHere, botLine } from './slots.js?v=59';
-import { api } from './api.js?v=59';
-import * as C from './calc.js?v=59';
-import { esc, fs, plural, dateDM, dateLong, timeHM, ico, toast, ask, table, thumb } from './ui.js?v=59';
+import { S, render, dtable, col, C_NAME, head, updated, errBanner, errText, xlsxLib, tabs, allDone, kpiTile, unitS } from './app.js?v=60';
+import { form } from './money.js?v=60';
+import { seekBtn, madeHere, botLine } from './slots.js?v=60';
+import { api } from './api.js?v=60';
+import * as C from './calc.js?v=60';
+import { esc, fs, plural, dateDM, dateLong, timeHM, ico, toast, ask, table, thumb } from './ui.js?v=60';
 
 const DAY = C.DAY, FRESH = 10 * 60000, DONE = 'hisob.supplydone', MAIL = 'partners@uzum.uz', MANUAL = 'https://seller.uzum.uz/manual/';
 const invWord = n => plural(n, 'накладная', 'накладные', 'накладных');
@@ -85,7 +85,7 @@ function urgentCard(dis, rows, cl, now = Date.now()) {
   for (const c of late.slice(0, 3)) out.push(['clock', `Uzum не ответил за ${C.CLAIM.answer} дней на претензию от ${dateLong(c.t)}`, `заявлено ${fs(c.sum)} сум, напомните о ней в Бизнес-поддержке`, act('claimed', c.id, 'Отметить ответ')]);
   if (lost >= C.CLAIM.min) out.push(['truck', `Можно вернуть около ${fs(lost)} сум за потерянный товар`, 'набралось достаточно для заявки', act('claim', null, 'Подготовить претензию', 'pri')]);
   if (!out.length) return '';
-  return `<section class="card" id="urgent"><h2>Срочное</h2><div class="col" style="gap:0">${out.map(([ic, t, note, btn], i) => `<div class="row wrap" style="gap:10px 14px;padding:12px 0;${i ? 'border-top:1px solid var(--line)' : ''}">${ico(ic, 20, ic === 'clock' ? 'var(--apr)' : 'var(--gain)')}<span class="col grow" style="min-width:200px;gap:2px"><b>${t}</b><span class="muted" style="font-size:14px">${note}</span></span>${btn}</div>`).join('')}</div></section>`;
+  return `<section class="card" id="urgent"><h2>Срочное</h2><div class="col" style="gap:0">${out.map(([ic, t, note, btn], i) => `<div class="row wrap" style="gap:10px 14px;padding:12px 0;${i ? 'border-top:var(--hair) solid var(--line2)' : ''}">${ico(ic, 20, ic === 'clock' ? 'var(--apr)' : 'var(--gain)')}<span class="col grow" style="min-width:200px;gap:2px"><b>${t}</b><span class="muted" style="font-size:14px">${note}</span></span>${btn}</div>`).join('')}</div></section>`;
 }
 
 // «Где теряется чаще»: by product, over all loaded invoices. Uzum may count one and the same shortage in both columns, so
@@ -220,7 +220,7 @@ async function claimExcel(items) {
 }
 function openClaim() {
   const opts = losses().flatMap(r => ['missing', 'defected'].filter(k => r[k] > 0).map(kind => ({ r, kind, max: r[kind], qty: kind === 'missing' && r.comp ? r.left : 0, unit: r.comp ? r.comp.unit : 0 })));
-  const field = (o, i) => `<div class="row wrap" style="gap:8px 12px;padding:10px 0;border-top:1px solid var(--line)"><span class="col grow" style="min-width:200px;gap:1px"><b>${esc(o.r.title)}</b><span class="muted" style="font-size:13px">${[esc(o.r.variant), `${CAUSE[o.kind]}, по данным Uzum ${fs(o.max)} шт`].filter(Boolean).join(' · ')}</span></span>
+  const field = (o, i) => `<div class="row wrap" style="gap:8px 12px;padding:10px 0;border-top:var(--hair) solid var(--line2)"><span class="col grow" style="min-width:200px;gap:1px"><b>${esc(o.r.title)}</b><span class="muted" style="font-size:13px">${[esc(o.r.variant), `${CAUSE[o.kind]}, по данным Uzum ${fs(o.max)} шт`].filter(Boolean).join(' · ')}</span></span>
 <label class="row" style="gap:6px"><input class="input num-in" style="width:76px" type="number" min="0" max="${o.max}" step="1" inputmode="numeric" data-n="${i}" value="${o.qty}" aria-label="Сколько штук: ${esc(o.r.title)}, ${CAUSE[o.kind]}"><span class="muted">шт ×</span></label><label class="row" style="gap:6px"><input class="input num-in" style="width:110px" inputmode="numeric" data-money data-u="${i}" value="${fs(o.unit)}" aria-label="Возмещение за штуку: ${esc(o.r.title)}"><span class="muted">сум</span></label></div>`;
   const d = dialog(`<h2 class="h2">Претензия на возмещение</h2><span class="t2">Проверьте количество и сумму за штуку. Брак указывайте, только если товар повредил склад Uzum.</span><div class="col" style="max-height:44vh;overflow:auto">${opts.map(field).join('')}</div>
 <div class="row wrap" style="gap:8px 14px"><b>Итого: <span data-total></span></b><span class="apr" data-err role="alert" style="font-size:14px"></span></div>

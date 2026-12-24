@@ -1,12 +1,12 @@
 // «Конкуренты»: what the browser extension (extension/) has remembered from Uzum Market pages the seller opened himself.
 // The history is kept by the extension in this browser; this page asks for it through extension/bridge.js.
 // Only the pairs «competitor — my product» are kept here, in localStorage.
-import { S, render, dtable, col, head } from './app.js?v=59';
-import * as M from './marketcalc.js?v=59';
-import * as C from './calc.js?v=59';
-import { esc, fs, fm, fp, plural, dateDM, timeHM, ico, thumb, table, toast, ask } from './ui.js?v=59';
+import { S, render, dtable, col, head } from './app.js?v=60';
+import * as M from './marketcalc.js?v=60';
+import * as C from './calc.js?v=60';
+import { esc, fs, fm, fp, plural, dateDM, timeHM, ico, thumb, table, toast, ask } from './ui.js?v=60';
 
-export const EXT_VERSION = '1.0.1', ZIP = 'extension/hisob-extension.zip';
+export const EXT_VERSION = '1.0.2', ZIP = 'extension/hisob-extension.zip';
 const PAIRS = 'hisob.rivals', X = { data: null, err: '', tab: 'products', mine: '' };
 const installed = () => document.documentElement.dataset.hisobExt || '';
 const older = (a, b) => { const x = a.split('.').map(Number), y = b.split('.').map(Number); for (let i = 0; i < 3; i++) if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) < (y[i] || 0); return false; };
@@ -170,8 +170,8 @@ function pageQuery(q) {
   if (prev) for (const p of Object.keys(prev.items).map(Number).sort((a, b) => a - b)) if (!first.has(prev.items[p][0])) first.set(prev.items[p][0], p);
   const seenIds = new Set(), rows = places.map(p => { const [id, price, reviews, rating, ad] = d.items[p], g = q.goods[id] || ['', ''], dup = seenIds.has(id); seenIds.add(id); return { p, id, title: g[0], img: g[1], price, reviews, rating, ad, was: dup ? null : first.get(id) ?? null, own: own.has(id), riv: riv.has(id) }; });
   const k = (l, v, dd) => `<div class="kpi"><span class="l">${l}</span><span class="v num">${v}</span><span class="kd muted">${dd}</span></div>`, my = placesOfMany(q, own);
-  const cols = [{ k: 'p', t: 'Место', v: r => r.p, d: 'asc', h: r => `<b class="num" style="font-size:17px">${fs(r.p)}</b>${r.was && r.was !== r.p ? ` <span class="delta ${r.was > r.p ? 'up' : 'down'}" title="Было ${fs(r.was)}, ${esc(dateDM(prev.t))}">${r.was > r.p ? '↑' : '↓'} ${fs(Math.abs(r.was - r.p))}</span>` : ''}` },
-    { k: 'name', t: 'Товар', v: r => r.title, d: 'asc', w: 1, h: r => `<span class="row" style="gap:12px;min-width:0">${thumb(r.img)}<span class="col" style="min-width:0;gap:2px"><b class="ellipsis" style="max-width:300px" title="${esc(r.title)}">${esc(r.title)}</b><span class="row wrap" style="gap:4px 8px;font-size:13px">${r.own ? '<span class="gain" style="font-weight:700">ваш товар</span>' : r.riv ? '<b>следите</b>' : ''}${r.ad ? '<span class="muted">реклама</span>' : ''}</span></span></span>` },
+  const cols = [{ k: 'p', t: 'Место', v: r => r.p, d: 'asc', h: r => `<b class="num" style="font-size:16px">${fs(r.p)}</b>${r.was && r.was !== r.p ? ` <span class="delta ${r.was > r.p ? 'up' : 'down'}" title="Было ${fs(r.was)}, ${esc(dateDM(prev.t))}">${r.was > r.p ? '↑' : '↓'} ${fs(Math.abs(r.was - r.p))}</span>` : ''}` },
+    { k: 'name', t: 'Товар', v: r => r.title, d: 'asc', w: 1, h: r => `<span class="row" style="gap:12px;min-width:0">${thumb(r.img)}<span class="col" style="min-width:0;gap:2px"><b class="ellipsis" style="max-width:300px" title="${esc(r.title)}">${esc(r.title)}</b><span class="row wrap" style="gap:4px 8px;font-size:13px">${r.own ? '<span class="gain" style="font-weight:600">ваш товар</span>' : r.riv ? '<b>следите</b>' : ''}${r.ad ? '<span class="muted">реклама</span>' : ''}</span></span></span>` },
     col('price', 'Цена', r => r.price, null, { lbl: 'Цена, сум' }), col('rev', 'Отзывов', r => r.reviews), col('rate', 'Оценка', r => r.rating, r => (r.rating ? `★ ${fp(r.rating).replace('%', '')}` : '<span class="muted">—</span>')),
     { k: 'act', t: '', lbl: '', r: 1, v: () => null, h: r => (r.own ? '' : r.riv ? `<a class="btn ghost sm" href="#market/${r.id}">Подробнее</a>` : `<button class="btn ghost sm" data-mk="follow" data-kind="product" data-id="${r.id}" data-on="1" data-mkq="${esc(`${q.type}:${q.key}`)}">Следить</button>`) }];
   return head(esc(q.title || q.key), `${q.type === 'search' ? 'Поиск на Uzum' : 'Категория'} · смотрели ${ago(q.t)}`, uzum(q.url, 'Открыть на Uzum', 'btn ghost'), back, 'long')

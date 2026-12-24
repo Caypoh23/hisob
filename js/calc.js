@@ -261,13 +261,13 @@ const cap = s => s.charAt(0).toUpperCase() + s.slice(1);
 export const HOUR = 3600000;
 export function series(items, payments, from, to, step, idx) {
   const n = Math.max(1, Math.ceil((to - from) / step));
-  const out = Array.from({ length: n }, (_, i) => ({ t: from + i * step, end: Math.min(to, from + (i + 1) * step), profit: 0, revenue: 0, units: 0 }));
+  const out = Array.from({ length: n }, (_, i) => ({ t: from + i * step, end: Math.min(to, from + (i + 1) * step), profit: 0, revenue: 0, units: 0, orders: 0 })), seen = new Set();
   for (const it of items || []) {
     if (!live(it)) continue;
     const m = itemMoney(it);
     if (m.date === null || m.date < from || m.date >= to) continue;
     const o = out[Math.floor((m.date - from) / step)];
-    if (o) { o.profit += m.profit; o.revenue += m.revenue; o.units += m.qty; }
+    if (o) { o.profit += m.profit; o.revenue += m.revenue; o.units += m.qty; const id = it.orderId ?? it.id; if (m.qty && !seen.has(id)) { seen.add(id); o.orders++; } }
   }
   if (payments) for (const r of expenseRows(payments, from, to, idx)) { const o = out[Math.floor((r.t - from) / step)]; if (o) o.profit -= r.cost; }
   return out;

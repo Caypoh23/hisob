@@ -13,9 +13,9 @@ FILES = ["manifest.json", "worker.js", "marketcalc.js", "reader.js", "panel.js",
 
 
 def icon(size):
-    """The Hisob mark on its black tile (the shapes of tools/brand/build.py), drawn with 8x8 samples a pixel."""
+    """The Hisob mark on its lapis plate (the shapes of tools/brand/build.py), drawn with 8x8 samples a pixel."""
     k, n = 32 / size, 8
-    lime, black, white = (200, 245, 60), (11, 11, 13), (255, 255, 255)
+    amber, lapis, white = (240, 174, 75), (28, 60, 178), (255, 255, 255)
 
     def rounded(x, y, x0, y0, x1, y1, r):
         cx, cy = min(max(x, x0 + r), x1 - r), min(max(y, y0 + r), y1 - r)
@@ -23,8 +23,8 @@ def icon(size):
 
     def colour(x, y):
         if (x - 16) ** 2 + (y - 17.25) ** 2 <= 3.25 ** 2:
-            return lime
-        return white if rounded(x, y, 7, 6, 12, 26, .9) or rounded(x, y, 20, 14, 25, 26, .9) else black
+            return amber
+        return white if rounded(x, y, 7, 6, 12, 26, .9) or rounded(x, y, 20, 14, 25, 26, .9) else lapis
 
     rows = []
     for py in range(size):

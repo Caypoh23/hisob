@@ -30,30 +30,32 @@ const P = {
   check: 'M4 12.5l5 5L20 6.5', x: 'M6 6l12 12M18 6 6 18',
   send: 'M4 12 20 4l-6 16-3-7z', mic: 'M12 3a3 3 0 0 0-3 3v6a3 3 0 0 0 6 0V6a3 3 0 0 0-3-3zM5 11a7 7 0 0 0 14 0M12 18v3',
   calendar: 'M4 6h16v15H4zM4 10h16M8 3v5M16 3v5',
-  pencil: 'M4 20h4L19 9l-4-4L4 16zM14 6l4 4', more: 'M12 5h.01M12 12h.01M12 19h.01', back: 'M19 12H5M11 18l-6-6 6-6',
+  pencil: 'M4 20h4L19 9l-4-4L4 16zM14 6l4 4', more: 'M12 5h.01M12 12h.01M12 19h.01', dots: 'M5 12a.6.6 0 1 0 1.2 0a.6.6 0 1 0-1.2 0M11.4 12a.6.6 0 1 0 1.2 0a.6.6 0 1 0-1.2 0M17.8 12a.6.6 0 1 0 1.2 0a.6.6 0 1 0-1.2 0', back: 'M19 12H5M11 18l-6-6 6-6',
   pin: 'M9 3h6l-1 6 4 3v2H6v-2l4-3zM12 14v7', copy: 'M9 9h11v11H9zM5 15H4V4h11v1', expand: 'M14 4h6v6M10 20H4v-6M20 4l-7 7M4 20l7-7',
   menu: 'M4 7h16M4 12h16M4 17h10', check2: 'M2 12.5l4.5 4.5L15 8.5M9 15.5l1.5 1.5L19 8.5', chevd: 'M6 9l6 6 6-6', redo: 'M3 12a9 9 0 1 0 3-6.7L3 8M3 3v5h5',
   table: 'M4 5h16v14H4zM4 10h16M10 5v14', window: 'M4 5h16v14H4zM4 9h16', unpin: 'M9 3h6l-1 6 4 3v2H6v-2l4-3zM12 14v7M3 3l18 18',
   refresh: 'M21 12a9 9 0 1 1-3-6.7L21 8M21 3v5h-5', upload: 'M12 16V4M7 9l5-5 5 5M4 20h16',
   grid: 'M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z', clock: 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM12 7v5l3 2',
-  down: 'M12 5v14M6 13l6 6 6-6', bolt: 'M13 2 4 14h7l-1 8 9-12h-7z', info: 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM12 11v6M12 7.5v.5',
+  down: 'M12 5v14M6 13l6 6 6-6', up: 'M12 19V5M5.5 11.5 12 5l6.5 6.5', bolt: 'M13 2 4 14h7l-1 8 9-12h-7z', info: 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM12 11v6M12 7.5v.5',
   truck: 'M2 6h12v10H2zM14 10h4l4 3v3h-8M6 16a2 2 0 1 0 0 4 2 2 0 0 0 0-4zM18 16a2 2 0 1 0 0 4 2 2 0 0 0 0-4z',
   eye: 'M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12zM12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6z',
   layers: 'M12 3 2.5 8 12 13l9.5-5zM2.5 12.5 12 17.5l9.5-5M2.5 17 12 22l9.5-5', mega: 'M3 10v4h3l11 5V5L6 10zM20.5 9.5a4 4 0 0 1 0 5M7 14l1.5 6H11l-1.2-4.6',
   chat: 'M21 11.5a8 8 0 0 1-8.2 8 9 9 0 0 1-3.4-.7L4 20l1.4-4.2a7.6 7.6 0 0 1-1-4.3 8 8 0 0 1 8.4-8 8 8 0 0 1 8.2 8z',
   tag: 'M3 12V4h8l10 10-8 8zM7.5 7.5h.01', trash: 'M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13', chev: 'M9 6l6 6-6 6',
 };
-export const ico = (n, s = 20, c = 'currentColor', w = 2) => `<svg aria-hidden="true" width="${s}" height="${s}" viewBox="0 0 24 24" fill="none" stroke="${c}" stroke-width="${w}" stroke-linecap="round" stroke-linejoin="round">${(P[n] || '').split('M').filter(Boolean).map(d => `<path d="M${d}"></path>`).join('')}</svg>`;
+export const ico = (n, s = 20, c = 'currentColor', w = 1.8) => `<svg aria-hidden="true" width="${s}" height="${s}" viewBox="0 0 24 24" fill="none" stroke="${c}" stroke-width="${w}" stroke-linecap="round" stroke-linejoin="round">${(P[n] || '').split('M').filter(Boolean).map(d => `<path d="M${d}"></path>`).join('')}</svg>`;
 // The logo (tools/brand/build.py): a tall bar — the revenue, a short one — what is left, the bead of an abacus between them.
 export const mark = (h = 26) => `<svg class="mark" aria-hidden="true" height="${h}" width="${(h * 0.9).toFixed(1)}" viewBox="7 6 18 20"><rect x="7" y="6" width="5" height="20" rx=".9"/><rect x="20" y="14" width="5" height="12" rx=".9"/><circle class="bead" cx="16" cy="17.25" r="3.25"/></svg>`;
-// The assistant's sign: the mark on a round black plate, wherever Hisob itself speaks.
+// The assistant's sign: the mark on a round lapis plate, wherever Hisob itself speaks.
 export const orb = (s = 36) => `<span class="orb" style="width:${s}px;height:${s}px">${mark(Math.round(s * 0.5))}</span>`;
-const WORD = 'M56 -770H261V0H56ZM470 -588Q553 -588 610.5 -555Q668 -522 699 -462Q730 -402 730 -320V0H525V-290Q525 -354 492.5 -388Q460 -422 399 -422Q357 -422 325.5 -404Q294 -386 277.5 -353Q261 -320 261 -275L197 -308Q209 -399 248 -461.5Q287 -524 344.5 -556Q402 -588 470 -588ZM815 -580 918 -560 1020 -580V0H815ZM1774 -186Q1774 -120 1734 -75Q1694 -30 1620 -7Q1546 16 1442 16Q1335 16 1254.5 -10Q1174 -36 1129 -83Q1084 -130 1081 -192H1288Q1295 -169 1315.5 -152.5Q1336 -136 1370 -127.5Q1404 -119 1451 -119Q1512 -119 1543.5 -131Q1575 -143 1575 -167Q1575 -186 1551 -195.5Q1527 -205 1469 -210L1368 -218Q1267 -225 1207.5 -248.5Q1148 -272 1122 -309.5Q1096 -347 1096 -395Q1096 -460 1136.5 -502.5Q1177 -545 1249.5 -566.5Q1322 -588 1419 -588Q1515 -588 1590 -563Q1665 -538 1710 -493.5Q1755 -449 1762 -389H1555Q1550 -408 1533 -423.5Q1516 -439 1486 -449Q1456 -459 1409 -459Q1354 -459 1325.5 -447Q1297 -435 1297 -413Q1297 -396 1314.5 -386Q1332 -376 1380 -372L1513 -362Q1612 -356 1669 -333.5Q1726 -311 1750 -274Q1774 -237 1774 -186ZM2180 16Q2070 16 1988 -21.5Q1906 -59 1860 -127.5Q1814 -196 1814 -285Q1814 -376 1860 -444Q1906 -512 1988 -550Q2070 -588 2180 -588Q2289 -588 2371.5 -550Q2454 -512 2500 -444Q2546 -376 2546 -285Q2546 -196 2500 -127.5Q2454 -59 2371.5 -21.5Q2289 16 2180 16ZM2180 -135Q2230 -135 2265.5 -153Q2301 -171 2320 -205Q2339 -239 2339 -285Q2339 -333 2320 -366.5Q2301 -400 2265.5 -418Q2230 -436 2180 -436Q2130 -436 2094 -418Q2058 -400 2039 -366.5Q2020 -333 2020 -286Q2020 -239 2039 -205Q2058 -171 2094 -153Q2130 -135 2180 -135ZM2612 -770H2817V-405L2790 -353V-209L2817 -159V0H2612ZM2751 -285Q2765 -378 2806 -445.5Q2847 -513 2911.5 -550.5Q2976 -588 3056 -588Q3140 -588 3203.5 -550Q3267 -512 3302.5 -444Q3338 -376 3338 -285Q3338 -196 3302.5 -127.5Q3267 -59 3203.5 -21.5Q3140 16 3056 16Q2975 16 2911 -21.5Q2847 -59 2806 -127Q2765 -195 2751 -285ZM3132 -285Q3132 -328 3114.5 -361Q3097 -394 3066 -413Q3035 -432 2994 -432Q2953 -432 2916 -413Q2879 -394 2851 -361Q2823 -328 2808 -285Q2823 -243 2851 -210Q2879 -177 2916 -158.5Q2953 -140 2994 -140Q3035 -140 3066 -158.5Q3097 -177 3114.5 -210Q3132 -243 3132 -285Z';
-export const wordmark = (h = 24) => `<span class="logo" role="img" aria-label="Hisob">${mark(h)}<svg class="wm" aria-hidden="true" height="${h}" width="${(h * 3.962).toFixed(1)}" viewBox="0 -846 3350 860"><path d="${WORD}"/><circle cx="917.5" cy="-726" r="119.5"/></svg></span>`;
-// Product pictures come in two sizes only: 40 in lists, 36 in compact places (chat cards, the rail). Any other size snaps to one of them.
+const WORD = 'M67 0V-720H193V0ZM425 0V-322Q425 -369 401 -393Q377 -417 331 -417Q291 -417 259.5 -399Q228 -381 210.5 -349Q193 -317 193 -275L180 -397Q206 -453 256 -486.5Q306 -520 376 -520Q459 -520 505.5 -473Q552 -426 552 -348V0ZM661 0V-510H787V0ZM1098 10Q992 10 929 -34.5Q866 -79 860 -158H975Q980 -119 1012 -99Q1044 -79 1098 -79Q1147 -79 1171.5 -94.5Q1196 -110 1196 -139Q1196 -160 1182 -173.5Q1168 -187 1129 -196L1047 -215Q963 -233 922.5 -271.5Q882 -310 882 -368Q882 -439 936.5 -479.5Q991 -520 1087 -520Q1182 -520 1239.5 -479.5Q1297 -439 1303 -368H1188Q1183 -399 1156.5 -415Q1130 -431 1084 -431Q1041 -431 1019 -417.5Q997 -404 997 -378Q997 -358 1014 -344.5Q1031 -331 1071 -321L1159 -301Q1234 -284 1272.5 -242Q1311 -200 1311 -143Q1311 -70 1255 -30Q1199 10 1098 10ZM1611 10Q1530 10 1468.5 -24Q1407 -58 1373 -118.5Q1339 -179 1339 -257Q1339 -335 1373 -394Q1407 -453 1468.5 -486.5Q1530 -520 1611 -520Q1693 -520 1754 -486.5Q1815 -453 1849 -394Q1883 -335 1883 -257Q1883 -179 1848.5 -118.5Q1814 -58 1753 -24Q1692 10 1611 10ZM1611 -91Q1651 -91 1683 -111.5Q1715 -132 1733 -169.5Q1751 -207 1751 -258Q1751 -333 1711.5 -376Q1672 -419 1611 -419Q1550 -419 1510 -376Q1470 -333 1470 -258Q1470 -207 1488.5 -169.5Q1507 -132 1538.5 -111.5Q1570 -91 1611 -91ZM2249 10Q2176 10 2129.5 -24.5Q2083 -59 2072 -120L2081 -121V0H1958V-720H2084V-395L2075 -397Q2088 -454 2136.5 -487Q2185 -520 2257 -520Q2325 -520 2375.5 -487.5Q2426 -455 2454 -396Q2482 -337 2482 -257Q2482 -176 2453 -116Q2424 -56 2372 -23Q2320 10 2249 10ZM2217 -94Q2278 -94 2314 -136.5Q2350 -179 2350 -256Q2350 -333 2313.5 -375Q2277 -417 2216 -417Q2156 -417 2119 -374.5Q2082 -332 2082 -255Q2082 -178 2119 -136Q2156 -94 2217 -94Z';
+export const wordmark = (h = 22) => `<span class="logo" role="img" aria-label="Hisob">${mark(h)}<svg class="wm" aria-hidden="true" height="${h}" width="${(h * 3.334).toFixed(1)}" viewBox="0 -735 2494 748"><path d="${WORD}"/><circle cx="723.5" cy="-662" r="76"/></svg></span>`;
+// The icon of the app: the mark on a lapis plate, the same as in the Dock.
+export const appIcon = () => `<svg viewBox="0 0 32 32" aria-hidden="true"><defs><linearGradient id="hsp" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#2A4DC9"/><stop offset="1" stop-color="#17329C"/></linearGradient></defs><path d="M0 11.2C0 7.28 0 5.32.76 3.82A7.1 7.1 0 0 1 3.82.76C5.32 0 7.28 0 11.2 0h9.6c3.92 0 5.88 0 7.38.76a7.1 7.1 0 0 1 3.06 3.06C32 5.32 32 7.28 32 11.2v9.6c0 3.92 0 5.88-.76 7.38a7.1 7.1 0 0 1-3.06 3.06C26.68 32 24.72 32 20.8 32h-9.6c-3.92 0-5.88 0-7.38-.76a7.1 7.1 0 0 1-3.06-3.06C0 26.68 0 24.72 0 20.8Z" fill="url(#hsp)"/><rect x="7" y="6" width="5" height="20" rx=".9" fill="#fff"/><rect x="20" y="14" width="5" height="12" rx=".9" fill="#fff"/><circle class="bead" cx="16" cy="17.25" r="3.25" fill="#F0AE4B"/></svg>`;
+// Product pictures come in two sizes only: 36 in lists, 32 in compact places (chat cards). Any other size snaps to one of them.
 export const thumb = (src, size = 40) => {
-  const s = size < 40 ? 36 : 40, st = `width:${s}px;height:${s}px`;
-  return src ? `<img class="thumb" src="${esc(src)}" alt="" loading="lazy" style="${st}" onerror="this.replaceWith(Object.assign(document.createElement('span'),{className:'thumb'}))">` : `<span class="thumb" style="${st}">${ico('box', s === 40 ? 18 : 16, 'var(--t3)')}</span>`;
+  const s = size < 40 ? 32 : 36, st = `width:${s}px;height:${s}px`;
+  return src ? `<img class="thumb" src="${esc(src)}" alt="" loading="lazy" style="${st}" onerror="this.replaceWith(Object.assign(document.createElement('span'),{className:'thumb'}))">` : `<span class="thumb" style="${st}">${ico('box', s === 36 ? 17 : 15, 'var(--t3)')}</span>`;
 };
 export const delta = (v, goodUp = true, suffix = '%') => {
   if (v === null || v === undefined || !Number.isFinite(v)) return '';
@@ -84,7 +86,7 @@ export function fitTables(root = document) {
     const over = w.scrollWidth > w.clientWidth + 1;
     if (over) { w.tabIndex = 0; w.setAttribute('role', 'region'); const h = w.closest('section') && w.closest('section').querySelector('h2'); w.setAttribute('aria-label', h ? plain(h.textContent) : 'Таблица'); }
     else { w.removeAttribute('tabindex'); w.removeAttribute('role'); w.removeAttribute('aria-label'); }
-    w.classList.toggle('sx', w.scrollLeft > 2);
+    w.classList.toggle('sx', w.scrollLeft > 2); w.classList.toggle('fit', !over);
   }
 }
 document.addEventListener('scroll', e => { const w = e.target; if (w && w.classList && w.classList.contains('tbl-wrap')) w.classList.toggle('sx', w.scrollLeft > 2); }, true);
@@ -116,13 +118,13 @@ export function sortTable(table, idx) {
 export function toast(text, ms = 2600) {
   document.querySelectorAll('.toast').forEach(t => t.remove()); // one at a time, the newest wins
   const el = document.createElement('div'); el.className = 'toast'; el.setAttribute('role', 'status'); el.textContent = text; document.body.appendChild(el);
-  setTimeout(() => el.remove(), ms);
+  setTimeout(() => { el.classList.add('out'); setTimeout(() => el.remove(), 200); }, ms);
 }
 
 export function ask(title, body, buttons) {
   return new Promise(res => {
     const d = document.createElement('dialog');
-    d.innerHTML = `<div class="col" style="gap:14px"><h2 class="h2">${title}</h2><div class="t2" style="font-size:15px;line-height:1.5">${body}</div><div class="row wrap" style="justify-content:flex-end;gap:10px;margin-top:6px">${buttons.map(b => `<button class="btn ${b.kind || 'ghost'}" data-v="${b.v}">${b.t}</button>`).join('')}</div></div>`;
+    d.innerHTML = `<div class="col" style="gap:14px"><h2 class="h2">${title}</h2><div class="t2" style="line-height:1.5">${body}</div><div class="row wrap" style="justify-content:flex-end;gap:10px;margin-top:6px">${buttons.map(b => `<button class="btn ${b.kind || 'ghost'}" data-v="${b.v}">${b.t}</button>`).join('')}</div></div>`;
     document.body.appendChild(d);
     d.addEventListener('click', e => { const b = e.target.closest('[data-v]'); if (b) { d.close(); d.remove(); res(b.dataset.v); } });
     d.addEventListener('cancel', () => { d.remove(); res(null); });
