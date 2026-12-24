@@ -49,6 +49,8 @@ with sync_playwright() as p:
         lead = [(g['больше_всего_продано'], [x['продано_шт'] for x in g['строки']]) for g in w['по_цвету_и_размеру']]
         check(f'leaders_{key}', len(lead) == 2 and all(n == 'поровну' and l[0] == l[1] or F[n] == max(l) and l[0] > l[1] for n, l in lead), lead)
         check(f'colour_and_size_{key}', all(F[k] == G[k] for k in F) and {'Matt Black', 'Gold', '17', '18'} <= set(F), (F, G))
+        o = [(x.split('. ', 1)[1].rsplit(' — ', 1)) for x in w['варианты_по_продажам_от_большего']]
+        check(f'order_{key}', [int(n) for _, n in o] == sorted([n for n in ring['skus'].values() if n], reverse=True) and all(ring['skus'][v1] == int(n) for v1, n in o), o)
         check(f'average_price_{key}', near(w['средняя_цена_продажи'], ring['revenue'] / ring['units']) and w['вариантов_в_плюсе'] + w['вариантов_в_минусе'] <= w['вариантов_с_продажами'] and w['средняя_цена_продажи'] == round(w['выручка'] / w['продано_шт']), w)
         check(f'issued_{key}', w['выдано_шт'] == ring['units'] + ring['returns'], w)
         t = T('top_products', {'period': key, 'limit': 3})

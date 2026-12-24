@@ -1,16 +1,16 @@
 // «Помощник» в виде Telegram: список чатов (темы), переписка, меню бота, плавающее окно поверх кабинета.
 // Ответы даёт Claude Haiku через посредника Hisob. Цифры модель берёт инструментами из данных Uzum (tools.js),
 // таблицы рисует кабинет, грубые слова отсекаются до модели, а цену и заказы меняет только продавец кнопкой.
-import { S, doPrice, confirmOrders, errText } from './app.js?v=53';
-import * as C from './calc.js?v=53';
-import { api, auth } from './api.js?v=53';
-import { esc, fs, fp, timeHM, dateLong, ico, orb, toast, ask, plural, thumb } from './ui.js?v=53';
-import { TOOLS, STATUS, runTool, fit, searchProducts, parsePeriod, returnsAnalysis } from './tools.js?v=53';
-import { checkNumbers } from './numcheck.js?v=53';
-import * as ADS from './ads.js?v=53';
-import { widgetHtml, widgetTable, widgetTitle, prepare } from './widgets.js?v=53';
-import { hasMat, maskMat, MAT_REPLY } from './moderation.js?v=53';
-import * as RV from './reviews.js?v=53';
+import { S, doPrice, confirmOrders, errText } from './app.js?v=54';
+import * as C from './calc.js?v=54';
+import { api, auth } from './api.js?v=54';
+import { esc, fs, fp, timeHM, dateLong, ico, orb, toast, ask, plural, thumb } from './ui.js?v=54';
+import { TOOLS, STATUS, runTool, fit, searchProducts, parsePeriod, returnsAnalysis } from './tools.js?v=54';
+import { checkNumbers } from './numcheck.js?v=54';
+import * as ADS from './ads.js?v=54';
+import { widgetHtml, widgetTable, widgetTitle, prepare } from './widgets.js?v=54';
+import { hasMat, maskMat, MAT_REPLY } from './moderation.js?v=54';
+import * as RV from './reviews.js?v=54';
 
 // ---------------- хранение ----------------
 const KEY = 'hisob.chats', OLD = 'hisob.chat', FLOAT = 'hisob.float', LISTW = 'hisob.listw';
@@ -309,6 +309,7 @@ const SYSTEM = `Ты — Hisob AI, аналитик магазина прода�
 Откуда цифры
 - Любая цифра — из ДАННЫХ или ответа инструмента. Чего нет — запроси инструментом; нет и там — так и скажи.
 - Сам ничего не складывай, не вычитай и не дели: ты в этом ошибаешься. Все суммы, доли и сравнения уже посчитаны — итоги_по_товарам_все_варианты, итого_по_магазину, итого_по_показанным, итого, изменение_проц. Нет готовой суммы — вызови инструмент с нужными товарами и периодом или назови числа по отдельности.
+- Места («лидер», «за ним», «меньше всего») — по варианты_по_продажам_от_большего, подряд, не пропуская ни одного.
 - Не пересчитывай строки («8 из 9 вариантов»): есть вариантов_с_продажами, вариантов_в_плюсе, вариантов_в_минусе. Цвет или размер целиком — по_цвету_и_размеру: лидер там уже назван (больше_всего_продано, больше_всего_прибыли), по штукам и по прибыли он может быть разным.
 - Почему прошлый период в минусе — сравнивай средняя_цена_продажи этого периода с безубыточной ценой, а не нынешнюю цену.
 - Товар без размера и цвета в вопросе («кольца Matt») — это все его варианты вместе: отвечай по итоги_по_товарам_все_варианты. Разбивку давай по всем вариантам с продажами и рядом — готовый итог.

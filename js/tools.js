@@ -1,11 +1,11 @@
 // Инструменты помощника. Модель просит данные — браузер считает их по загруженным данным Uzum теми же функциями,
 // что и страницы кабинета. Поэтому цифры в ответе совпадают с кабинетом, а таблицы в чате строит код, не модель.
-import { S, ensureFrom, rangeLabel } from './app.js?v=53';
-import { ownCosts, adMonth, stockRows } from './money.js?v=53';
-import * as C from './calc.js?v=53';
-import * as RV from './reviews.js?v=53';
-import * as ADS from './ads.js?v=53';
-import { fs } from './ui.js?v=53';
+import { S, ensureFrom, rangeLabel } from './app.js?v=54';
+import { ownCosts, adMonth, stockRows } from './money.js?v=54';
+import * as C from './calc.js?v=54';
+import * as RV from './reviews.js?v=54';
+import * as ADS from './ads.js?v=54';
+import { fs } from './ui.js?v=54';
 
 const DAY = C.DAY;
 // «Остатки» in numbers: money in goods, slow goods, the nearest orders to the supplier.
@@ -269,11 +269,12 @@ const RUN = {
       });
     }
     if (show && out.length) ctx.widgets.push({ kind: 'product', state: { period: pstr(P), sku_ids: out.map(x => x.sku_id) } });
+    out.sort((x, y) => y.за_период.продано_шт - x.за_период.продано_шт); // the best seller first, whatever order was asked
     // the whole product, all its variants: the answer to «сколько продали колец», whatever variants were asked for
     const whole = [...pids].slice(0, 10).map(pid => {
       const p = productTotal(pid, cur, prev), rest = p.skus.filter(x => !ids.includes(String(x.skuId))).map(x => ({ x, r: cur.get(C.skuKey(x.skuId)) || EMPTY })).filter(y => y.r.units || y.r.returns).sort((x, y) => y.r.units - x.r.units);
-      const feat = byFeature(p.rows);
-      return { ...p.row, ...(feat.length ? { по_цвету_и_размеру: feat } : {}), ...(rest.length ? { другие_варианты_товара: rest.map(y => ({ вариант: vlabel(y.x), sku_id: String(y.x.skuId), продано_шт: y.r.units, выручка: r0(y.r.revenue), возвраты_шт: y.r.returns })) } : {}) };
+      const feat = byFeature(p.rows), order = p.rows.filter(r => r.units > 0 && r.sku).sort((x, y) => y.units - x.units);
+      return { ...p.row, ...(order.length > 1 ? { варианты_по_продажам_от_большего: order.slice(0, 15).map((r, i) => `${i + 1}. ${vlabel(r.sku)} — ${r.units}`) } : {}), ...(feat.length ? { по_цвету_и_размеру: feat } : {}), ...(rest.length ? { другие_варианты_товара: rest.map(y => ({ вариант: vlabel(y.x), sku_id: String(y.x.skuId), продано_шт: y.r.units, выручка: r0(y.r.revenue), возвраты_шт: y.r.returns })) } : {}) };
     });
     return { ...pinfo(P), итоги_по_товарам_все_варианты: whole, ...(pids.size > 1 ? { итого_по_запрошенным_sku: totalOf(addUp(sum1)) } : {}), ...(asked.length > ids.length ? { не_вошли_в_ответ_sku: asked.length - ids.length } : {}),
       товары: out, ...(miss.length ? { не_найдены: miss } : {}), ...(show && out.length ? { карточка: 'показана продавцу под ответом' } : {}) };
