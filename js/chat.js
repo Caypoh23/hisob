@@ -1,16 +1,16 @@
 // «Помощник» в виде Telegram: список чатов (темы), переписка, меню бота, плавающее окно поверх кабинета.
 // Ответы даёт Claude Haiku через посредника Hisob. Цифры модель берёт инструментами из данных Uzum (tools.js),
 // таблицы рисует кабинет, грубые слова отсекаются до модели, а цену и заказы меняет только продавец кнопкой.
-import { S, doPrice, confirmOrders, errText } from './app.js?v=52';
-import * as C from './calc.js?v=52';
-import { api, auth } from './api.js?v=52';
-import { esc, fs, fp, timeHM, dateLong, ico, orb, toast, ask, plural, thumb } from './ui.js?v=52';
-import { TOOLS, STATUS, runTool, fit, searchProducts, parsePeriod, returnsAnalysis } from './tools.js?v=52';
-import { checkNumbers } from './numcheck.js?v=52';
-import * as ADS from './ads.js?v=52';
-import { widgetHtml, widgetTable, widgetTitle, prepare } from './widgets.js?v=52';
-import { hasMat, maskMat, MAT_REPLY } from './moderation.js?v=52';
-import * as RV from './reviews.js?v=52';
+import { S, doPrice, confirmOrders, errText } from './app.js?v=53';
+import * as C from './calc.js?v=53';
+import { api, auth } from './api.js?v=53';
+import { esc, fs, fp, timeHM, dateLong, ico, orb, toast, ask, plural, thumb } from './ui.js?v=53';
+import { TOOLS, STATUS, runTool, fit, searchProducts, parsePeriod, returnsAnalysis } from './tools.js?v=53';
+import { checkNumbers } from './numcheck.js?v=53';
+import * as ADS from './ads.js?v=53';
+import { widgetHtml, widgetTable, widgetTitle, prepare } from './widgets.js?v=53';
+import { hasMat, maskMat, MAT_REPLY } from './moderation.js?v=53';
+import * as RV from './reviews.js?v=53';
 
 // ---------------- хранение ----------------
 const KEY = 'hisob.chats', OLD = 'hisob.chat', FLOAT = 'hisob.float', LISTW = 'hisob.listw';
@@ -478,7 +478,7 @@ async function answer(c, question) {
   // the rewritten answer is kept only if it is better
   if (first && (!text || check.issues.length > first.check.issues.length)) { text = first.text; check = first.check; }
   // служебные пометки из истории модель иногда повторяет — в ответ они не попадают
-  text = text.replace(/^\s*\[(?:под ответом показана (?:таблица|карточка)|цифры этого ответа)[^\]]*\]\s*$/gim, '').trim();
+  text = text.replace(/\s*\[(?:под ответом показана (?:таблица|карточка)|цифры этого ответа|контекст ответа|кабинет, продавец|автоматическая проверка)[^\]]*\]/gi, '').trim();
   text = minus(cleanIds(text));
   const legacy = parse(text); // старый формат «ACTION {...}» в тексте
   return { text: maskMat(legacy.text), tables: ctx.tables, widgets: cards(ctx.widgets), actions: [...ctx.actions, ...legacy.actions], used: [...new Set(ctx.used)], calls: dedupe(calls), check: check && check.total ? { n: check.total, ok: !check.issues.length, bad: check.issues.filter(x => x.kind === 'unknown' || x.kind === 'ratio').map(x => x.text).slice(0, 5) } : null, ctx: ctx.focus.length || ctx.period ? { skus: ctx.focus.slice(0, 6), period: ctx.period } : null };

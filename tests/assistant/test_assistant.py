@@ -109,10 +109,10 @@ with sync_playwright() as p:
     # 6. an answer that ran out of room is written again, whole; an inner number of a variant is not shown
     def cut_off(route):
         calls.append(json.loads(route.request.post_data)); n = len([1 for x in calls if 'оборвался' in str(x['messages'][-1]['content'])])
-        route.fulfill(status=200, content_type='application/json', body=json.dumps({'content': [{'type': 'text', 'text': 'Коротко: кольцо (1061) продаётся (56 шт).' if n else 'Главная причина в том, что'}], 'stop_reason': 'end_turn' if n else 'max_tokens'}))
+        route.fulfill(status=200, content_type='application/json', body=json.dumps({'content': [{'type': 'text', 'text': 'Коротко: кольцо (1061) продаётся (56 шт).\n\n[контекст ответа: товар «Кольцо», все варианты; период d90]' if n else 'Главная причина в том, что'}], 'stop_reason': 'end_turn' if n else 'max_tokens'}))
     pg.unroute('**/ai'); pg.route('**/ai', cut_off)
     m, c = ask('почему так?', [])
-    check('cut_answer_rewritten', len(c) >= 2 and 'Коротко' in m['text'] and '…' not in m['text'] and '1061' not in m['text'], m)
+    check('cut_answer_rewritten', len(c) >= 2 and 'Коротко' in m['text'] and '…' not in m['text'] and '1061' not in m['text'] and '[' not in m['text'], m)
     sz = len(json.dumps(calls[-1]['tools'], ensure_ascii=False)); check('tools_fit_proxy', sz < 20000 and all(len(t['description']) <= 1200 for t in calls[-1]['tools']), sz)
     check('system_fits_proxy', all(len(x['system']) <= 40000 for x in calls), [len(x['system']) for x in calls])
     check('no_page_errors', not errs, errs)

@@ -1,14 +1,14 @@
-import { api, auth, ApiError, LOCAL, cancelPending, setProgress, limits } from './api.js?v=52';
-import * as C from './calc.js?v=52';
-import { esc, fs, fp, plural, timeHM, dateDM, dateLong, ico, orb, wordmark, thumb, delta, table, fitTables, sortTable, toast, ask, fmtMoney, moneyFields } from './ui.js?v=52';
-import { renderChat, bindChat, clearChat, syncFloat, refreshChat } from './chat.js?v=52';
-import { cache, keyFor } from './cache.js?v=52';
-import * as RV from './reviews.js?v=52';
-import { tgCard, tgAction, tgLoad, tgSyncPurchase, tgLinked } from './tg.js?v=52';
-import { adsSection } from './adplan.js?v=52';
-import { pageSupply, supplyTodo, loadSupply, resetSupply } from './supply.js?v=52';
-import { ownCostsCard, ownCostsLine, pageStock, moneyTodo, supply } from './money.js?v=52';
-import { pageMarket, marketTodo, marketMine } from './market.js?v=52';
+import { api, auth, ApiError, LOCAL, cancelPending, setProgress, limits } from './api.js?v=53';
+import * as C from './calc.js?v=53';
+import { esc, fs, fp, plural, timeHM, dateDM, dateLong, ico, orb, wordmark, thumb, delta, table, fitTables, sortTable, toast, ask, fmtMoney, moneyFields } from './ui.js?v=53';
+import { renderChat, bindChat, clearChat, syncFloat, refreshChat } from './chat.js?v=53';
+import { cache, keyFor } from './cache.js?v=53';
+import * as RV from './reviews.js?v=53';
+import { tgCard, tgAction, tgLoad, tgSyncPurchase, tgLinked } from './tg.js?v=53';
+import { adsSection } from './adplan.js?v=53';
+import { pageSupply, supplyTodo, loadSupply, resetSupply } from './supply.js?v=53';
+import { ownCostsCard, ownCostsLine, pageStock, moneyTodo, supply } from './money.js?v=53';
+import { pageMarket, marketTodo, marketMine } from './market.js?v=53';
 
 const DAY = C.DAY;
 export const S = {
