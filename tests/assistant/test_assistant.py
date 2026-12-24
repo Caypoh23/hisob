@@ -1,0 +1,105 @@
+# The assistant's numbers: every list a tool gives has a total counted by code, a product means all its variants, a wrong
+# number in an answer is caught and rewritten, «точно?» gets the tools' results again. The model is scripted here.
+# Needs the cabinet with a mock of Uzum:  PORT=8787 python3 mock2.py &   then   python3 tests/assistant/test_assistant.py
+import json, os
+from playwright.sync_api import sync_playwright
+
+BASE = os.environ.get('BASE', 'http://localhost:8787/')
+SHOTS = os.environ.get('SHOTS')
+ok = bad = 0
+def check(name, cond, info=''):
+    global ok, bad
+    if cond: ok += 1
+    else: bad += 1; print('FAIL', name, str(info)[:600])
+
+calls = []      # every request to the model
+script = []     # functions(body) -> content blocks
+def model(route):
+    b = json.loads(route.request.post_data); calls.append(b)
+    blocks = script.pop(0)(b)
+    route.fulfill(status=200, content_type='application/json', body=json.dumps({'content': blocks, 'stop_reason': 'tool_use' if blocks[0]['type'] == 'tool_use' else 'end_turn'}))
+use = lambda name, inp: (lambda b: [{'type': 'tool_use', 'id': f'tu{len(calls)}', 'name': name, 'input': inp(b) if callable(inp) else inp}])
+say = lambda t: (lambda b: [{'type': 'text', 'text': t(b) if callable(t) else t}])
+def result(b):  # the last tool result in the conversation
+    return json.loads([c for m in b['messages'] if isinstance(m['content'], list) for c in m['content'] if c['type'] == 'tool_result'][-1]['content'])
+
+with sync_playwright() as p:
+    br = p.chromium.launch(); pg = br.new_page(viewport={'width': 1280, 'height': 900}); errs = []
+    pg.on('pageerror', lambda e: errs.append(str(e)))
+    pg.route('**/ai', model)
+    pg.goto(BASE + 'app.html'); pg.fill('input[name=token], #token, input[type=password]', 'ring-key'); pg.keyboard.press('Enter')
+    pg.wait_for_function("document.querySelector('.kpis') && !document.querySelector('.skel')", timeout=60000); pg.wait_for_timeout(1500)
+    v = pg.evaluate("new URL([...document.scripts].find(s => /app\\.js/.test(s.src)).src).search")
+    T = lambda name, inp: pg.evaluate(f"([n, i]) => import('/js/tools.js{v}').then(t => {{ const c = {{ tables: [], widgets: [], actions: [], used: [] }}; return t.runTool(n, i, c).then(r => ({{ ...r, __w: c.widgets, __t: c.tables }})); }})", [name, inp])
+    truth = lambda key: pg.evaluate(f"""async key => {{ const A = await import('/js/app.js{v}'), C = await import('/js/calc.js{v}'), [f, t] = C.rangeOf({{ key }}), m = C.perSku(A.S.fin, f, t);
+      const by = {{}}, all = {{ units: 0, revenue: 0, profit: 0, returns: 0 }}; for (const r of m.values()) {{ const id = r.sku ? String(r.sku.productId) : 'x'; const o = by[id] = by[id] || {{ units: 0, revenue: 0, profit: 0, returns: 0, skus: {{}} }}; for (const k of Object.keys(all)) {{ o[k] += r[k]; all[k] += r[k]; }} if (r.sku) o.skus[r.sku.variant] = r.units; }}
+      return {{ by, all }}; }}""", key)
+    near = lambda a, b: abs(a - b) <= 1
+
+    # 1. totals of the tools
+    for key in ('d7', 'd30', 'last', 'd90'):
+        E = truth(key); ring = E['by'].get('106', {'units': 0, 'returns': 0, 'revenue': 0, 'profit': 0})
+        r = T('product_stats', {'sku_ids': ['1061', '1062'], 'period': key}); w = r['итоги_по_товарам_все_варианты'][0]
+        check(f'whole_product_{key}', w['продано_шт'] == ring['units'] and near(w['выручка'], ring['revenue']) and near(w['прибыль_товара'], ring['profit']) and w['возвраты_шт'] == ring['returns'] and w['всего_вариантов'] == 5, (w, ring))
+        check(f'other_variants_{key}', sum(x['за_период']['продано_шт'] for x in r['товары']) + sum(x['продано_шт'] for x in w.get('другие_варианты_товара', [])) == ring['units'], w)
+        check(f'issued_{key}', w['выдано_шт'] == ring['units'] + ring['returns'], w)
+        t = T('top_products', {'period': key, 'limit': 3})
+        check(f'top_shop_total_{key}', t['итого_по_магазину']['продано_шт'] == E['all']['units'] and near(t['итого_по_магазину']['выручка'], E['all']['revenue']) and t['итого_по_показанным']['продано_шт'] == sum(x['продано_шт'] for x in t['товары']), t)
+        g = T('top_products', {'period': key, 'group': 'product', 'sort_by': 'units', 'show': True}); gr = next(x for x in g['товары'] if 'Matt' in x['товар'])
+        check(f'top_by_product_{key}', gr['продано_шт'] == ring['units'] and g['итого_по_магазину']['продано_шт'] == E['all']['units'] and len(g['__t']) == 1 and not g['__w'], gr)
+        d = T('sales_by_day', {'period': key, 'sku_id': '1061', 'whole_product': True, 'show': True})
+        check(f'by_day_whole_{key}', d['итого']['продано_шт'] == ring['units'] and near(d['итого']['прибыль_товара'], ring['profit']) and d['__w'][0]['state'].get('whole'), d['итого'])
+        d1 = T('sales_by_day', {'period': key, 'sku_id': '1061'})
+        check(f'by_day_variant_{key}', d1['итого']['продано_шт'] == ring['skus'].get('Matt Black, 16', 0) and 'один вариант из 5' in d1['примечание'], d1['итого'])
+    f = T('find_products', {'query': 'кольцо matt', 'limit': 2})
+    check('find_says_how_many', f['найдено'] == 5 and f['показано'] == 2 and len(f['товары']) == 2, f)
+    check('find_whole_product', f['товары_целиком_за_30_дней'][0]['продано_шт'] == truth('d30')['by']['106']['units'] and len(f['товары_целиком_за_30_дней'][0]['sku_ids']) == 5, f)
+    ids = pg.evaluate(f"import('/js/app.js{v}').then(A => A.S.skus.map(s => String(s.skuId)))")
+    many = T('product_stats', {'sku_ids': ids[:40], 'period': 'd30'})
+    check('many_variants_kept', len(many['товары']) == min(40, len(ids)) and many['итого_по_запрошенным_sku']['продано_шт'] == sum(x['за_период']['продано_шт'] for x in many['товары']), len(many['товары']))
+    rr = T('returns_report', {'period': 'd30', 'sku_id': '1062'})
+    check('returns_issued', all(x['выдано_шт'] == x['продано_шт'] + x['возвраты_шт'] for x in rr['варианты']) and rr['итого_по_товару']['возвраты_шт'] == sum(x['возвраты_шт'] for x in rr['варианты']), rr['итого_по_товару'])
+    ex = T('expenses', {'period': 'd30'}); check('expenses_sources_add_up', near(sum(x['сумма'] for x in ex['по_источникам']), ex['всего_расходов']) or abs(sum(x['сумма'] for x in ex['по_источникам']) - ex['всего_расходов']) <= len(ex['по_источникам']), ex)
+    st = T('stock', {'max_days': 120}); check('stock_totals', st['итого']['вариантов_заканчивается'] >= len(st['товары']) and (st['итого'].get('показано') or st['итого']['заказать_на_30_дней_шт'] == sum(x['заказать_на_30_дней_шт'] for x in st['товары'])), st['итого'])
+    long = pg.evaluate(f"import('/js/tools.js{v}').then(t => t.fit({{ итого: 5000, строки: Array.from({{ length: 400 }}, (_, i) => ({{ n: i, t: 'x'.repeat(80) }})) }}, 6000))")
+    L = json.loads(long); check('long_result_stays_json', len(long) <= 6000 and L['итого'] == 5000 and L['строки'][0]['n'] == 0 and L['строки'][-1].endswith('итоги посчитаны по всем') and int(L['строки'][-1].split(': ')[1].split(';')[0]) == 400 - (len(L['строки']) - 1), L['строки'][-1])
+
+    # 2. the answer is checked: one variant lost from the sum
+    pg.goto(BASE + 'app.html#ai'); pg.wait_for_selector('.tg-conv [data-tg-text]')
+    def ask(q, steps):
+        script[:] = steps; n = len(calls); pg.fill('.tg-conv [data-tg-text]', q); pg.keyboard.press('Enter')
+        pg.wait_for_function("() => { const c = JSON.parse(localStorage.getItem('hisob.chats')); const m = c.chats.find(x => x.id === c.cur).msgs; return m.length && m[m.length - 1].role === 'bot' && !document.querySelector('.typing-b'); }", timeout=20000)
+        pg.wait_for_timeout(200)
+        m = pg.evaluate("(() => { const c = JSON.parse(localStorage.getItem('hisob.chats')); return c.chats.find(x => x.id === c.cur).msgs.at(-1); })()")
+        return m, calls[n:]
+    ring = truth('d90')['by']['106']; total, lost = ring['units'], ring['units'] - ring['skus']['Gold, 18']
+    all5 = ['1061', '1062', '1063', '1064', '1065']
+    known = {total, ring['returns']} | set(ring['skus'].values())
+    m, c = ask('Сколько колец Matt продано за 90 дней?', [use('product_stats', {'sku_ids': all5, 'period': 'd90', 'show': True}), say(f'За 90 дней продано {lost} шт.'),
+        say(lambda b: f"За 90 дней продано {result(b)['итоги_по_товарам_все_варианты'][0]['продано_шт']} шт по 5 вариантам.")])
+    check('wrong_sum_sent_back', len(c) == 3 and 'Автоматическая проверка' in c[2]['messages'][-1]['content'] and f'{lost} шт' in c[2]['messages'][-1]['content'], (lost, total, known, len(c)))
+    check('answer_is_right', f'{total} шт' in m['text'] and str(lost) not in m['text'] and m['check']['ok'], m)
+    check('question_not_replaced', pg.locator('.tg-conv .b-out').count() == 1 and 'Автоматическая' not in pg.inner_text('.tg-conv'), '')
+    check('checked_line', 'Числа сверены с данными Uzum' in pg.locator('.tg-conv .b-in').last.inner_text())
+    check('card_has_all_variants', pg.locator('.tg-conv .w .w-rank').count() == 5 and f'{total} шт' in pg.locator('.tg-conv .w .w-tiles').inner_text().replace('\xa0', ' '), pg.locator('.tg-conv .w').inner_text())
+    if SHOTS: os.makedirs(SHOTS, exist_ok=True); pg.screenshot(path=SHOTS + '/checked.png')
+
+    # 3. «точно?» — the results of the last answer are in the conversation, counted again
+    m, c = ask('точно? пересчитай', [say(lambda b: f"Проверил по данным Uzum: {result(b)['итоги_по_товарам_все_варианты'][0]['продано_шт']} шт.")])
+    b = c[0]['messages']; kinds = [(x['role'], x['content'] if isinstance(x['content'], str) else x['content'][0]['type']) for x in b]
+    check('history_has_results', kinds[1] == ('assistant', 'tool_use') and kinds[2] == ('user', 'tool_result') and result(c[0])['итоги_по_товарам_все_варианты'][0]['продано_шт'] == total, kinds)
+    check('doubt_keeps_number', f'{total} шт' in m['text'] and m['check']['ok'] and len(c) == 1, m)
+    check('roles_alternate', all(b[i]['role'] != b[i + 1]['role'] for i in range(len(b) - 1)) and b[-1] == {'role': 'user', 'content': 'точно? пересчитай'}, kinds)
+    # 4. the model insists: the seller sees which number is not in the data
+    m, c = ask('А всего с отменами?', [say('Всего 77 713 шт.'), say('Всего 77 713 шт, точно.')])
+    check('insisting_is_flagged', not m['check']['ok'] and m['check']['bad'] == ['77 713 шт'] and 'Нет в данных Uzum: 77 713 шт' in pg.locator('.tg-conv .b-in').last.inner_text(), m)
+    if SHOTS: pg.screenshot(path=SHOTS + '/flagged.png')
+    # 5. after a ready card the follow-up has its numbers too
+    pg.click('.tg-list .tg-new'); pg.wait_for_timeout(300)
+    m, _ = ask('/топ', []); m, c = ask('а сколько всего продано?', [say(lambda b: f"За 30 дней продано {result(b)['итого_по_магазину']['продано_шт']} шт.")])
+    check('card_followup', f"{truth('d30')['all']['units']} шт" in m['text'] and m['check']['ok'] and len(c) == 1, m)
+    sz = len(json.dumps(calls[-1]['tools'], ensure_ascii=False)); check('tools_fit_proxy', sz < 20000 and all(len(t['description']) <= 1200 for t in calls[-1]['tools']), sz)
+    check('system_fits_proxy', all(len(x['system']) <= 40000 for x in calls), [len(x['system']) for x in calls])
+    check('no_page_errors', not errs, errs)
+    br.close()
+print(f'{ok} OK, {bad} FAIL'); raise SystemExit(1 if bad else 0)

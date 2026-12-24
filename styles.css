@@ -333,6 +333,8 @@ body.tg-dragging { cursor: col-resize; user-select: none; } body.tg-dragging * {
 .b-in.err .b-txt { color: var(--apr); }
 .b-in code { font-size: var(--fs-13); background: var(--tg-hover); padding: 1px 5px; border-radius: var(--r-xs); }
 .b-time { align-self: flex-end; display: inline-flex; align-items: center; gap: var(--sp-1); font-size: var(--fs-12); color: var(--tg-in-meta); margin-top: -2px; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.b-check { display: inline-flex; align-items: flex-start; gap: var(--sp-1); font-size: var(--fs-12); line-height: 1.35; color: var(--tg-in-meta); }
+.b-check > svg { flex: none; width: var(--ico-sm); height: var(--ico-sm); margin-top: 1px; } .b-check.bad { color: var(--apr); }
 .b-out .b-time { color: var(--tg-out-meta); } .b-chk { display: inline-flex; color: var(--tg-check); } .b-chk > svg { width: var(--ico-sm); height: var(--ico-sm); }
 .typing-b { flex-direction: row; align-items: center; gap: 10px; padding: 10px 14px; }
 .typing { display: inline-flex; gap: var(--sp-1); } .typing i { width: 7px; height: 7px; border-radius: 50%; background: var(--tg-in-meta); animation: blink 1.2s infinite; } .typing i:nth-child(2) { animation-delay: 0.2s; } .typing i:nth-child(3) { animation-delay: 0.4s; }

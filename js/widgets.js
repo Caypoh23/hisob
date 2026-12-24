@@ -3,11 +3,11 @@
 // «график / таблица» пересчитывают её на месте, без нового вопроса.
 // Цвета по правилам визуализации: величина — один синий, знак — синий/красный, состояние (остатки) — зелёный,
 // жёлтый, красный и всегда с подписью, изменение — стрелкой и знаком, не только цветом.
-import { S } from './app.js?v=49';
-import * as C from './calc.js?v=49';
-import { parsePeriod } from './tools.js?v=49';
-import { esc, fs, fp, thumb, ico, plural } from './ui.js?v=49';
-import * as RV from './reviews.js?v=49';
+import { S } from './app.js?v=50';
+import * as C from './calc.js?v=50';
+import { parsePeriod } from './tools.js?v=50';
+import { esc, fs, fp, thumb, ico, plural } from './ui.js?v=50';
+import * as RV from './reviews.js?v=50';
 
 const DAY = C.DAY;
 const pname = s => s.title + (s.variant ? ' · ' + s.variant : '');
@@ -39,7 +39,7 @@ const periodSeg = st => seg('period', PERIODS.concat(PERIODS.some(p => p[0] === 
 // нужные дни догружаются до перерисовки
 export async function prepare(st) {
   const P = parsePeriod(st.period || 'd30');
-  if (!P.error && S.loadedFrom && P.f < S.loadedFrom) { const { ensureFrom } = await import('./app.js?v=49'); await ensureFrom(P.f); }
+  if (!P.error && S.loadedFrom && P.f < S.loadedFrom) { const { ensureFrom } = await import('./app.js?v=50'); await ensureFrom(P.f); }
 }
 function per(st) { const P = parsePeriod(st.period || 'd30'); return P.error ? parsePeriod('d30') : P; }
 const prevOk = P => !!S.loadedFrom && P.pf >= S.loadedFrom;
@@ -92,7 +92,8 @@ const KINDS = {
   // Тренд: столбцы по дням с выбором показателя; итог, среднее, лучший день, сравнение
   trend(st) {
     const P = per(st), metric = st.metric || 'revenue', s = st.sku_id ? S.skuMap.get(String(st.sku_id)) : null;
-    const items = s ? S.fin.filter(it => it._key === C.skuKey(s.skuId)) : S.fin, step = steps(P);
+    const keys = s ? new Set((st.whole ? S.skus.filter(x => String(x.productId) === String(s.productId)) : [s]).map(x => C.skuKey(x.skuId))) : null;
+    const items = s ? S.fin.filter(it => keys.has(it._key)) : S.fin, step = steps(P);
     const d = C.series(items, s ? null : S.payments, P.f, P.t, step, S.finIdx).map(x => ({ ...x, lab: lab(x.t, step) }));
     const val = { revenue: x => x.revenue, profit: x => x.profit, units: x => x.units }[metric] || (x => x.revenue);
     const total = d.reduce((a, x) => a + val(x), 0), best = d.reduce((b, x) => (val(x) > val(b) ? x : b), d[0]);
@@ -100,7 +101,7 @@ const KINDS = {
     if (prevOk(P)) { const pd = C.series(items, s ? null : S.payments, P.pf, P.pt, step, S.finIdx); prev = pd.reduce((a, x) => a + val(x), 0); }
     const unit = metric === 'units' ? 'шт' : 'сум', name = { revenue: 'Выручка', profit: s ? 'Прибыль товара' : 'Чистая прибыль', units: 'Продано' }[metric];
     const by = step === C.HOUR ? 'в час' : step === DAY ? 'в день' : 'в неделю';
-    return { title: `${s ? pname(s) + ' · ' : ''}Тренд · ${P.label}`, controls: periodSeg(st) + seg('metric', [['revenue', 'Выручка'], ['profit', 'Прибыль'], ['units', 'Продажи']], metric, 'Показатель'),
+    return { title: `${s ? (st.whole ? s.title + ' (все варианты)' : pname(s)) + ' · ' : ''}Тренд · ${P.label}`, controls: periodSeg(st) + seg('metric', [['revenue', 'Выручка'], ['profit', 'Прибыль'], ['units', 'Продажи']], metric, 'Показатель'),
       chart: `<div class="w-tiles">${tile(`${name}, всего`, metric === 'units' ? fs(total) : compact(total), delta(prev === null ? null : chg(total, prev)), `${fs(total)} ${unit}`)}${tile(`В среднем ${by}`, metric === 'units' ? (total / d.length).toLocaleString('ru-RU', { maximumFractionDigits: 1 }) : compact(total / d.length), '')}${tile('Лучший ' + (step === C.HOUR ? 'час' : step === DAY ? 'день' : 'неделя'), best && val(best) ? esc(best.lab) : '—', best && val(best) ? `<span class="w-d flat">${metric === 'units' ? fs(val(best)) + ' шт' : compact(val(best))}</span>` : '')}</div>
 ${bars(d, val, { signed: metric === 'profit', tip: x => `${x.lab}|${metric === 'units' ? fs(val(x)) + ' шт' : fs(val(x)) + ' сум'}|${metric === 'revenue' ? fs(x.units) + ' шт' : fs(x.revenue) + ' сум выручки'}` })}`,
       table: { cols: [{ t: step === C.HOUR ? 'Час' : step === DAY ? 'День' : 'Неделя', f: 'text' }, { t: 'Выручка, сум', f: 'money' }, { t: s ? 'Прибыль, сум' : 'Чистая прибыль, сум', f: 'money' }, { t: 'Продано, шт', f: 'int' }], rows: d.map(x => [x.lab, x.revenue, x.profit, x.units]), total: ['Итого', d.reduce((a, x) => a + x.revenue, 0), d.reduce((a, x) => a + x.profit, 0), d.reduce((a, x) => a + x.units, 0)] } };
@@ -129,8 +130,11 @@ ${bars(d, val, { signed: metric === 'profit', tip: x => `${x.lab}|${metric === '
   // Карточки товаров: главное за период и спарклайн продаж
   product(st) {
     const P = per(st), cur = C.perSku(S.fin, P.f, P.t), prev = prevOk(P) ? C.perSku(S.fin, P.pf, P.pt) : null, step = steps(P);
-    const list = (st.sku_ids || []).map(id => S.skuMap.get(String(id))).filter(Boolean).slice(0, 6);
-    const cards = list.map(s => {
+    const list = (st.sku_ids || []).map(id => S.skuMap.get(String(id))).filter(Boolean).slice(0, 40), stat = s => cur.get(C.skuKey(s.skuId)) || { units: 0, revenue: 0, profit: 0, returns: 0 };
+    const all = list.reduce((a, s) => { const r = stat(s); return { units: a.units + r.units, revenue: a.revenue + r.revenue, profit: a.profit + r.profit, returns: a.returns + r.returns, stock: a.stock + ((S.econ.get(s.skuId) || {}).stock || 0) }; }, { units: 0, revenue: 0, profit: 0, returns: 0, stock: 0 });
+    const oneName = new Set(list.map(s => s.title)).size === 1;
+    // more than four variants: one ranking with the total, every variant in it, instead of a pile of cards
+    const cards = list.length > 4 ? `<div class="w-tiles">${tile('Продано, всего', fs(all.units) + ' шт', '')}${tile('Выручка', compact(all.revenue), '', fs(all.revenue) + ' сум')}${tile('Прибыль', `<span class="${all.profit < 0 ? 'bad' : ''}">${compact(all.profit)}</span>`, '', fs(all.profit) + ' сум')}${tile('Возвраты', fs(all.returns) + ' шт', '')}</div><div class="w-sub-h">${oneName ? 'Продано по вариантам' : 'Продано по товарам'}</div>${ranks(list.slice().sort((a, b) => stat(b).units - stat(a).units).map(s => { const r = stat(s); return { name: oneName ? s.variant || s.code || s.title : s.title, href: '#product/' + s.skuId, sub: [oneName ? '' : s.variant, `выручка ${fs(r.revenue)} сум`, r.returns ? `возвратов ${fs(r.returns)}` : ''].filter(Boolean).join(' · '), v: r.units, img: s.image }; }), { fmt: v => fs(v) + ' шт', exact: v => fs(v) + ' шт' })}` : list.map(s => {
       const k = C.skuKey(s.skuId), r = cur.get(k) || { units: 0, revenue: 0, profit: 0, returns: 0 }, p = prev && prev.get(k), e = S.econ.get(s.skuId) || {};
       const d = C.series(S.fin.filter(it => it._key === k), null, P.f, P.t, step, null), mx = Math.max(1, ...d.map(x => x.units));
       const days = e.days, lvl = days === null || days === undefined ? '' : Math.round(days) <= 7 ? 'crit' : Math.round(days) <= 14 ? 'warn' : 'ok';
@@ -138,9 +142,10 @@ ${bars(d, val, { signed: metric === 'profit', tip: x => `${x.lab}|${metric === '
 <div class="w-tiles sm">${tile('Продано', fs(r.units) + ' шт', delta(p ? chg(r.units, p.units) : null))}${tile('Выручка', compact(r.revenue), delta(p ? chg(r.revenue, p.revenue) : null), fs(r.revenue) + ' сум')}${tile('Прибыль', `<span class="${r.profit < 0 ? 'bad' : ''}">${compact(r.profit)}</span>`, `<span class="w-d flat">маржа ${fp(r.revenue ? r.profit / r.revenue * 100 : null, 0)}</span>`, fs(r.profit) + ' сум')}${tile('Остаток', fs(e.stock) + ' шт', days === null || days === undefined ? '' : `<span class="w-d ${lvl}">хватит ~${Math.round(days)} дн</span>`)}</div>
 <div class="w-spark" title="Продажи ${step === DAY ? 'по дням' : step === C.HOUR ? 'по часам' : 'по неделям'}">${d.map(x => `<i style="height:${Math.max(x.units ? 8 : 2, x.units / mx * 100).toFixed(0)}%" title="${esc(lab(x.t, step))}: ${x.units} шт"></i>`).join('')}</div></div>`;
     }).join('');
-    return { title: `${list.length > 1 ? 'Товары' : 'Товар'} · ${P.label}`, controls: periodSeg(st), chart: cards || '<div class="chart-empty muted">Товар не найден</div>',
+    return { title: `${list.length > 4 && oneName ? `По вариантам (${list.length})` : list.length > 1 ? 'Товары' : 'Товар'} · ${P.label}`, sub: list.length > 4 && oneName ? list[0].title : '', controls: periodSeg(st), chart: cards || '<div class="chart-empty muted">Товар не найден</div>',
       table: { cols: [{ t: 'Товар', f: 'prod' }, { t: 'Продано, шт', f: 'int' }, { t: 'Выручка, сум', f: 'money' }, { t: 'Прибыль, сум', f: 'money' }, { t: 'Маржа', f: 'pct' }, { t: 'Возвраты, шт', f: 'int' }, { t: 'Остаток, шт', f: 'int' }, { t: 'Хватит, дн', f: 'days' }],
-        rows: list.map(s => { const r = cur.get(C.skuKey(s.skuId)) || { units: 0, revenue: 0, profit: 0, returns: 0 }, e = S.econ.get(s.skuId) || {}; return [{ text: pname(s), img: s.image, sub: s.code }, r.units, r.revenue, r.profit, r.revenue ? r.profit / r.revenue * 100 : null, r.returns, e.stock, e.days]; }) } };
+        rows: list.map(s => { const r = cur.get(C.skuKey(s.skuId)) || { units: 0, revenue: 0, profit: 0, returns: 0 }, e = S.econ.get(s.skuId) || {}; return [{ text: pname(s), img: s.image, sub: s.code }, r.units, r.revenue, r.profit, r.revenue ? r.profit / r.revenue * 100 : null, r.returns, e.stock, e.days]; }),
+        ...(list.length > 1 ? { total: ['Итого', all.units, all.revenue, all.profit, all.revenue ? all.profit / all.revenue * 100 : null, all.returns, all.stock, null] } : {}) } };
   },
 
   // Расходы Uzum по статьям
