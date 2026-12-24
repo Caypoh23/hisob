@@ -1,16 +1,16 @@
-import { api, auth, ApiError, LOCAL, cancelPending, setProgress, limits } from './api.js?v=60';
-import * as C from './calc.js?v=60';
-import { esc, fs, fp, plural, timeHM, dateDM, dateLong, ico, orb, wordmark, appIcon, thumb, delta, table, fitTables, sortTable, toast, ask, fmtMoney, moneyFields } from './ui.js?v=60';
-import { renderChat, bindChat, clearChat, syncFloat, refreshChat } from './chat.js?v=60';
-import { cache, keyFor } from './cache.js?v=60';
-import * as RV from './reviews.js?v=60';
-import { tgCard, tgAction, tgLoad, tgSyncPurchase, tgLinked } from './tg.js?v=60';
-import { adsSection } from './adplan.js?v=60';
-import { pageSupply, supplyTodo, loadSupply, resetSupply } from './supply.js?v=60';
-import { ownCostsCard, ownCostsLine, pageStock, moneyTodo, supply } from './money.js?v=60';
-import { pageMarket, marketTodo, marketMine } from './market.js?v=60';
-import { KEYS, isMac, openPalette } from './palette.js?v=60';
-import * as M from './motion.js?v=60';
+import { api, auth, ApiError, LOCAL, cancelPending, setProgress, limits } from './api.js?v=61';
+import * as C from './calc.js?v=61';
+import { esc, fs, fp, plural, timeHM, dateDM, dateLong, ico, orb, wordmark, appIcon, thumb, delta, table, fitTables, sortTable, toast, ask, fmtMoney, moneyFields } from './ui.js?v=61';
+import { renderChat, bindChat, clearChat, syncFloat, refreshChat } from './chat.js?v=61';
+import { cache, keyFor } from './cache.js?v=61';
+import * as RV from './reviews.js?v=61';
+import { tgCard, tgAction, tgLoad, tgSyncPurchase, tgLinked } from './tg.js?v=61';
+import { adsSection } from './adplan.js?v=61';
+import { pageSupply, supplyTodo, loadSupply, resetSupply } from './supply.js?v=61';
+import { ownCostsCard, ownCostsLine, pageStock, moneyTodo, supply } from './money.js?v=61';
+import { pageMarket, marketTodo, marketMine } from './market.js?v=61';
+import { KEYS, isMac, openPalette } from './palette.js?v=61';
+import * as M from './motion.js?v=61';
 
 const DAY = C.DAY;
 export const S = {
@@ -962,7 +962,7 @@ function mlines(cur = '', per = '') {
     const val = typeof v === 'number' ? fs(v) : v;
     const inner = `<span class="col grow" style="gap:1px;min-width:0"><b style="font-weight:${tot ? 600 : ind ? 400 : 500}${ind ? ';color:var(--t2)' : ''}">${label}</b>${sub ? `<span class="muted" style="font-size:13px">${sub}</span>` : ''}</span><b class="num ${cls}" style="font-weight:${tot ? 600 : ind ? 400 : 500}${ind ? ';color:var(--t2)' : ''}${tot ? ';font-size:16px' : ''}">${val}</b>`;
     const st = `display:flex;align-items:center;gap:12px;padding:${ind ? '4px 8px 4px 22px' : '8px'};text-decoration:none;color:inherit`;
-    const line = !k || k === cur ? `<div class="fline" style="${st}">${inner}<span style="width:16px;flex:none"></span></div>` : `<a class="plink fline" href="#drill/${k}${per}" style="${st}">${inner}${ico('chev', 16, 'var(--t3)')}</a>`;
+    const line = !k || k === cur ? `<div class="fline" style="${st}">${inner}<span style="width:14px;flex:none"></span></div>` : `<a class="plink fline" href="#drill/${k}${per}" style="${st}">${inner}${ico('chev', 16, 'var(--t3)')}</a>`;
     return first || ind ? line : `<div style="border-top:${tot ? '1px solid color-mix(in srgb, var(--t1) 40%, transparent)' : 'var(--hair) solid var(--line2)'}">${line}</div>`;
   };
 }

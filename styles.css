@@ -165,7 +165,7 @@ kbd { font: inherit; font-size: var(--fs-cap); font-weight: var(--fw-semi); colo
 a.kpi, button.kpi { color: inherit; font: inherit; text-align: left; text-decoration: none; border: 0; cursor: pointer; transition: background-color var(--dur) var(--ease); }
 :is(a, button).kpi:hover { background: color-mix(in srgb, var(--t1) 2.5%, var(--s1)); } :is(a, button).kpi:focus-visible { outline-offset: -3px; box-shadow: inset 0 0 0 1px var(--focus); border-radius: var(--r-card); }
 a.kpi .l > svg { flex: none; width: 14px; height: 14px; color: var(--t3); }
-.tbl-wrap { overflow-x: auto; margin: 0 calc(-1 * var(--card-px, var(--sp-5))); transition: box-shadow var(--dur) var(--ease); }
+.tbl-wrap { position: relative; overflow-x: auto; margin: 0 calc(-1 * var(--card-px, var(--sp-5))); transition: box-shadow var(--dur) var(--ease); }
 table.tbl { width: 100%; border-collapse: separate; border-spacing: 0; min-width: 640px; }
 .tbl th { font-size: var(--fs-cap); font-weight: var(--fw-semi); color: var(--t3); text-align: left; padding: 0 var(--sp-2) 7px; white-space: nowrap; vertical-align: bottom; border-bottom: var(--hair) solid var(--line2); }
 .tbl thead + tbody > tr:first-child > td { border-top: 0; }
