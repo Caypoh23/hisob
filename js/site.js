@@ -1,7 +1,7 @@
 // The site: a small shop with invented numbers drawn with the cabinet's own styles. tools/landing/build.mjs draws the first
 // picture with these functions; in the browser the same functions redraw it, and js/motion.js moves it as in the cabinet.
-import { ico, mark, orb, delta, fs, fp, esc } from './ui.js?v=63';
-import * as M from './motion.js?v=63';
+import { ico, mark, orb, delta, fs, fp, esc } from './ui.js?v=64';
+import * as M from './motion.js?v=64';
 
 // thirty days of the example: profit, revenue, orders
 const DAYS = [[862930, 2654000, 23], [913760, 3150000, 26], [523990, 2648000, 20], [1395230, 3959000, 25], [736960, 2946000, 30], [1088150, 3585000, 26], [596100, 2295000, 23], [651970, 2542000, 26], [928980, 3691000, 27], [1180940, 3423000, 20], [865195, 3219900, 35], [1509695, 4637900, 47], [799615, 2818300, 32], [642715, 2969900, 40], [743565, 3164500, 34], [751520, 2814600, 30], [528180, 3186600, 42], [1030925, 3946700, 35], [569470, 2875000, 35], [1237885, 4099500, 44], [509935, 3145500, 36], [766710, 2928400, 33], [784150, 3399800, 37], [888390, 3384400, 40], [-743900, 2210200, 24], [590470, 2227000, 35], [767425, 2272700, 27], [1238040, 3884600, 37], [697425, 2688900, 30], [640555, 2771100, 30]];

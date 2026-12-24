@@ -1,12 +1,12 @@
 // «Накладные»: supply invoices to Uzum's warehouse and what was not accepted, goods lost or damaged at the warehouse, the sum
 // Uzum should pay back, and the papers for a claim. Uzum's API only reads invoices, so the seller sends a claim himself.
 // Counting is in calc.js; claims and «разобрано» marks live in this browser only.
-import { S, render, dtable, col, C_NAME, head, updated, errBanner, errText, xlsxLib, tabs, allDone, kpiTile, unitS } from './app.js?v=63';
-import { form } from './money.js?v=63';
-import { seekBtn, madeHere, botLine } from './slots.js?v=63';
-import { api } from './api.js?v=63';
-import * as C from './calc.js?v=63';
-import { esc, fs, plural, dateDM, dateLong, timeHM, ico, toast, ask, table, thumb } from './ui.js?v=63';
+import { S, render, dtable, col, C_NAME, head, updated, errBanner, errText, xlsxLib, tabs, allDone, kpiTile, unitS } from './app.js?v=64';
+import { form } from './money.js?v=64';
+import { seekBtn, madeHere, botLine } from './slots.js?v=64';
+import { api } from './api.js?v=64';
+import * as C from './calc.js?v=64';
+import { esc, fs, plural, dateDM, dateLong, timeHM, ico, toast, ask, table, thumb } from './ui.js?v=64';
 
 const DAY = C.DAY, FRESH = 10 * 60000, DONE = 'hisob.supplydone', MAIL = 'partners@uzum.uz', MANUAL = 'https://seller.uzum.uz/manual/';
 const invWord = n => plural(n, 'накладная', 'накладные', 'накладных');

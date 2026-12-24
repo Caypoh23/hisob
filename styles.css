@@ -177,7 +177,7 @@ table.tbl { width: 100%; border-collapse: separate; border-spacing: 0; min-width
 /* the names of the columns stay under the page header while a long table goes by (only a table that fits its card) */
 .tbl-wrap.fit { overflow: visible; }
 /* a table that does not fit: tighter, without the details, then without the columns the line under it names */
-.tbl [hidden] { display: none !important; } .tight .code, .tight .incard { display: none; } .tbl-wrap.tight > .tbl .pname .ellipsis { max-width: 160px !important; } .tight > .tbl th { white-space: normal; } .tight > .tbl { min-width: 0 !important; } .tight > .tbl :is(th, td):not(:first-child, :last-child) { padding-left: 6px; padding-right: 6px; }
+.tbl [hidden] { display: none !important; } .tight .code, .tight .incard { display: none; } .tbl-wrap.tight > .tbl .pname .ellipsis { max-width: var(--nm, 160px) !important; } .tight > .tbl th { white-space: normal; } .tight > .tbl { min-width: 0 !important; } .tight > .tbl :is(th, td):not(:first-child, :last-child) { padding-left: 6px; padding-right: 6px; }
 .tbl-wrap[data-cut] > .tbl :is(th, td):not([hidden]):not(:has(~ :not([hidden]))) { padding-right: var(--card-px, var(--sp-5)); }
 .tbl-wrap[data-cut]::after { content: "Не поместились: " attr(data-cut) ". Расширьте окно, чтобы увидеть."; display: block; position: sticky; left: 0; padding: 10px var(--card-px, var(--sp-5)) 0; color: var(--t3); font-size: var(--fs-meta); }
 .tbl-wrap.fit > .tbl > thead th { position: sticky; top: var(--head, 74px); z-index: 3; padding-top: 6px; background: var(--s1); }

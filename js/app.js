@@ -1,16 +1,16 @@
-import { api, auth, ApiError, LOCAL, cancelPending, setProgress, limits } from './api.js?v=63';
-import * as C from './calc.js?v=63';
-import { esc, fs, fp, plural, timeHM, dateDM, dateLong, ico, orb, wordmark, appIcon, thumb, delta, table, fitTables, sortTable, toast, ask, fmtMoney, moneyFields } from './ui.js?v=63';
-import { renderChat, bindChat, clearChat, syncFloat, refreshChat } from './chat.js?v=63';
-import { cache, keyFor } from './cache.js?v=63';
-import * as RV from './reviews.js?v=63';
-import { tgCard, tgAction, tgLoad, tgSyncPurchase, tgLinked } from './tg.js?v=63';
-import { adsSection } from './adplan.js?v=63';
-import { pageSupply, supplyTodo, loadSupply, resetSupply } from './supply.js?v=63';
-import { ownCostsCard, ownCostsLine, pageStock, moneyTodo, supply } from './money.js?v=63';
-import { pageMarket, marketTodo, marketMine } from './market.js?v=63';
-import { KEYS, isMac, openPalette } from './palette.js?v=63';
-import * as M from './motion.js?v=63';
+import { api, auth, ApiError, LOCAL, cancelPending, setProgress, limits } from './api.js?v=64';
+import * as C from './calc.js?v=64';
+import { esc, fs, fp, plural, timeHM, dateDM, dateLong, ico, orb, wordmark, appIcon, thumb, delta, table, fitTables, sortTable, toast, ask, fmtMoney, moneyFields } from './ui.js?v=64';
+import { renderChat, bindChat, clearChat, syncFloat, refreshChat } from './chat.js?v=64';
+import { cache, keyFor } from './cache.js?v=64';
+import * as RV from './reviews.js?v=64';
+import { tgCard, tgAction, tgLoad, tgSyncPurchase, tgLinked } from './tg.js?v=64';
+import { adsSection } from './adplan.js?v=64';
+import { pageSupply, supplyTodo, loadSupply, resetSupply } from './supply.js?v=64';
+import { ownCostsCard, ownCostsLine, pageStock, moneyTodo, supply } from './money.js?v=64';
+import { pageMarket, marketTodo, marketMine } from './market.js?v=64';
+import { KEYS, isMac, openPalette } from './palette.js?v=64';
+import * as M from './motion.js?v=64';
 
 const DAY = C.DAY;
 export const S = {
@@ -545,10 +545,10 @@ function pageOrders() {
     const dl = o => (key === 'new' ? C.toMs(o.acceptUntil) : key === 'packing' || key === 'pending' ? C.toMs(o.deliverUntil) : null);
     const sorted = list.slice().sort((a, b) => { const x = dl(a), y = dl(b); if (x !== null || y !== null) return (x ?? Infinity) - (y ?? Infinity); return (C.toMs(b.dateCreated) || 0) - (C.toMs(a.dateCreated) || 0); });
     const rows = sorted.map(o => {
-      const items = (o.orderItems || []).map(it => { const s = it._sku; return plink(s, `${thumb(s && s.image)}<span class="col" style="min-width:0"><b class="ellipsis">${esc(it.productTitle || (s && s.title) || it.skuTitle || it.title || 'Товар')}</b><span class="muted" style="font-size:13px">${esc([it.skuCharValue || (s && s.variant) || it.skuTitle || '', (C.num(it.amount) || 1) + ' шт'].filter(Boolean).join(' · '))}</span></span>`); }).join('<span style="height:8px;display:block"></span>');
+      const items = (o.orderItems || []).map(it => { const s = it._sku; return plink(s, `${thumb(s && s.image)}<span class="col" style="min-width:0"><b class="ellipsis">${esc(it.productTitle || (s && s.title) || it.skuTitle || it.title || 'Товар')}</b><span class="muted" style="font-size:13px">${esc([it.skuCharValue || (s && s.variant) || it.skuTitle || '', (C.num(it.amount) || 1) + ' шт'].filter(Boolean).join(' · '))}</span></span>`); }).join('<span style="height:8px;display:block"></span>');
       const created = C.toMs(o.dateCreated), au = C.toMs(o.acceptUntil), du = C.toMs(o.deliverUntil);
       let when;
-      if (key === 'new' && au) { const left = Math.round((au - now) / 60000); when = left <= 0 ? `<span class="apr" style="font-weight:600">срок вышел</span><br><span class="muted late">Uzum может отменить — подтвердите сейчас</span>` : `<span class="${left < 60 ? 'apr' : ''}" style="font-weight:600">${minutes(left)}</span>`; }
+      if (key === 'new' && au) { const left = Math.round((au - now) / 60000); when = left <= 0 ? `<span class="apr" style="font-weight:600">срок вышел</span><br><span class="muted late">Uzum может отменить</span>` : `<span class="${left < 60 ? 'apr' : ''}" style="font-weight:600">${minutes(left)}</span>`; }
       else if ((key === 'packing' || key === 'pending') && du) when = `<span class="${du - now < 3 * 3600000 ? 'apr' : ''}" style="font-weight:600">${dateDM(du)}, ${timeHM(du)}</span>`;
       else when = `<span class="muted">${created ? dateDM(created) + ', ' + timeHM(created) : '—'}</span>`;
       const sum = C.num(o.price) ?? (o.orderItems || []).reduce((s, it) => s + (C.num(it.sellerPrice) ?? C.num(it.price) ?? 0) * (C.num(it.amount) || 1), 0);

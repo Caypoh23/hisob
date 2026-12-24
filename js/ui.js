@@ -85,11 +85,14 @@ const wide = w => w.scrollWidth > w.clientWidth + 1;
 function fold(w) {
   const t = w.querySelector(':scope > table'), hs = t && t.tHead ? [...t.tHead.rows[0].cells] : [];
   const show = (i, on) => { for (const r of t.rows) if (r.cells.length === hs.length) r.cells[i].hidden = !on; };
-  hs.forEach((h, i) => { if (h.hidden) show(i, true); }); w.classList.remove('tight'); delete w.dataset.cut;
+  hs.forEach((h, i) => { if (h.hidden) show(i, true); }); w.classList.remove('tight'); w.style.removeProperty('--nm'); delete w.dataset.cut;
   if (!t || !wide(w)) return;
   w.classList.add('tight'); const gone = [];
   for (const [h, i] of hs.map((x, i) => [x, i]).filter(([x]) => x.dataset.drop).sort((x, y) => y[0].dataset.drop - x[0].dataset.drop)) { if (!wide(w)) break; show(i, false); gone.push(plain(h.textContent).split(',')[0]); }
   if (gone.length) w.dataset.cut = gone.join(', ');
+  // the room that is left goes to the names
+  t.style.width = 'max-content'; const free = w.clientWidth - t.offsetWidth - 2; t.style.width = '';
+  if (free > 6) w.style.setProperty('--nm', Math.min(320, 160 + free) + 'px');
 }
 // What still does not fit scrolls sideways: the table becomes a keyboard stop with a name, and the sticky first column
 // gets a shadow once the rows move under it.
