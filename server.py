@@ -131,7 +131,7 @@ def mask_mat(text):
             a[i] = "*"
     return "".join(a)
 HITS = {}
-TYPES = {".html": "text/html; charset=utf-8", ".css": "text/css; charset=utf-8", ".js": "text/javascript; charset=utf-8"}
+TYPES = {".png": "image/png", ".svg": "image/svg+xml", ".webmanifest": "application/manifest+json", ".html": "text/html; charset=utf-8", ".css": "text/css; charset=utf-8", ".js": "text/javascript; charset=utf-8"}
 VALID_TOKENS = {}  # token -> time it was checked with Uzum
 LOCK = threading.Lock()
 
@@ -369,7 +369,7 @@ class H(BaseHTTPRequestHandler):
         if m and self.command == "GET":
             return self.reviews(m.group(1), m.group(2))
         if self.command == "GET":
-            rel = STATIC.get(path) or (path[1:] if path.startswith("/js/") and path.endswith(".js") and ".." not in path else None)
+            rel = STATIC.get(path) or (path[1:] if path == "/manifest.webmanifest" or re.fullmatch(r"/js/[\w.-]+\.js|/icons/[\w-]+\.(?:png|svg)", path) else None)
             if rel:
                 f = os.path.join(ROOT, rel)
                 if os.path.isfile(f):

@@ -6,7 +6,7 @@
   const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const when = t => new Date(t).toLocaleDateString('ru-RU', { day: 'numeric', month: 'short', timeZone: 'Asia/Tashkent' }) + ', ' + new Date(t).toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Tashkent' });
   const send = async (cmd, args) => { try { const r = await chrome.runtime.sendMessage({ cmd, args }); return r && r.ok ? r.v : null; } catch { return null; } };
-  const LOGO = '<svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="2.5" width="4.6" height="19" rx="2.3" fill="#C8F53C"/><path d="M6.3 14.2C6.3 11.2 8.6 9.6 11.6 9.6s5.3 1.6 5.3 4.6v5" stroke="#C8F53C" stroke-width="4.6" fill="none" stroke-linecap="round"/><circle cx="16.9" cy="4.4" r="2.5" fill="#C8F53C"/></svg>';
+  const LOGO = '<svg width="18" height="20" viewBox="7 6 18 20" aria-hidden="true"><rect x="7" y="6" width="5" height="20" rx=".9" fill="#fff"/><rect x="20" y="14" width="5" height="12" rx=".9" fill="#fff"/><circle cx="16" cy="17.25" r="3.25" fill="#C8F53C"/></svg>';
   const CSS = `:host{all:initial}*{box-sizing:border-box}
 .p{position:fixed;left:16px;bottom:16px;z-index:2147483000;width:292px;max-width:calc(100vw - 32px);font:14px/1.45 Inter,-apple-system,"Segoe UI",Roboto,sans-serif;color:#0B0B0D;background:#fff;border:1px solid rgba(11,11,13,.12);border-radius:20px;box-shadow:0 14px 40px rgba(16,16,24,.18);padding:12px 14px 14px}
 .h{display:flex;align-items:center;gap:10px}.m{width:30px;height:30px;flex:none;border-radius:9px;background:#0B0B0D;display:flex;align-items:center;justify-content:center}

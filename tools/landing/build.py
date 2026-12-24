@@ -363,11 +363,15 @@ HEAD = """<!DOCTYPE html>
 <meta property="og:type" content="website">
 <meta property="og:title" content="{TITLE}">
 <meta property="og:description" content="{DESC}">
+<meta property="og:image" content="https://caypoh23.github.io/hisob/icons/og.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
 <meta name="theme-color" content="#F4F4F6" media="(prefers-color-scheme: light)">
 <meta name="theme-color" content="#0B0B0D" media="(prefers-color-scheme: dark)">
 <link rel="alternate" hreflang="ru" href="https://caypoh23.github.io/hisob/">
 <link rel="alternate" hreflang="uz" href="https://caypoh23.github.io/hisob/uz/">
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Crect width='24' height='24' rx='7' fill='%230B0B0D'/%3E%3Crect x='5' y='3.5' width='3.6' height='17' rx='1.8' fill='%23C8F53C'/%3E%3Cpath d='M6.8 13.8c0-2.6 2-4 4.6-4s4.6 1.4 4.6 4v4.6' stroke='%23C8F53C' stroke-width='3.6' fill='none' stroke-linecap='round'/%3E%3Ccircle cx='16' cy='5.4' r='2' fill='%23C8F53C'/%3E%3C/svg%3E">
+{ICONS}
 <script>
 // Old cabinet links (/hisob/#home, #finance…) open the cabinet. The landing itself always shows; for someone already
 // connected its buttons say «Открыть кабинет».
@@ -482,6 +486,25 @@ def translate(html, table):
     return ''.join(out), sorted(set(missing))
 
 
+def brand(page, up):
+    """The logo of tools/brand/build.py in place of the design's «hi» tile: the mark without a tile and the drawn word."""
+    word = open(os.path.join(ROOT, 'tools/brand/word.path')).read().strip()
+    free = lambda h: (f'<svg aria-hidden="true" height="{h}" width="{h * .9:.1f}" viewBox="7 6 18 20" style="flex: none; display: block; fill: var(--k1)"><rect x="7" y="6" width="5" height="20" rx=".9"></rect>'
+                      '<rect x="20" y="14" width="5" height="12" rx=".9"></rect><circle cx="16" cy="17.25" r="3.25" style="fill: var(--bead)"></circle></svg>')
+    name = lambda h: (f'<svg role="img" aria-label="Hisob" height="{h}" width="{h * 3.962:.1f}" viewBox="0 -846 3350 860" style="flex: none; display: block; fill: var(--k1); overflow: visible"><path d="{word}"></path>'
+                      '<circle cx="917.5" cy="-726" r="119.5"></circle></svg>')
+    tile = (r'<span style="width: (?:37|34)px; height: (?:37|34)px; flex: none; border-radius: 1[01]px; background: var\(--k3\); display: flex; align-items: center; justify-content: center">'
+            r'<svg width="2[24]" height="2[24]" viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="2\.5".*?</svg></span>')
+    both = r'<span style="display: flex; align-items: center; gap: 10px">' + tile + r'<span style="font-size: 2([24])px; font-weight: 800; letter-spacing: -0\.03em; color: var\(--k1\)">hisob</span></span>'
+    page, n = re.subn(both, lambda m: (lambda h: f'<span style="display: flex; align-items: flex-end; gap: 9px">{free(h)}{name(h)}</span>')(27 if m[1] == '4' else 24), page)
+    page, k = re.subn(tile, free(24), page)
+    if (n, k) != (2, 1):
+        raise SystemExit(f'the logo was found {n} + {k} times, not 2 + 1: the design has changed')
+    page = page.replace(':root{--k0:#F4F4F6;', ':root{--bead:#A3DA00;--k0:#F4F4F6;').replace('{--k0:#0B0B0D;', '{--bead:#C8F53C;--k0:#0B0B0D;')
+    return page.replace('{ICONS}', f'<link rel="icon" href="{up}icons/32.png" sizes="32x32" type="image/png">\n<link rel="icon" href="{up}icons/favicon.svg" type="image/svg+xml">\n'
+                        f'<link rel="apple-touch-icon" href="{up}icons/180.png">\n<link rel="manifest" href="{up}manifest.webmanifest">')
+
+
 def main():
     light = open(os.path.join(HERE, 'Landing3L.dc.html')).read()
     dark = open(os.path.join(HERE, 'Landing3.dc.html')).read()
@@ -493,7 +516,7 @@ def main():
     uz_table = json.load(open(os.path.join(HERE, 'uz.json')))
     for lang in ('ru', 'uz'):
         p = paths[lang]
-        page = HEAD.format(LANG=lang, CSS=css, APP=p['APP'], FONTS=p['FONTS'], HERO=p['HERO'], **{k: v for k, v in META[lang].items() if k != 'OPEN'}) + body + TAIL.format(OPEN=META[lang]['OPEN'])
+        page = HEAD.format(ICONS='{ICONS}', LANG=lang, CSS=css, APP=p['APP'], FONTS=p['FONTS'], HERO=p['HERO'], **{k: v for k, v in META[lang].items() if k != 'OPEN'}) + body + TAIL.format(OPEN=META[lang]['OPEN'])
         for k, v in p.items():
             page = page.replace('{' + k + '}', v)
         page = page.replace('{CALC}', p['APP'].replace('app.html', 'calc.html'))
@@ -508,6 +531,7 @@ def main():
             page = page.replace('data-lang="ru" style="padding: 6px 12px; border-radius: 15px; background: var(--k37); color: var(--k1);', 'data-lang="ru" style="padding: 6px 12px; color: var(--k5);', 1)
             page = page.replace('data-lang="uz" style="padding: 6px 12px; color: var(--k5);', 'data-lang="uz" style="padding: 6px 12px; border-radius: 15px; background: var(--k37); color: var(--k1);', 1)
             page = page.replace('>O‘zbekcha</a>', '>Русский</a>').replace('href="./" hreflang="uz" lang="uz" style="color', 'href="../" hreflang="ru" lang="ru" style="color', 1)
+        page = brand(page, '' if lang == 'ru' else '../')
         out = os.path.join(ROOT, 'index.html' if lang == 'ru' else 'uz/index.html')
         os.makedirs(os.path.dirname(out), exist_ok=True)
         open(out, 'w').write(page)

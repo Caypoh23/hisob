@@ -1,16 +1,16 @@
 // «Помощник» в виде Telegram: список чатов (темы), переписка, меню бота, плавающее окно поверх кабинета.
 // Ответы даёт Claude Haiku через посредника Hisob. Цифры модель берёт инструментами из данных Uzum (tools.js),
 // таблицы рисует кабинет, грубые слова отсекаются до модели, а цену и заказы меняет только продавец кнопкой.
-import { S, doPrice, confirmOrders, errText } from './app.js?v=56';
-import * as C from './calc.js?v=56';
-import { api, auth } from './api.js?v=56';
-import { esc, fs, fp, timeHM, dateLong, ico, orb, toast, ask, plural, thumb } from './ui.js?v=56';
-import { TOOLS, STATUS, runTool, fit, searchProducts, parsePeriod, returnsAnalysis } from './tools.js?v=56';
-import { checkNumbers } from './numcheck.js?v=56';
-import * as ADS from './ads.js?v=56';
-import { widgetHtml, widgetTable, widgetTitle, prepare } from './widgets.js?v=56';
-import { hasMat, maskMat, MAT_REPLY } from './moderation.js?v=56';
-import * as RV from './reviews.js?v=56';
+import { S, doPrice, confirmOrders, errText } from './app.js?v=57';
+import * as C from './calc.js?v=57';
+import { api, auth } from './api.js?v=57';
+import { esc, fs, fp, timeHM, dateLong, ico, orb, toast, ask, plural, thumb } from './ui.js?v=57';
+import { TOOLS, STATUS, runTool, fit, searchProducts, parsePeriod, returnsAnalysis } from './tools.js?v=57';
+import { checkNumbers } from './numcheck.js?v=57';
+import * as ADS from './ads.js?v=57';
+import { widgetHtml, widgetTable, widgetTitle, prepare } from './widgets.js?v=57';
+import { hasMat, maskMat, MAT_REPLY } from './moderation.js?v=57';
+import * as RV from './reviews.js?v=57';
 
 // ---------------- хранение ----------------
 const KEY = 'hisob.chats', OLD = 'hisob.chat', FLOAT = 'hisob.float', LISTW = 'hisob.listw';
@@ -319,7 +319,7 @@ const SYSTEM = `Ты — Hisob AI, аналитик магазина прода�
 - Возвраты и отмены — returns_report (с товаром — по вариантам, с причинами и жалобами из отзывов; what — что именно спросили). Почему изменились прибыль, выручка или маржа — period_change. Реклама «Буст заказов» — ads_report. Ключевые фразы и минус-слова для рекламы в поиске — ad_keywords, потом сам составь списки по группам. Что пополнить — stock. Отзывы — product_reviews.
 - Товар по названию или артикулу — find_products, потом нужный инструмент. Названия бывают на узбекском, а вопрос — на русском (и наоборот): сопоставь по каталогу названий («цепочка» — «zanjir», «кольцо» — «uzuk», «halqa», «браслет» — «bilaguzuk»).
 - Период: назван — бери его. Не назван: «почему», «сколько», «покажи» — screen (выбран на экране); «что делать», «что невыгодно», «что пополнить», «как снизить» — d30, то есть как сейчас. Называй период в ответе.
-- Совет — только про нынешнее положение. Данные за прошлый период (период_уже_закончился) сверь с d30: проблемы уже нет — так и скажи и не советуй её решать.
+- Совет — только про нынешнее положение. У прошлого периода рядом есть сейчас_за_30_дней с готовым выводом: «сейчас в плюсе» — так и скажи и не советуй решать прошлую проблему.
 - «А если цена будет X» — product_stats с at_price, «а если скидка N%» — с discount_pct (все sku_ids товара). «Сколько получу за весь остаток» — если_продать_весь_остаток в product_stats (товар) или stock (магазин); propose_price — только когда продавец хочет поменять цену.
 - Вывод про один вариант не переноси на весь товар: называй вариант. Перечислил часть — скажи, сколько осталось и почему.
 - Меньше 10 выданных штук — скажи, что данных мало: по 2 возвратам из 4 вывода не делай.
@@ -333,7 +333,7 @@ const SYSTEM = `Ты — Hisob AI, аналитик магазина прода�
 // Internal ids mean nothing to the seller: «(skuId 680703)», «sku_id: 680703» are cut from answers.
 // «(артикул 680703)» goes only when the number is an id: a seller's own article stays.
 const dropIds = t => t.replace(/\s*\((?:артикул|арт\.?|код|товар|ID|№)?\s*[:№]?\s*(\d{4,})\)/gi, (m, n) => (S.skuMap.has(n) && String((S.skuMap.get(n) || {}).code) !== n ? '' : m));
-export const cleanIds = t => dropIds(t).replace(/\s*\((?:sku[ _-]?id|id sku|productId|product_id)\s*[:=—-]?\s*\d+\)/gi, '').replace(/,?\s*\b(?:sku[ _-]?id|productId|product_id)\s*[:=—-]?\s*\d+/gi, '').replace(/^[,\s]+/, '');
+export const cleanIds = t => dropIds(t).replace(/\s*\((?:sku[ _-]?id|id sku|productId|product_id)\s*[:=—-]?\s*\d+\)/gi, '').replace(/,?\s*\b(?:sku[ _-]?id|productId|product_id)\s*[:=—-]?\s*\d+/gi, '').replace(/,?\s*\bsku\s*[:№=]?\s*\d{4,}/gi, '').replace(/\(\s*,\s*/g, '(').replace(/\s*\(\s*\)/g, '').replace(/^[,\s]+/, '');
 async function dataBlock(question, c) {
   const r0 = v => (v === null || v === undefined || !Number.isFinite(v) ? null : Math.round(v));
   const [rf, rt] = C.rangeOf(S.range), d = t => new Date(t).toLocaleDateString('ru-RU', { timeZone: 'Asia/Tashkent' });

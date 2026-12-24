@@ -37,7 +37,7 @@
   --gray: rgba(255,255,255,0.08); --knob: #3A3A40; --track: rgba(255,255,255,0.08); --bar: rgba(255,255,255,0.16);
   --cost: rgba(255,255,255,0.38);
   --chat-bg: #0E0F0C; --in-bg: #1C1C20; --out-bg: #2A3313; --out-meta: #C8F53C; --kb-bg: rgba(255,255,255,0.09); --wall: rgba(200,245,60,0.06);
-  --sh: rgba(0,0,0,0.55); --mark-bg: #C8F53C; --mark-fg: #0B0B0D;
+  --sh: rgba(0,0,0,0.55); --bead: #C8F53C;
   --field-bg: var(--s1); --row-hover: rgba(255,255,255,0.04); --badge-bg: #D92D20;
   --focus: #8DB4FF; --focus-soft: rgba(141,180,255,0.28);
   --pop-bg: #2A2A30; --pop-line: rgba(255,255,255,0.12); --pop-sh: 0 8px 24px rgba(0,0,0,0.4);
@@ -57,7 +57,7 @@
   --gray: rgba(11,11,13,0.06); --knob: #FFFFFF; --track: rgba(11,11,13,0.07); --bar: rgba(11,11,13,0.14);
   --cost: rgba(11,11,13,0.32);
   --chat-bg: #E9EBE4; --in-bg: #FFFFFF; --out-bg: #DDF5BE; --out-meta: #3D6B00; --kb-bg: rgba(255,255,255,0.92); --wall: rgba(11,11,13,0.07);
-  --sh: rgba(16,16,24,0.10); --mark-bg: #0B0B0D; --mark-fg: #C8F53C;
+  --sh: rgba(16,16,24,0.10); --bead: #A3DA00;
   --field-bg: var(--s1); --row-hover: rgba(11,11,13,0.03); --badge-bg: #D92D20;
   --focus: #2563EB; --focus-soft: rgba(37,99,235,0.22);
   --pop-bg: #FFFFFF; --pop-line: rgba(11,11,13,0.12); --pop-sh: 0 8px 24px rgba(16,16,24,0.14);
@@ -189,7 +189,8 @@ select option { background: var(--s1); color: var(--t1); }
 .banner .btn { vertical-align: middle; margin-left: var(--sp-1); }
 .banner.info { background: var(--gray); border-color: var(--line2); } /* a neutral notice (no error), on the page or inside a card */
 .orb { width: 36px; height: 36px; flex: none; border-radius: 50%; background: var(--ai-fill); display: flex; align-items: center; justify-content: center; box-shadow: 0 0 0 3px rgba(96,150,255,0.18); }
-.mark { width: 34px; height: 34px; flex: none; border-radius: 10px; background: var(--mark-bg); display: flex; align-items: center; justify-content: center; }
+.logo { display: inline-flex; align-items: flex-end; gap: 8px; color: var(--t1); } .logo svg { flex: none; display: block; fill: currentColor; overflow: visible; }
+.mark { fill: currentColor; } .mark .bead { fill: var(--bead); transform-box: fill-box; }
 /* profit chart: bars from a zero line, losses below it */
 .chartwrap { position: relative; flex: 1; display: flex; flex-direction: column; }
 .chartwrap .plot { flex: 1; width: 100%; margin: 0 auto; display: flex; flex-direction: column; gap: var(--sp-2); }

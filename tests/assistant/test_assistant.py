@@ -79,6 +79,12 @@ with sync_playwright() as p:
     ad = T('product_stats', {'sku_ids': ['1002'], 'period': 'd30', 'at_price': 250000})['товары'][0]['при_цене']; bst = ad['если_продажа_с_бустом']
     check('what_if_with_ads', near(bst['прибыль_с_продажи'], ad['прибыль_с_продажи'] - bst['списание']) and abs(bst['списание'] - 250000 * bst['средняя_ставка_проц'] / 100) <= 150, ad)
     check('past_period_marked', 'период_уже_закончился' in T('ads_report', {'period': 'last'}) and 'период_уже_закончился' not in T('ads_report', {'period': 'd30'}) and 'период_уже_закончился' not in T('sales_summary', {'period': 'yesterday'}), '')
+    for tool, inp, rows in (('period_change', {'period': 'last'}, 'товары_больше_всего_повлияли'), ('ads_report', {'period': 'last'}, 'товары'), ('product_stats', {'sku_ids': all5_, 'period': 'last'}, 'итоги_по_товарам_все_варианты')):
+        o = T(tool, inp); n = [x.get('сейчас_за_30_дней') for x in o[rows]]
+        check(f'past_with_now_{tool}', any(n) and all(x is None or x['вывод'] for x in n), n)
+        check(f'present_without_now_{tool}', not any('сейчас_за_30_дней' in x for x in T(tool, {**inp, 'period': 'd30'})[rows]), '')
+    nw = T('product_stats', {'sku_ids': all5_, 'period': 'last'})['итоги_по_товарам_все_варианты'][0]['сейчас_за_30_дней']; r3 = truth('d30')['by']['106']
+    check('now_is_true', nw['продано_шт'] == r3['units'] and near(nw['средняя_цена_продажи'], r3['revenue'] / r3['units']) and near(nw['прибыль_с_одной_продажи'], r3['profit'] / r3['units']), (nw, r3))
     pl = T('stock', {'max_days': 30})['запас_и_заказ']; check('frozen_counted', pl['неликвид_позиций'] >= len([x for x in pl['неликвид'] if isinstance(x, dict)]) and pl['неликвид_совсем_без_продаж_30_дней']['позиций'] <= pl['неликвид_позиций'], pl)
     f = T('find_products', {'query': 'кольцо matt', 'limit': 2})
     check('find_says_how_many', f['найдено'] == 5 and f['показано'] == 2 and len(f['товары']) == 2, f)

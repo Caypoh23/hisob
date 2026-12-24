@@ -1,17 +1,17 @@
 // Инструменты помощника. Модель просит данные — браузер считает их по загруженным данным Uzum теми же функциями,
 // что и страницы кабинета. Поэтому цифры в ответе совпадают с кабинетом, а таблицы в чате строит код, не модель.
-import { S, ensureFrom, rangeLabel } from './app.js?v=56';
-import { ownCosts, adMonth, stockRows } from './money.js?v=56';
-import * as C from './calc.js?v=56';
-import * as RV from './reviews.js?v=56';
-import * as ADS from './ads.js?v=56';
-import { fs } from './ui.js?v=56';
+import { S, ensureFrom, rangeLabel } from './app.js?v=57';
+import { ownCosts, adMonth, stockRows } from './money.js?v=57';
+import * as C from './calc.js?v=57';
+import * as RV from './reviews.js?v=57';
+import * as ADS from './ads.js?v=57';
+import { fs } from './ui.js?v=57';
 
 const DAY = C.DAY;
 // «Остатки» in numbers: money in goods, slow goods, the nearest orders to the supplier.
 function stockPlan() {
   const { st, orders, held } = stockRows(), sum = l => l.reduce((a, h) => a + (h.value || 0), 0), slow = held.filter(h => h.slow);
-  return { денег_в_остатках: r0(sum(held)), если_продать_весь_остаток: sellOut(S.skus), без_закупки_позиций: held.filter(h => h.value === null).length, в_неликвиде: r0(sum(slow)), неликвид_позиций: slow.length, неликвид_совсем_без_продаж_30_дней: { позиций: slow.filter(h => !h.units).length, заморожено: r0(sum(slow.filter(h => !h.units))) }, ...(slow.length > 12 ? { неликвид_показано: 12 } : {}), неликвид: slow.sort((a, b) => (b.value || 0) - (a.value || 0)).slice(0, 12).map(h => ({ товар: pname(h.sku), остаток_шт: h.stock, заморожено: r0(h.value), продано_за_30_дней: h.units, хватит_дней: h.e && h.e.days !== null && h.e.days !== undefined ? Math.round(h.e.days) : null })),
+  return { денег_в_остатках: r0(sum(held)), если_продать_весь_остаток: sellOut(S.skus), без_закупки_позиций: held.filter(h => h.value === null).length, в_неликвиде: r0(sum(slow)), неликвид_позиций: slow.length, неликвид_совсем_без_продаж_30_дней: { позиций: slow.filter(h => !h.units).length, заморожено: r0(sum(slow.filter(h => !h.units))), какие: slow.filter(h => !h.units).slice(0, 15).map(h => `${pname(h.sku)} — ${h.stock} шт`) }, ...(slow.length > 12 ? { неликвид_показано: 12 } : {}), неликвид: slow.sort((a, b) => (b.value || 0) - (a.value || 0)).slice(0, 12).map(h => ({ товар: pname(h.sku), остаток_шт: h.stock, заморожено: r0(h.value), продано_за_30_дней: h.units, хватит_дней: h.e && h.e.days !== null && h.e.days !== undefined ? Math.round(h.e.days) : null })),
     срок_поставки_дней: st.lead, срок_указал_продавец: st.own, пора_заказать_сейчас: (l => ({ позиций: l.length, шт: l.reduce((a, o) => a + (o.qty || 0), 0), сумма: r0(l.reduce((a, o) => a + (o.cost || 0), 0)) }))(orders.filter(o => o.due)), ...(orders.length > 10 ? { заказать_всего_позиций: orders.length, показано: 10 } : {}), заказать: orders.slice().sort((a, b) => a.date - b.date).slice(0, 10).map(o => ({ товар: pname(o.sku), дата: ymd(o.date), пора: o.due, сколько_шт: o.qty, сумма: r0(o.cost) })) };
 }
 const r0 = v => (v === null || v === undefined || !Number.isFinite(v) ? null : Math.round(v));
@@ -44,7 +44,24 @@ async function period(p) {
   if (!P.error) P.prevOk = !!S.loadedFrom && P.pf >= S.loadedFrom;
   return P;
 }
-const pinfo = P => ({ период: P.label, с: P.с, по: P.по, ...(P.t < C.startOfDay(Date.now()) - DAY ? { период_уже_закончился: 'это прошлое: прежде чем советовать, что делать сейчас, возьми те же данные за d30 и скажи, осталась ли проблема' } : {}) });
+// A question about a past month is often followed by advice. The model takes the past for the present, so next to the past
+// figures the cabinet puts the last 30 days of the same product and says itself whether the problem is still there.
+const isOver = P => P.t < C.startOfDay(Date.now()) - DAY;
+let nowCache = { src: null, day: null, m: null };
+function nowOf(pid) {
+  const day = C.startOfDay(Date.now());
+  if (nowCache.src !== S.fin || nowCache.day !== day) {
+    const [f, t] = C.rangeOf({ key: 'd30' }), m = new Map();
+    for (const r of C.perSku(S.fin, f, t).values()) { const k = pidOf(r); if (!m.has(k)) m.set(k, []); m.get(k).push(r); }
+    nowCache = { src: S.fin, day, m, ads: new Map(ADS.adsReport(f, t).products.filter(g => g.productId).map(g => [String(g.productId), g])) };
+  }
+  const t = addUp(nowCache.m.get(String(pid)) || []), g = nowCache.ads.get(String(pid));
+  if (!t.units) return { продано_шт: 0, вывод: 'за последние 30 дней не продавался' };
+  const one = t.profit / t.units, after = g && Number.isFinite(g.after) ? g.after : null, bad = one <= 0 || (after !== null && after <= 0);
+  return { продано_шт: t.units, средняя_цена_продажи: r0(t.revenue / t.units), прибыль_с_одной_продажи: r0(one), ...(after !== null ? { с_рекламной_продажи_остаётся: r0(after) } : {}),
+    вывод: t.noPurchase ? 'нет закупки — прибыль не посчитать' : bad ? 'проблема осталась' : 'сейчас в плюсе: прошлую проблему решать не нужно' };
+}
+const pinfo = P => ({ период: P.label, с: P.с, по: P.по, ...(isOver(P) ? { период_уже_закончился: 'это прошлое. Советы — только по полю сейчас_за_30_дней; если там «сейчас в плюсе», скажи, что проблема прошла, и не советуй её решать' } : {}) });
 
 // ---------- поиск товаров (русский, узбекский, латиница, опечатки) ----------
 const CYR = { а: 'a', б: 'b', в: 'v', г: 'g', д: 'd', е: 'e', ё: 'e', ж: 'j', з: 'z', и: 'i', й: 'y', к: 'k', л: 'l', м: 'm', н: 'n', о: 'o', п: 'p', р: 'r', с: 's', т: 't', у: 'u', ф: 'f', х: 'x', ц: 's', ч: 'ch', ш: 'sh', щ: 'sh', ъ: '', ы: 'i', ь: '', э: 'e', ю: 'yu', я: 'ya', ў: 'o', қ: 'k', ғ: 'g', ҳ: 'x' };
@@ -292,7 +309,7 @@ const RUN = {
     const whole = [...pids].slice(0, 10).map(pid => {
       const p = productTotal(pid, cur, prev), rest = p.skus.filter(x => !ids.includes(String(x.skuId))).map(x => ({ x, r: cur.get(C.skuKey(x.skuId)) || EMPTY })).filter(y => y.r.units || y.r.returns).sort((x, y) => y.r.units - x.r.units);
       const feat = byFeature(p.rows), order = p.rows.filter(r => r.units > 0 && r.sku).sort((x, y) => y.units - x.units);
-      return { ...p.row, если_продать_весь_остаток: sellOut(p.skus), ...(order.length > 1 ? { варианты_по_продажам_от_большего: order.slice(0, 15).map((r, i) => `${i + 1}. ${vlabel(r.sku)} — ${r.units}`) } : {}), ...(feat.length ? { по_цвету_и_размеру: feat } : {}), ...(rest.length ? { другие_варианты_товара: rest.map(y => ({ вариант: vlabel(y.x), sku_id: String(y.x.skuId), продано_шт: y.r.units, выручка: r0(y.r.revenue), возвраты_шт: y.r.returns })) } : {}) };
+      return { ...p.row, ...(isOver(P) ? { сейчас_за_30_дней: nowOf(pid) } : {}), если_продать_весь_остаток: sellOut(p.skus), ...(order.length > 1 ? { варианты_по_продажам_от_большего: order.slice(0, 15).map((r, i) => `${i + 1}. ${vlabel(r.sku)} — ${r.units}`) } : {}), ...(feat.length ? { по_цвету_и_размеру: feat } : {}), ...(rest.length ? { другие_варианты_товара: rest.map(y => ({ вариант: vlabel(y.x), sku_id: String(y.x.skuId), продано_шт: y.r.units, выручка: r0(y.r.revenue), возвраты_шт: y.r.returns })) } : {}) };
     });
     const wi = out.map(x => x.при_цене).filter(x => x && Number.isFinite(x.прибыль_с_продажи)).map(x => x.прибыль_с_продажи);
     return { ...pinfo(P), ...(wi.length ? { при_цене_все_варианты: { ...(cutBy !== null ? { скидка_проц: cutBy, примечание_о_скидке: 'от нынешней цены каждого варианта' } : { цена: X }), прибыль_с_продажи_от: Math.min(...wi), прибыль_с_продажи_до: Math.max(...wi), если_продать_столько_же_как_за_30_дней: { продано_шт: same.units, прибыль_по_нынешней_цене: r0(same.now), прибыль_по_новой: r0(same.then), разница: r0(same.then - same.now) }, примечание: 'сколько штук купят по этой цене на самом деле, неизвестно' } } : {}), итоги_по_товарам_все_варианты: whole, ...(pids.size > 1 ? { итого_по_запрошенным_sku: totalOf(addUp(sum1)) } : {}), ...(asked.length > ids.length ? { не_вошли_в_ответ_sku: asked.length - ids.length } : {}),
@@ -504,7 +521,7 @@ const RUN = {
       итоги: { выручка: pair(a.revenue, b.revenue), чистая_прибыль: pair(a.net, b.net), маржа_проц: { было: r1(b.netMargin), стало: r1(a.netMargin) }, заказов: pair(a.orderCount, b.orderCount), продано_шт: pair(a.units, b.units), расходы_uzum: pair(a.expenses, b.expenses) },
       из_чего_изменение_чистой_прибыли: { прибыль_товаров: r0(dProd), расходы_uzum: r0(-dExp), итого: r0(a.net - b.net) },
       товары_больше_всего_повлияли: top.map(x => ({ товар: x.g.title, изменение_прибыли: r0(x.d), прибыль: { было: r0(x.g.p.profit), стало: r0(x.g.c.profit) }, продано_шт: { было: x.g.p.units, стало: x.g.c.units },
-        ...(x.vol !== null ? { из_за_количества: r0(x.vol), из_за_прибыли_с_продажи: r0(x.per) } : {}), признаки: x.sig })),
+        ...(x.vol !== null ? { из_за_количества: r0(x.vol), из_за_прибыли_с_продажи: r0(x.per) } : {}), признаки: x.sig, ...(isOver(P) ? { сейчас_за_30_дней: nowOf(x.g.pid) } : {}) })),
       ...(rows.length > 6 ? { остальные_товары_вместе: r0(rest) } : {}),
       расходы_uzum_по_статьям: Object.keys({ ...e0, ...e1 }).map(k => ({ статья: k, было: r0(e0[k] || 0), стало: r0(e1[k] || 0) })).sort((x, y) => Math.abs(y.стало - y.было) - Math.abs(x.стало - x.было)).slice(0, 5) };
   },
@@ -518,6 +535,7 @@ const RUN = {
     const note = 'списания уже вычтены в «Расходах Uzum» и в чистой прибыли; прибыль с продажи (1 шт) — по закупке и выплате Uzum этой продажи';
     if (s) return R.товары.length ? { ...pinfo(P), ...R.товары[0], реклама_магазина_всего: R.потрачено_всего, примечание: note } : { ...pinfo(P), товар: s.title, реклама: 'у этого товара списаний за Буст за период нет', реклама_магазина_всего: R.потрачено_всего };
     const m = adMonth();
+    if (isOver(P)) R.товары = R.товары.map(x => ({ ...x, ...(x.product_id ? { сейчас_за_30_дней: nowOf(x.product_id) } : {}) }));
     return { ...pinfo(P), ...R, ...(m.limit ? { лимит_на_этот_месяц: { лимит: r0(m.limit), потрачено_с_начала_месяца: r0(m.spent), проц: r0(m.share) } } : {}), примечание: note };
   },
 

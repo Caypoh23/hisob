@@ -1,12 +1,12 @@
 // «Конкуренты»: what the browser extension (extension/) has remembered from Uzum Market pages the seller opened himself.
 // The history is kept by the extension in this browser; this page asks for it through extension/bridge.js.
 // Only the pairs «competitor — my product» are kept here, in localStorage.
-import { S, render, dtable, col, head } from './app.js?v=56';
-import * as M from './marketcalc.js?v=56';
-import * as C from './calc.js?v=56';
-import { esc, fs, fm, fp, plural, dateDM, timeHM, ico, thumb, table, toast, ask } from './ui.js?v=56';
+import { S, render, dtable, col, head } from './app.js?v=57';
+import * as M from './marketcalc.js?v=57';
+import * as C from './calc.js?v=57';
+import { esc, fs, fm, fp, plural, dateDM, timeHM, ico, thumb, table, toast, ask } from './ui.js?v=57';
 
-export const EXT_VERSION = '1.0.0', ZIP = 'extension/hisob-extension.zip';
+export const EXT_VERSION = '1.0.1', ZIP = 'extension/hisob-extension.zip';
 const PAIRS = 'hisob.rivals', X = { data: null, err: '', tab: 'products', mine: '' };
 const installed = () => document.documentElement.dataset.hisobExt || '';
 const older = (a, b) => { const x = a.split('.').map(Number), y = b.split('.').map(Number); for (let i = 0; i < 3; i++) if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) < (y[i] || 0); return false; };

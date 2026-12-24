@@ -13,37 +13,25 @@ FILES = ["manifest.json", "worker.js", "marketcalc.js", "reader.js", "panel.js",
 
 
 def icon(size):
-    """The Hisob mark, lime on black, drawn with 8x8 samples a pixel (no image library needed)."""
-    k, n = 24 / size, 8
-    lime, black = (200, 245, 60), (11, 11, 13)
+    """The Hisob mark on its black tile (the shapes of tools/brand/build.py), drawn with 8x8 samples a pixel."""
+    k, n = 32 / size, 8
+    lime, black, white = (200, 245, 60), (11, 11, 13), (255, 255, 255)
 
     def rounded(x, y, x0, y0, x1, y1, r):
         cx, cy = min(max(x, x0 + r), x1 - r), min(max(y, y0 + r), y1 - r)
         return x0 <= x <= x1 and y0 <= y <= y1 and (x - cx) ** 2 + (y - cy) ** 2 <= r * r
 
-    def mark(x, y):
-        # the mark takes 64% of the tile
-        x, y = (x - 12) / 0.68 + 12, (y - 12) / 0.68 + 12
-        if rounded(x, y, 4, 2.5, 8.6, 21.5, 2.3) or (x - 16.9) ** 2 + (y - 4.4) ** 2 <= 2.5 ** 2:
-            return True
-        if x >= 14.6 and 14.2 <= y <= 19.2 and x <= 19.2 or (x - 16.9) ** 2 + (y - 19.2) ** 2 <= 2.3 ** 2:
-            return True
-        ex, ey = (x - 11.6), (y - 14.2)  # the arch: a ring between two ellipses, its upper half
-        return ey <= 0 and (ex / 7.6) ** 2 + (ey / 6.9) ** 2 <= 1 and (ex / 3.0) ** 2 + (ey / 2.3) ** 2 >= 1
+    def colour(x, y):
+        if (x - 16) ** 2 + (y - 17.25) ** 2 <= 3.25 ** 2:
+            return lime
+        return white if rounded(x, y, 7, 6, 12, 26, .9) or rounded(x, y, 20, 14, 25, 26, .9) else black
 
     rows = []
     for py in range(size):
         row = bytearray([0])
         for px in range(size):
-            tile = lit = 0
-            for i in range(n):
-                for j in range(n):
-                    x, y = (px + (i + .5) / n) * k, (py + (j + .5) / n) * k
-                    if rounded(x, y, 0, 0, 24, 24, 6.4):
-                        tile += 1
-                        lit += mark(x, y)
-            f = lit / tile if tile else 0
-            row += bytes(round(b + (a - b) * f) for a, b in zip(lime, black)) + bytes([round(255 * tile / n / n)])
+            hit = [colour(x, y) for i in range(n) for j in range(n) for x, y in [((px + (i + .5) / n) * k, (py + (j + .5) / n) * k)] if rounded(x, y, 0, 0, 32, 32, 7.4)]
+            row += bytes(round(sum(c[q] for c in hit) / len(hit)) if hit else 0 for q in range(3)) + bytes([round(255 * len(hit) / n / n)])
         rows.append(bytes(row))
     chunk = lambda t, d: struct.pack(">I", len(d)) + t + d + struct.pack(">I", zlib.crc32(t + d))
     return b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", size, size, 8, 6, 0, 0, 0)) + chunk(b"IDAT", zlib.compress(b"".join(rows), 9)) + chunk(b"IEND", b"")

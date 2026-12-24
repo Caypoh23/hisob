@@ -7,11 +7,11 @@
 // Что с этим делать (список дел, кого рекламировать, журнал ставок, Буст в топ) — в adplan.js.
 // Второе: подбор ключевых фраз и минус-слов для рекламы в поиске (ответ модели через api.ai) — чистые списки,
 // готовые для вставки в кабинет Uzum.
-import { S } from './app.js?v=56';
-import { adTarget, rulesKey } from './adrules.js?v=56';
-import * as C from './calc.js?v=56';
-import { api } from './api.js?v=56';
-import { esc, fs, plural, ico, toast } from './ui.js?v=56';
+import { S } from './app.js?v=57';
+import { adTarget, rulesKey } from './adrules.js?v=57';
+import * as C from './calc.js?v=57';
+import { api } from './api.js?v=57';
+import { esc, fs, plural, ico, toast } from './ui.js?v=57';
 
 const pname = s => s.title + (s.variant ? ' · ' + s.variant : '');
 const r0 = v => (v === null || v === undefined || !Number.isFinite(v) ? null : Math.round(v));
