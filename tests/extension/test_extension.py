@@ -29,7 +29,7 @@ def pdp(pid, title, skus, week='', orders=4000):
     return {'week': week, 'pinia': {'pdp': {'product': {'id': pid, 'title': title, 'rating': 4.1, 'feedbackQuantity': 860, 'ordersAmount': orders, 'photos': [{'high': 'https://images.uzum.uz/a/t_product_540_high.jpg', 'low': 'https://images.uzum.uz/a/t_product_240_low.jpg'}],
             'category': {'id': 12980, 'title': 'Беспроводные наушники'}, 'seller': {'id': 102091, 'title': 'NEWW', 'url': 'neww', 'rating': 4.2}}, 'localizableTitle': {'titleRu': title, 'titleUz': 'x'}, 'skuList': skus}}, 'data': {}}
 def card(pid, price, ad=False, title='', grp=None):
-    return {'productId': pid, 'skuGroupId': grp or pid, 'title': title or f'Товар {pid}', 'photos': ['https://images.uzum.uz/b/t_product_540_high.jpg'], 'prices': {'sell': {'amount': price - 1}, 'seller': {'amount': price}}, 'promotion': {'bidId': None, 'advCpoId': 'x' if ad else None}, 'feedback': {'quantity': 10, 'rating': 4.5}}
+    return {'productId': pid, 'skuGroupId': grp or pid, 'title': title or f'Товар {pid}', 'skuId': grp or pid, 'photos': ['https://images.uzum.uz/b/t_product_540_high.jpg'], 'prices': {'sell': {'amount': price - 1}, 'seller': {'amount': price}}, 'promotion': {'bidId': None, 'advCpoId': 'x' if ad else None}, 'feedback': {'quantity': 10, 'rating': 4.5}}
 
 def main():
     state = {}  # path → html
@@ -130,10 +130,13 @@ def main():
         # 8. a category page (24 a page): the goods of page 1 are not written down as page 2
         CAT = '/ru/category/naushniki-10144'; items = [card(2000 + i, 5000) for i in range(24)]
         state[CAT] = NUXT % ('Наушники от 1 сум', 'c', json.dumps({'pinia': {'productListPage': {'isLoading': False, 'pagesize': 24, 'sidebarFilter': {'selectedFilters': '', 'sorting': ''}, 'unitData': {'totalProducts': 20104, 'currentCategory': {'id': 10144, 'title': 'Наушники'}, 'products': items}}}}, ensure_ascii=False))
+        # the screen holds every card, the memory only the first page — as on the live site
+        cards = lambda a, b, old='': ''.join(f'<a class="product-card" title="Карта {i}" href="/ru/product/x-{i}?skuId={i}"><img src="https://images.uzum.uz/c/t_product_540_high.jpg"><span data-test-id="product-card__actual-price">35\u00a0640</span><span>↓71%</span><span data-test-id="product-card__old-price">{old}</span><span data-test-id="product-card__rating">4.4</span><span data-test-id="product-card__rating">(1\u00a0096 отзывов)</span>{"<i>Реклама</i>" if i == a else ""}</a>' for i in range(a, b))
+        state[CAT] = state[CAT].replace('</div><script>', '</div><main>' + ''.join(f'<a class="product-card" href="/ru/product/x-{2000 + i}?skuId={2000 + i}">1</a>' for i in range(24)) + '</main><script>')
         u.bring_to_front(); u.goto('https://uzum.uz' + CAT); u.wait_for_timeout(2500); u.evaluate("history.pushState({}, '', '?currentPage=2')"); u.wait_for_timeout(2500)
         check('late_page_not_mixed', len(store()['q:category:10144']['days'][-1]['items']) == 24, len(store()['q:category:10144']['days'][-1]['items']))
-        u.evaluate("x => { __state.pinia.productListPage.unitData = { ...__state.pinia.productListPage.unitData, products: x }; }", [card(3000 + i, 5000) for i in range(24)]); u.wait_for_timeout(2500)
-        it = store()['q:category:10144']['days'][-1]['items']; check('second_page_saved', len(it) == 48 and it['25'][0] == 3000)
+        u.evaluate("h => document.querySelector('main').insertAdjacentHTML('beforeend', h)", cards(3000, 3012, '36\u00a0000') + cards(3012, 3024, '125\u00a0000')); u.wait_for_timeout(2500)
+        it = store()['q:category:10144']['days'][-1]['items']; check('second_page_saved', len(it) == 48 and it['1'] == [2000, 5000, 10, 4.5, 0] and it['25'] == [3000, 36000, 1096, 4.4, 1] and it['37'][1] == 35640, [len(it), it.get('1'), it.get('25'), it.get('37')])
 
         # 9. it only reads: no requests of its own to Uzum
         own_req = [x for x in asked if x[0] not in ('document', 'image')]; check('no_requests_to_uzum', not own_req, own_req[:5])

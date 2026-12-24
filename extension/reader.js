@@ -9,6 +9,17 @@
   const small = u => (typeof u === 'string' ? u.replace(/t_product_\d+_(high|low)/, 't_product_240_low') : '');
   const text = v => (typeof v === 'string' ? v.replace(/\s+/g, ' ').trim().slice(0, 200) : '');
 
+  const int = t => { const m = String(t || '').replace(/[\s\u00a0\u202f]/g, '').match(/\d+/); return m ? +m[0] : null; };
+
+  // A card on the screen. After «Показать ещё» a category keeps only its first goods in memory, the rest are only here.
+  // Its two prices: with the seller's discount the second one is the old price, with Uzum's card discount — the seller's.
+  function fromCard(a) {
+    const q = k => { const e = a.querySelector(`[data-test-id="product-card__${k}"]`); return e ? e.textContent : ''; }, href = a.getAttribute('href') || '', m = href.match(/\/product\/(?:[^?]*-)?(\d+)(?:\?|$)/); if (!m) return null;
+    const now = int(q('actual-price')), old = int(q('old-price')), pct = int((a.textContent.match(/↓\s*(\d+)\s*%/) || [])[1]), isOld = old && pct > 1 && Math.abs((1 - now / old) * 100 - pct) <= 1.5;
+    const rt = [...a.querySelectorAll('[data-test-id="product-card__rating"]')].map(e => e.textContent.trim()), r = rt.map(t => t.match(/^\d(?:[.,]\d)?$/)).find(Boolean), rv = rt.map(t => t.match(/\(([\d\s\u00a0]+)/)).find(Boolean), img = a.querySelector('img');
+    return { id: +m[1], sku: int((href.match(/skuId=(\d+)/) || [])[1]), title: text(a.title), price: old && !isOld ? old : now, rating: r ? parseFloat(r[0].replace(',', '.')) : null, reviews: rv ? int(rv[1]) : null, ad: /Реклама|Reklama/.test(a.textContent), img: small(img && img.src) };
+  }
+
   // The storefront has two builds: product, category and shop pages (Vue 3 / Nuxt) and search (Vue 2).
   function nuxt() {
     const el = document.querySelector('#__nuxt'), app = el && el.__vue_app__; if (!app) return null;
@@ -54,19 +65,26 @@
     if (!search && !cat) return null;
     if ([...q.keys()].some(k => !PLAIN.test(k) && q.get(k))) return null;
     const st = x ? null : vuex(), box = x ? x.pinia.productListPage : st && st.filters && st.filters.initData; if (!box || filtered(box.sidebarFilter)) return null;
-    const u = un(box.unitData); let items = u && u.products; if (!Array.isArray(items) || !items.length) return null;
+    const u = un(box.unitData); const items = u && u.products; if (!Array.isArray(items) || !items.length) return null;
     const words = text(q.get('query')); if (search && !words) return null;
     const cur = un(u.currentCategory) || {}; if (cat && cur.id && String(cur.id) !== cat[1]) return null; // still the previous category
     const page = Math.max(1, parseInt(q.get('currentPage'), 10) || 1), size = n(+un(box.pagesize)) || (search ? 48 : 24);
     // after «Показать ещё» one build keeps only the new page, the other the whole list
-    const offset = items.length > size ? 0 : (page - 1) * size;
+    const goods = items.map(p => ({ id: n(p.productId), sku: n(p.skuId), title: text(p.title), price: amount(p.prices && p.prices.seller) ?? amount(p.prices && p.prices.sell), rating: n(p.feedback && p.feedback.rating), reviews: n(p.feedback && p.feedback.quantity), ad: !!(p.promotion && (p.promotion.bidId || p.promotion.advCpoId)), img: small(p.photos && p.photos[0]) }));
+    // a category: the order is taken from the screen, exact numbers from memory where they are there
+    if (x) {
+      const cards = [...document.querySelectorAll('a.product-card')].map(fromCard).filter(Boolean), known = new Map(goods.map(p => [p.id + ':' + p.sku, p]));
+      if (cards.length) goods.splice(0, goods.length, ...cards.map(c => known.get(c.id + ':' + c.sku) || c));
+    }
+    // the list may hold several pages («Показать ещё»), the address names the last of them
+    const offset = Math.max(0, page - Math.ceil(goods.length / size)) * size;
     // the address changes before the goods arrive: the old page's goods must not be written down as the new page's
     if (un(box.isLoading) === true) return null;
-    const ids = items.map(p => p.productId + ':' + p.skuGroupId).join(), key = search ? words.toLowerCase() : cat[1];
+    const ids = goods.map(p => p.id + ':' + p.sku).join(), key = search ? words.toLowerCase() : cat[1];
     if (last && last.key === key && last.offset !== offset && last.ids === ids) return null;
     last = { key, offset, ids };
     return { kind: 'list', type: search ? 'search' : 'category', key, title: search ? words : text(cur.title) || document.title.split(/ от | dan /)[0].slice(0, 80), url: location.origin + path + (search ? '?query=' + encodeURIComponent(words) : ''), total: n(u.totalProducts), offset,
-      items: items.slice(0, 240).map(p => ({ id: n(p.productId), title: text(p.title), price: amount(p.prices && p.prices.seller) ?? amount(p.prices && p.prices.sell), rating: n(p.feedback && p.feedback.rating), reviews: n(p.feedback && p.feedback.quantity), ad: !!(p.promotion && (p.promotion.bidId || p.promotion.advCpoId)), img: small(p.photos && p.photos[0]) })).filter(p => p.id) };
+      items: goods.filter(p => p.id).slice(0, 240).map(({ sku, ...p }) => p) };
   }
 
   // A page is sent once it has settled (two equal looks in a row) and again only when it changes.
