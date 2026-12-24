@@ -1,16 +1,16 @@
 // «Помощник» в виде Telegram: список чатов (темы), переписка, меню бота, плавающее окно поверх кабинета.
 // Ответы даёт Claude Haiku через посредника Hisob. Цифры модель берёт инструментами из данных Uzum (tools.js),
 // таблицы рисует кабинет, грубые слова отсекаются до модели, а цену и заказы меняет только продавец кнопкой.
-import { S, doPrice, confirmOrders, errText } from './app.js?v=50';
-import * as C from './calc.js?v=50';
-import { api, auth } from './api.js?v=50';
-import { esc, fs, fp, timeHM, dateLong, ico, orb, toast, ask, plural, thumb } from './ui.js?v=50';
-import { TOOLS, STATUS, runTool, fit, searchProducts, parsePeriod, returnsAnalysis } from './tools.js?v=50';
-import { checkNumbers } from './numcheck.js?v=50';
-import * as ADS from './ads.js?v=50';
-import { widgetHtml, widgetTable, widgetTitle, prepare } from './widgets.js?v=50';
-import { hasMat, maskMat, MAT_REPLY } from './moderation.js?v=50';
-import * as RV from './reviews.js?v=50';
+import { S, doPrice, confirmOrders, errText } from './app.js?v=51';
+import * as C from './calc.js?v=51';
+import { api, auth } from './api.js?v=51';
+import { esc, fs, fp, timeHM, dateLong, ico, orb, toast, ask, plural, thumb } from './ui.js?v=51';
+import { TOOLS, STATUS, runTool, fit, searchProducts, parsePeriod, returnsAnalysis } from './tools.js?v=51';
+import { checkNumbers } from './numcheck.js?v=51';
+import * as ADS from './ads.js?v=51';
+import { widgetHtml, widgetTable, widgetTitle, prepare } from './widgets.js?v=51';
+import { hasMat, maskMat, MAT_REPLY } from './moderation.js?v=51';
+import * as RV from './reviews.js?v=51';
 
 // ---------------- хранение ----------------
 const KEY = 'hisob.chats', OLD = 'hisob.chat', FLOAT = 'hisob.float', LISTW = 'hisob.listw';
@@ -143,7 +143,7 @@ function msgHtml(c, m, i) {
 function checkLine(m) {
   if (!m.check || m.err || m.mod || (!m.check.ok && !m.check.bad.length)) return '';
   if (m.check.bad.length) return `<span class="b-check bad">${ico('info', 14)}<span>Нет в данных Uzum: ${esc(m.check.bad.join('; '))}. Не опирайтесь на ${m.check.bad.length > 1 ? 'эти числа' : 'это число'} без проверки.</span></span>`;
-  return `<span class="b-check" title="Каждое число в ответе кабинет нашёл в данных Uzum или пересчитал сам">${ico('check', 14, 'currentColor', 2.2)}<span>Числа сверены с данными Uzum</span></span>`;
+  return `<span class="b-check" title="Кабинет нашёл числа этого ответа в данных Uzum или пересчитал их сам. Выводы и советы — мнение помощника">${ico('check', 14, 'currentColor', 2.2)}<span>Числа есть в данных Uzum</span></span>`;
 }
 const HELLO = `<div class="b-in tail hello"><span class="b-txt"><b>Новый чат с Hisob AI</b>\nОтвечаю цифрами вашего магазина в Uzum: почему возвращают, что пополнить, почему упала прибыль, окупается ли реклама. В «Меню» — готовые отчёты с фильтрами. Или напишите вопрос своими словами.</span></div>`;
 function msgsHtml(c) {
@@ -309,6 +309,8 @@ const SYSTEM = `Ты — Hisob AI, аналитик магазина прода�
 Откуда цифры
 - Любая цифра — из ДАННЫХ или ответа инструмента. Чего нет — запроси инструментом; нет и там — так и скажи.
 - Сам ничего не складывай, не вычитай и не дели: ты в этом ошибаешься. Все суммы, доли и сравнения уже посчитаны — итоги_по_товарам_все_варианты, итого_по_магазину, итого_по_показанным, итого, изменение_проц. Нет готовой суммы — вызови инструмент с нужными товарами и периодом или назови числа по отдельности.
+- Не пересчитывай строки («8 из 9 вариантов»): есть вариантов_с_продажами, вариантов_в_плюсе, вариантов_в_минусе. Цвет или размер целиком — по_цвету_и_размеру.
+- Почему прошлый период в минусе — сравнивай средняя_цена_продажи этого периода с безубыточной ценой, а не нынешнюю цену.
 - Товар без размера и цвета в вопросе («кольца Matt») — это все его варианты вместе: отвечай по итоги_по_товарам_все_варианты. Разбивку давай по всем вариантам с продажами и рядом — готовый итог.
 - «N из M» о возвратах: N — возвраты_шт, M — выдано_шт (продано + возвращено), не продано_шт.
 - Продавец сомневается, просит проверить или пересчитать — вызови инструмент снова и ответь по нему одной фразой: «Проверил по данным Uzum: …». Не извиняйся и не говори, что ошибся, если инструмент подтвердил число. Если раньше прозвучало неверное — назови верное и из чего оно складывается, без оправданий.
@@ -323,7 +325,9 @@ const SYSTEM = `Ты — Hisob AI, аналитик магазина прода�
 - Не показывай продавцу sku_id, product_id и названия инструментов.`;
 
 // Internal ids mean nothing to the seller: «(skuId 680703)», «sku_id: 680703» are cut from answers.
-export const cleanIds = t => t.replace(/\s*\((?:sku[ _-]?id|id sku|productId|product_id)\s*[:=—-]?\s*\d+\)/gi, '').replace(/,?\s*\b(?:sku[ _-]?id|productId|product_id)\s*[:=—-]?\s*\d+/gi, '').replace(/^[,\s]+/, '');
+// «(артикул 680703)» goes only when the number is an id: a seller's own article stays.
+const dropIds = t => t.replace(/\s*\((?:артикул|арт\.?|код|товар|ID|№)\s*[:№]?\s*(\d{4,})\)/gi, (m, n) => (S.skuMap.has(n) && String((S.skuMap.get(n) || {}).code) !== n ? '' : m));
+export const cleanIds = t => dropIds(t).replace(/\s*\((?:sku[ _-]?id|id sku|productId|product_id)\s*[:=—-]?\s*\d+\)/gi, '').replace(/,?\s*\b(?:sku[ _-]?id|productId|product_id)\s*[:=—-]?\s*\d+/gi, '').replace(/^[,\s]+/, '');
 async function dataBlock(question, c) {
   const r0 = v => (v === null || v === undefined || !Number.isFinite(v) ? null : Math.round(v));
   const [rf, rt] = C.rangeOf(S.range), d = t => new Date(t).toLocaleDateString('ru-RU', { timeZone: 'Asia/Tashkent' });

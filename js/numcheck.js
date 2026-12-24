@@ -62,11 +62,13 @@ function tol(f) {
 const near = (f, x) => Math.abs(f.value - Math.abs(x)) <= tol(f);
 
 // Numbers of an object: values and the ones inside its strings («Не подошёл размер — 5»).
+const ID = /^(?:sku_id|sku_ids|product_id|пример_sku_id|штрихкод)$/;
+function ids(o, set) { if (o && typeof o === 'object') for (const [k, v] of Object.entries(o)) { if (ID.test(k)) [].concat(v).forEach(x => set.add(Number(x))); else ids(v, set); } }
 function collect(o, set) {
   if (typeof o === 'number') { if (Number.isFinite(o)) set.add(Math.abs(o)); return; }
   if (typeof o === 'string') { for (const m of o.matchAll(NUM)) { const v = Number(m[0].replace(new RegExp(`[${SP}]`, 'g'), '').replace(',', '.')); if (Number.isFinite(v)) set.add(v); } return; }
   if (Array.isArray(o)) { o.forEach(x => collect(x, set)); return; }
-  if (o && typeof o === 'object') for (const k of Object.keys(o)) if (!/^(?:sku_id|sku_ids|product_id|штрихкод)$/.test(k)) collect(o[k], set);
+  if (o && typeof o === 'object') for (const k of Object.keys(o)) if (!ID.test(k)) collect(o[k], set);
 }
 // Rows about one variant (size, colour), so that a number is not given to a neighbour. «neutral» — everything else.
 function byVariant(o, rows, neutral) {
@@ -74,7 +76,7 @@ function byVariant(o, rows, neutral) {
   if (!o || typeof o !== 'object') { collect(o, neutral); return; }
   const name = typeof o.вариант === 'string' ? o.вариант : typeof o.товар === 'string' && o.sku_id && o.товар.includes(' · ') ? o.товар.split(' · ').pop() : null;
   if (name && name.length >= 3 && !/^один вариант$/.test(name)) { const k = name.toLowerCase(); if (!rows.has(k)) rows.set(k, new Set()); collect(o, rows.get(k)); return; }
-  for (const k of Object.keys(o)) if (!/^(?:sku_id|sku_ids|product_id)$/.test(k)) byVariant(o[k], rows, neutral);
+  for (const k of Object.keys(o)) if (!ID.test(k)) byVariant(o[k], rows, neutral);
 }
 
 // The code does the sum itself: is this number a difference, a sum of two, a share, a change or a product of the numbers next to it?
@@ -94,8 +96,8 @@ const nice = v => v.toLocaleString('ru-RU', { maximumFractionDigits: 1 });
 // → { total, issues: [{ kind, text }] }: «unknown» is a number from nowhere, «ratio» — «10 из 30 (25%)», «owner» — a
 // neighbour's number, «draft» — a correction in the middle of a sentence.
 export function checkNumbers(text, { sources = [], asked = '', labels = [] } = {}) {
-  const known = new Set(), rows = new Map(), neutral = new Set(), issues = [], said = new Set();
-  sources.forEach(o => { collect(o, known); byVariant(o, rows, neutral); });
+  const known = new Set(), rows = new Map(), neutral = new Set(), issues = [], said = new Set(), idset = new Set();
+  sources.forEach(o => { ids(o, idset); collect(o, known); byVariant(o, rows, neutral); });
   const mine = figures(asked).map(f => f.value); mine.forEach(v => { known.add(v); neutral.add(v); });
   const inNames = new Set(); labels.forEach(l => collect(l, inNames)); // «17» is a size, «17 шт» is not
   const all = [...known], free = [...neutral], names = [...new Set([...labels, ...rows.keys()])].filter(l => l && l.length >= 2).sort((a, b) => b.length - a.length);
@@ -110,6 +112,7 @@ export function checkNumbers(text, { sources = [], asked = '', labels = [] } = {
     const rest = [];
     for (const f of F[n]) {
       if (!f.unit && f.mult === 1 && f.value <= 10) continue; // «три действия», «2 причины»
+      if (!f.unit && f.value >= 1000 && idset.has(f.value)) continue; // an id is not a figure
       total++;
       if (all.some(x => near(f, x))) good.push(f.value); else if (f.unit || !inNames.has(f.value)) rest.push(f);
       if (own && f.unit && all.some(x => near(f, x)) && !own.some(x => near(f, x)) && !derived(f, F[n].filter(g => g !== f).map(g => g.value))) add('owner', `${f.text} — это число не про «${owner[0]}»`);

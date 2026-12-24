@@ -42,6 +42,12 @@ with sync_playwright() as p:
         r = T('product_stats', {'sku_ids': ['1061', '1062'], 'period': key}); w = r['итоги_по_товарам_все_варианты'][0]
         check(f'whole_product_{key}', w['продано_шт'] == ring['units'] and near(w['выручка'], ring['revenue']) and near(w['прибыль_товара'], ring['profit']) and w['возвраты_шт'] == ring['returns'] and w['всего_вариантов'] == 5, (w, ring))
         check(f'other_variants_{key}', sum(x['за_период']['продано_шт'] for x in r['товары']) + sum(x['продано_шт'] for x in w.get('другие_варианты_товара', [])) == ring['units'], w)
+        G = {}
+        for name, n in ring['skus'].items():
+            for part in name.split(', '): G[part] = G.get(part, 0) + n
+        F = {x['признак']: x['продано_шт'] for x in w.get('по_цвету_и_размеру', [])}
+        check(f'colour_and_size_{key}', all(F[k] == G[k] for k in F) and {'Matt Black', 'Gold', '17', '18'} <= set(F), (F, G))
+        check(f'average_price_{key}', near(w['средняя_цена_продажи'], ring['revenue'] / ring['units']) and w['вариантов_в_плюсе'] + w['вариантов_в_минусе'] <= w['вариантов_с_продажами'] and w['средняя_цена_продажи'] == round(w['выручка'] / w['продано_шт']), w)
         check(f'issued_{key}', w['выдано_шт'] == ring['units'] + ring['returns'], w)
         t = T('top_products', {'period': key, 'limit': 3})
         check(f'top_shop_total_{key}', t['итого_по_магазину']['продано_шт'] == E['all']['units'] and near(t['итого_по_магазину']['выручка'], E['all']['revenue']) and t['итого_по_показанным']['продано_шт'] == sum(x['продано_шт'] for x in t['товары']), t)
@@ -80,7 +86,7 @@ with sync_playwright() as p:
     check('wrong_sum_sent_back', len(c) == 3 and 'Автоматическая проверка' in c[2]['messages'][-1]['content'] and f'{lost} шт' in c[2]['messages'][-1]['content'], (lost, total, known, len(c)))
     check('answer_is_right', f'{total} шт' in m['text'] and str(lost) not in m['text'] and m['check']['ok'], m)
     check('question_not_replaced', pg.locator('.tg-conv .b-out').count() == 1 and 'Автоматическая' not in pg.inner_text('.tg-conv'), '')
-    check('checked_line', 'Числа сверены с данными Uzum' in pg.locator('.tg-conv .b-in').last.inner_text())
+    check('checked_line', 'Числа есть в данных Uzum' in pg.locator('.tg-conv .b-in').last.inner_text())
     check('card_has_all_variants', pg.locator('.tg-conv .w .w-rank').count() == 5 and f'{total} шт' in pg.locator('.tg-conv .w .w-tiles').inner_text().replace('\xa0', ' '), pg.locator('.tg-conv .w').inner_text())
     if SHOTS: os.makedirs(SHOTS, exist_ok=True); pg.screenshot(path=SHOTS + '/checked.png')
 

@@ -31,6 +31,8 @@ fine('dates_sizes_periods', '1. С 26 сентября по 24 декабря 20
 fine('cause_in_text', 'Из-за размера вернули 17 шт.');
 fine('minus', 'Реклама: −204 700 сум, ставка 12,4%.');
 fine('asked_number', 'Цену 35 000 сум можно поставить.', { asked: 'а если 35 000?' });
+fine('id_is_not_a_figure', 'Проверьте товар 9003.');
+bads('unknown_plain', 'Проверьте товар 9 777.', 'unknown');
 fine('small_words', 'Есть 3 причины и 2 действия.');
 fine('uzbek_ok', "Jami 351 dona sotildi, daromad 17 550 000 so'm.");
 is('units', figures('351 шт, 6,3 млн сум, 25%, 1,5 п.п.').map(f => f.unit).join() === 'pcs,money,pct,pp', figures('351 шт, 6,3 млн сум, 25%, 1,5 п.п.'));
