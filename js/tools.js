@@ -1,11 +1,11 @@
 // Инструменты помощника. Модель просит данные — браузер считает их по загруженным данным Uzum теми же функциями,
 // что и страницы кабинета. Поэтому цифры в ответе совпадают с кабинетом, а таблицы в чате строит код, не модель.
-import { S, ensureFrom, rangeLabel } from './app.js?v=51';
-import { ownCosts, adMonth, stockRows } from './money.js?v=51';
-import * as C from './calc.js?v=51';
-import * as RV from './reviews.js?v=51';
-import * as ADS from './ads.js?v=51';
-import { fs } from './ui.js?v=51';
+import { S, ensureFrom, rangeLabel } from './app.js?v=52';
+import { ownCosts, adMonth, stockRows } from './money.js?v=52';
+import * as C from './calc.js?v=52';
+import * as RV from './reviews.js?v=52';
+import * as ADS from './ads.js?v=52';
+import { fs } from './ui.js?v=52';
 
 const DAY = C.DAY;
 // «Остатки» in numbers: money in goods, slow goods, the nearest orders to the supplier.
@@ -129,10 +129,16 @@ const siblings = pid => S.skus.filter(x => String(x.productId) === String(pid));
 // «ЧЕРН-R19», «Matt Black, 17» → colour and size apart: what several variants share is counted together, so that
 // «какой цвет продаётся лучше» has a ready answer.
 function byFeature(rows) {
-  const all = rows.filter(r => r.sku && r.sku.variant), m = new Map();
-  for (const r of all) for (const f of new Set(String(r.sku.variant).split(/\s*[,;|/]\s*|-(?=[A-ZА-ЯЁ0-9])/).map(x => x.trim()).filter(Boolean))) { if (!m.has(f)) m.set(f, []); m.get(f).push(r); }
-  return [...m].filter(([, l]) => l.length > 1 && l.length < all.length).map(([f, l]) => ({ f, l, t: addUp(l) })).sort((a, b) => b.t.units - a.t.units).slice(0, 14)
-    .map(({ f, l, t }) => ({ признак: f, вариантов: l.length, продано_шт: t.units, выручка: r0(t.revenue), прибыль_товара: r0(t.profit), возвраты_шт: t.returns, выдано_шт: t.units + t.returns, доля_возвратов_проц: t.units + t.returns ? r1(t.returns / (t.units + t.returns) * 100) : null }));
+  const parts = r => String(r.sku.variant).split(/\s*[,;|/]\s*|-(?=[A-ZА-ЯЁ0-9])/).map(x => x.trim()).filter(Boolean);
+  const all = rows.filter(r => r.sku && r.sku.variant), out = [], width = Math.max(0, ...all.map(r => parts(r).length));
+  for (let i = 0; i < Math.min(width, 3); i++) { // colours are compared with colours, sizes with sizes; the leader is named by code
+    const m = new Map(); for (const r of all) { const f = parts(r)[i]; if (!f) continue; if (!m.has(f)) m.set(f, []); m.get(f).push(r); }
+    if (m.size < 2 || m.size > 14 || m.size === all.length) continue;
+    const l = [...m].map(([f, x]) => ({ f, n: x.length, t: addUp(x) })).sort((x, y) => y.t.units - x.t.units), best = [...l].sort((x, y) => y.t.profit - x.t.profit)[0];
+    out.push({ больше_всего_продано: l[0].t.units === l[1].t.units ? 'поровну' : l[0].f, больше_всего_прибыли: best.f, меньше_всего_продано: l[l.length - 1].f,
+      строки: l.map(({ f, n, t }) => ({ признак: f, вариантов: n, продано_шт: t.units, выручка: r0(t.revenue), прибыль_товара: r0(t.profit), возвраты_шт: t.returns, выдано_шт: t.units + t.returns, доля_возвратов_проц: t.units + t.returns ? r1(t.returns / (t.units + t.returns) * 100) : null })) });
+  }
+  return out;
 }
 const vlabel = s => s.variant || s.code || 'один вариант';
 // per product: variants, stock, sales of all of them together

@@ -2,9 +2,9 @@
 // that ran out, sales at a loss, returns at Uzum's warehouse, a morning summary), so the server keeps the Uzum key,
 // encrypted; «Отключить» erases it. Linking: the server gives a one-time code, the seller presses «Старт» in Telegram,
 // this card asks the server every 3 seconds until the chat is linked.
-import { tgApi, auth, LOCAL } from './api.js?v=51';
-import { esc, ico, timeHM, dateDM } from './ui.js?v=51';
-import { purchaseOverrides, startOfDay } from './calc.js?v=51';
+import { tgApi, auth, LOCAL } from './api.js?v=52';
+import { esc, ico, timeHM, dateDM } from './ui.js?v=52';
+import { purchaseOverrides, startOfDay } from './calc.js?v=52';
 
 const PREFS = [['morning', 'Утренняя сводка в 9:00'], ['orders', 'Новые заказы FBS'], ['reviews', 'Плохие отзывы 1–3★'], ['stock', 'Товар закончился / заканчивается'], ['loss', 'Продажа в минус'], ['warehouse', 'Возврат ждёт на складе Uzum'], ['claims', 'Сроки споров и новые потери']];
 // «claims» came later than the rest: it is shown once the server knows it.

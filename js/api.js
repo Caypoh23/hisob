@@ -200,7 +200,7 @@ export const api = {
   async ai(system, messages, tools, toolChoice = 'auto') {
     let r;
     try {
-      r = await fetch(`${BASE}/ai`, { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: auth.token }, body: JSON.stringify({ system, messages, tools, tool_choice: toolChoice, max_tokens: 3000 }) });
+      r = await fetch(`${BASE}/ai`, { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: auth.token }, body: JSON.stringify({ system, messages, tools, tool_choice: toolChoice, max_tokens: 4000 }) });
     } catch { throw new ApiError(0, 'Нет связи с сервером Hisob', '/ai'); }
     const text = await r.text();
     let data = null; try { data = JSON.parse(text); } catch { data = text; }

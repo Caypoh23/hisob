@@ -1,16 +1,16 @@
 // «Помощник» в виде Telegram: список чатов (темы), переписка, меню бота, плавающее окно поверх кабинета.
 // Ответы даёт Claude Haiku через посредника Hisob. Цифры модель берёт инструментами из данных Uzum (tools.js),
 // таблицы рисует кабинет, грубые слова отсекаются до модели, а цену и заказы меняет только продавец кнопкой.
-import { S, doPrice, confirmOrders, errText } from './app.js?v=51';
-import * as C from './calc.js?v=51';
-import { api, auth } from './api.js?v=51';
-import { esc, fs, fp, timeHM, dateLong, ico, orb, toast, ask, plural, thumb } from './ui.js?v=51';
-import { TOOLS, STATUS, runTool, fit, searchProducts, parsePeriod, returnsAnalysis } from './tools.js?v=51';
-import { checkNumbers } from './numcheck.js?v=51';
-import * as ADS from './ads.js?v=51';
-import { widgetHtml, widgetTable, widgetTitle, prepare } from './widgets.js?v=51';
-import { hasMat, maskMat, MAT_REPLY } from './moderation.js?v=51';
-import * as RV from './reviews.js?v=51';
+import { S, doPrice, confirmOrders, errText } from './app.js?v=52';
+import * as C from './calc.js?v=52';
+import { api, auth } from './api.js?v=52';
+import { esc, fs, fp, timeHM, dateLong, ico, orb, toast, ask, plural, thumb } from './ui.js?v=52';
+import { TOOLS, STATUS, runTool, fit, searchProducts, parsePeriod, returnsAnalysis } from './tools.js?v=52';
+import { checkNumbers } from './numcheck.js?v=52';
+import * as ADS from './ads.js?v=52';
+import { widgetHtml, widgetTable, widgetTitle, prepare } from './widgets.js?v=52';
+import { hasMat, maskMat, MAT_REPLY } from './moderation.js?v=52';
+import * as RV from './reviews.js?v=52';
 
 // ---------------- хранение ----------------
 const KEY = 'hisob.chats', OLD = 'hisob.chat', FLOAT = 'hisob.float', LISTW = 'hisob.listw';
@@ -309,7 +309,7 @@ const SYSTEM = `Ты — Hisob AI, аналитик магазина прода�
 Откуда цифры
 - Любая цифра — из ДАННЫХ или ответа инструмента. Чего нет — запроси инструментом; нет и там — так и скажи.
 - Сам ничего не складывай, не вычитай и не дели: ты в этом ошибаешься. Все суммы, доли и сравнения уже посчитаны — итоги_по_товарам_все_варианты, итого_по_магазину, итого_по_показанным, итого, изменение_проц. Нет готовой суммы — вызови инструмент с нужными товарами и периодом или назови числа по отдельности.
-- Не пересчитывай строки («8 из 9 вариантов»): есть вариантов_с_продажами, вариантов_в_плюсе, вариантов_в_минусе. Цвет или размер целиком — по_цвету_и_размеру.
+- Не пересчитывай строки («8 из 9 вариантов»): есть вариантов_с_продажами, вариантов_в_плюсе, вариантов_в_минусе. Цвет или размер целиком — по_цвету_и_размеру: лидер там уже назван (больше_всего_продано, больше_всего_прибыли), по штукам и по прибыли он может быть разным.
 - Почему прошлый период в минусе — сравнивай средняя_цена_продажи этого периода с безубыточной ценой, а не нынешнюю цену.
 - Товар без размера и цвета в вопросе («кольца Matt») — это все его варианты вместе: отвечай по итоги_по_товарам_все_варианты. Разбивку давай по всем вариантам с продажами и рядом — готовый итог.
 - «N из M» о возвратах: N — возвраты_шт, M — выдано_шт (продано + возвращено), не продано_шт.
@@ -326,7 +326,7 @@ const SYSTEM = `Ты — Hisob AI, аналитик магазина прода�
 
 // Internal ids mean nothing to the seller: «(skuId 680703)», «sku_id: 680703» are cut from answers.
 // «(артикул 680703)» goes only when the number is an id: a seller's own article stays.
-const dropIds = t => t.replace(/\s*\((?:артикул|арт\.?|код|товар|ID|№)\s*[:№]?\s*(\d{4,})\)/gi, (m, n) => (S.skuMap.has(n) && String((S.skuMap.get(n) || {}).code) !== n ? '' : m));
+const dropIds = t => t.replace(/\s*\((?:артикул|арт\.?|код|товар|ID|№)?\s*[:№]?\s*(\d{4,})\)/gi, (m, n) => (S.skuMap.has(n) && String((S.skuMap.get(n) || {}).code) !== n ? '' : m));
 export const cleanIds = t => dropIds(t).replace(/\s*\((?:sku[ _-]?id|id sku|productId|product_id)\s*[:=—-]?\s*\d+\)/gi, '').replace(/,?\s*\b(?:sku[ _-]?id|productId|product_id)\s*[:=—-]?\s*\d+/gi, '').replace(/^[,\s]+/, '');
 async function dataBlock(question, c) {
   const r0 = v => (v === null || v === undefined || !Number.isFinite(v) ? null : Math.round(v));
@@ -441,13 +441,18 @@ async function answer(c, question) {
   const { system, data } = await dataBlock(question, c), sources = [data], calls = [];
   const messages = [...await history(c, sources), { role: 'user', content: question }];
   const asked = [...c.msgs.slice(-13).filter(m => m.role === 'user').map(m => m.text), question].join('\n'), labels = [...new Set(S.skus.flatMap(s => [s.variant, s.code]).filter(Boolean).map(String))];
-  let text = '', first = null, check = null;
+  let text = '', first = null, check = null, cut = false;
   for (let round = 0; round < 8; round++) {
     const res = await api.ai(system, messages, TOOLS, round >= 6 ? 'none' : 'auto');
     if (res.moderated) return { text: res.text || MAT_REPLY, mod: true };
     const blocks = Array.isArray(res.content) ? res.content : [];
     const uses = blocks.filter(b => b.type === 'tool_use');
     text = blocks.filter(b => b.type === 'text').map(b => b.text).join('\n').trim();
+    if (!uses.length && res.stop_reason === 'max_tokens' && !cut && round < 7) { // out of room: once more, shorter
+      cut = true; if (text) messages.push({ role: 'assistant', content: text });
+      messages.push({ role: 'user', content: '[Кабинет, продавец этого не видит] Ответ оборвался: не хватило места. Напиши его заново целиком и вдвое короче, не больше 6 предложений, не упоминая об этом.' });
+      continue;
+    }
     if (res.stop_reason === 'max_tokens' && text) text += '…';
     if (!uses.length) {
       // every number of the answer is looked up in the data by code; one chance to rewrite what is not there
