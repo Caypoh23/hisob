@@ -9,7 +9,13 @@
 //          profanity filter are fixed here, so a changed page cannot turn the assistant into something else.
 // /tg/*    the Telegram bot (see the «Telegram bot» section below and supabase/tg.sql).
 const UZUM = "https://api-seller.uzum.uz/api/seller-openapi";
-const MODEL = Deno.env.get("HISOB_AI_MODEL") ?? "claude-haiku-5-5";
+// Two models, named by the page only as «fast» or «smart»: the exact names, the room for an answer and the effort are
+// decided here. «smart» always thinks first and its thinking counts as output, so it gets more room.
+const TIERS: Record<string, { model: string; max: number; effort?: string }> = {
+  fast: { model: "claude-haiku-5-5", max: 4000 },
+  smart: { model: Deno.env.get("HISOB_AI_MODEL") ?? "claude-sonnet-5-6", max: 12_000, effort: "medium" },
+};
+const BUSY = new Set([500, 502, 503, 504, 529]); // Anthropic is overloaded: the seller still gets an answer from the other model
 // Each finance row carries a dozen sizes of the product photo, most of the response's weight. Hisob shows one
 // small photo, so the rest is dropped here and the page downloads about a third as much.
 // deno-lint-ignore no-explicit-any
@@ -157,7 +163,7 @@ function cleanBlock(b: Block, role: string): Block | null {
   if (b.type === "text") { const t = str(b.text, 40_000); return t && t.trim() ? { type: "text", text: t } : null; }
   // the model's own thinking goes back exactly as it came (the API checks its signature)
   if (role === "assistant" && b.type === "thinking") {
-    const t = str(b.thinking, 60_000), sig = str(b.signature, 20_000);
+    const t = typeof b.thinking === "string" && b.thinking.length <= 60_000 ? b.thinking : null, sig = typeof b.signature === "string" && b.signature.length <= 100_000 ? b.signature : null; // never cut: a cut signature is a broken one
     return t !== null && sig !== null ? { type: "thinking", thinking: t, signature: sig } : null;
   }
   if (role === "assistant" && b.type === "redacted_thinking") { const d = str(b.data, 60_000); return d ? { type: "redacted_thinking", data: d } : null; }
@@ -193,7 +199,7 @@ function cleanMessages(raw: unknown): Msg[] | null {
     } else return null;
   }
   while (out.length && out[0].role !== "user") out.shift();
-  if (!out.length || out[out.length - 1].role !== "user" || total > 160_000) return null;
+  if (!out.length || out[out.length - 1].role !== "user" || total > 260_000) return null;
   return out;
 }
 // The question the seller typed (not a tool result), or null.
@@ -1256,7 +1262,7 @@ Deno.serve(async (req) => {
       const h = await hash(token);
       if (!(await tokenOk(token, h))) return json(401, "Нужен рабочий ключ Uzum");
       const text = await req.text();
-      if (text.length > 220_000) return json(413, "Слишком длинный вопрос");
+      if (text.length > 340_000) return json(413, "Слишком длинный вопрос");
       let b: Record<string, unknown> = {};
       try { b = JSON.parse(text); } catch { return json(400, "bad json"); }
       const messages = cleanMessages(b.messages), tools = cleanTools(b.tools);
@@ -1267,24 +1273,28 @@ Deno.serve(async (req) => {
       if (question !== null && !rateOk("q:" + h, QUESTIONS_PER_10_MIN)) return json(429, "Слишком много вопросов подряд — подождите несколько минут");
       if (!rateOk("c:" + h, CALLS_PER_10_MIN)) return json(429, "Слишком много запросов к помощнику — подождите несколько минут");
       const page = typeof b.system === "string" ? b.system.slice(0, 40_000) : "";
+      const tier = b.tier === "smart" ? TIERS.smart : TIERS.fast;
       // deno-lint-ignore no-explicit-any
       const payload: Record<string, any> = {
-        model: MODEL, max_tokens: Math.max(1, Math.min(Number(b.max_tokens) || 1024, 4000)), messages,
+        model: tier.model, max_tokens: tier === TIERS.smart ? tier.max : Math.max(1, Math.min(Number(b.max_tokens) || 1024, tier.max)), messages,
         // the long part (page rules and data) is cached between the rounds of one answer
         system: [{ type: "text", text: RULES }, ...(page.trim() ? [{ type: "text", text: page, cache_control: { type: "ephemeral" } }] : [])],
       };
       if (tools.length) { payload.tools = tools; payload.tool_choice = { type: b.tool_choice === "none" ? "none" : "auto" }; }
-      const r = await fetch("https://api.anthropic.com/v1/messages", {
+      if (tier.effort) payload.output_config = { effort: tier.effort };
+      const ask = () => fetch("https://api.anthropic.com/v1/messages", {
         method: "POST",
         headers: { "x-api-key": key, "anthropic-version": "2023-06-01", "content-type": "application/json" },
         body: JSON.stringify(payload),
       });
+      let r = await ask();
+      if (BUSY.has(r.status) && tier === TIERS.smart) { await r.body?.cancel(); payload.model = TIERS.fast.model; payload.max_tokens = TIERS.fast.max; delete payload.output_config; r = await ask(); }
       const out = await r.text();
       if (!r.ok) return new Response(out, { status: r.status, headers: { ...cors, "Content-Type": "application/json" } });
       try {
         const d = JSON.parse(out);
         for (const c of d.content ?? []) if (c && c.type === "text" && typeof c.text === "string") c.text = maskMat(c.text);
-        return Response.json({ content: d.content ?? [], stop_reason: d.stop_reason ?? null }, { headers: cors });
+        return Response.json({ content: d.content ?? [], stop_reason: d.stop_reason ?? null, model: d.model ?? payload.model, usage: d.usage ?? null }, { headers: cors });
       } catch { return json(502, "Помощник ответил непонятно"); }
     }
 

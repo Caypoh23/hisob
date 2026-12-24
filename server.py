@@ -30,7 +30,8 @@ def load_env():
 
 ENV = load_env()
 PORT = int(ENV.get("PORT", 8787))
-MODEL = ENV.get("AI_MODEL", "claude-haiku-5-5")
+FAST = "claude-haiku-5-5"
+MODEL = ENV.get("AI_MODEL", "claude-sonnet-5-6")  # the page asks for «smart» or «fast», as online
 KEY = ENV.get("ANTHROPIC_API_KEY", "")
 
 try:
@@ -244,7 +245,8 @@ def clean_block(b, role):
         return {"type": "text", "text": t} if t and t.strip() else None
     # the model's own thinking goes back exactly as it came (the API checks its signature)
     if role == "assistant" and b.get("type") == "thinking":
-        t, sig = _str(b.get("thinking"), 60000), _str(b.get("signature"), 20000)
+        t, sig = b.get("thinking"), b.get("signature")  # never cut: a cut signature is a broken one
+        t, sig = (t if isinstance(t, str) and len(t) <= 60000 else None), (sig if isinstance(sig, str) and len(sig) <= 100000 else None)
         return {"type": "thinking", "thinking": t, "signature": sig} if t is not None and sig is not None else None
     if role == "assistant" and b.get("type") == "redacted_thinking":
         d = _str(b.get("data"), 60000)
@@ -291,7 +293,7 @@ def clean_messages(raw):
             return None
     while out and out[0]["role"] != "user":
         out.pop(0)
-    if not out or out[-1]["role"] != "user" or total > 160000:
+    if not out or out[-1]["role"] != "user" or total > 260000:
         return None
     return out
 
@@ -339,7 +341,7 @@ class H(BaseHTTPRequestHandler):
 
     def body(self):
         n = int(self.headers.get("Content-Length") or 0)
-        return self.rfile.read(min(n, 200000)) if n else None
+        return self.rfile.read(min(n, 700000)) if n else None
 
     def do_GET(self):
         self.route()
@@ -458,7 +460,10 @@ class H(BaseHTTPRequestHandler):
             return self.send(429, "application/json", json.dumps({"error": {"message": "Слишком много вопросов подряд — подождите несколько минут"}}).encode())
         page = b["system"][:40000] if isinstance(b.get("system"), str) else ""
         system = [{"type": "text", "text": RULES}] + ([{"type": "text", "text": page, "cache_control": {"type": "ephemeral"}}] if page.strip() else [])
-        payload = {"model": MODEL, "max_tokens": max_tokens, "messages": messages, "system": system}
+        smart = b.get("tier") == "smart"
+        payload = {"model": MODEL if smart else FAST, "max_tokens": 12000 if smart else max_tokens, "messages": messages, "system": system}
+        if smart and "haiku" not in MODEL:
+            payload["output_config"] = {"effort": "medium"}
         if tools:
             payload["tools"] = tools
             payload["tool_choice"] = {"type": "none" if b.get("tool_choice") == "none" else "auto"}
@@ -470,7 +475,7 @@ class H(BaseHTTPRequestHandler):
             for c in d.get("content") or []:
                 if isinstance(c, dict) and c.get("type") == "text" and isinstance(c.get("text"), str):
                     c["text"] = mask_mat(c["text"])
-            self.send(200, "application/json", json.dumps({"content": d.get("content") or [], "stop_reason": d.get("stop_reason")}, ensure_ascii=False).encode())
+            self.send(200, "application/json", json.dumps({"content": d.get("content") or [], "stop_reason": d.get("stop_reason"), "model": d.get("model"), "usage": d.get("usage")}, ensure_ascii=False).encode())
         except ValueError:
             self.send(502, "application/json", json.dumps({"error": {"message": "Помощник ответил непонятно"}}).encode())
 
