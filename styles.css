@@ -173,9 +173,13 @@ table.tbl { width: 100%; border-collapse: separate; border-spacing: 0; min-width
 .tbl thead + tbody > tr:first-child > td { border-top: 0; }
 .tbl { font-size: var(--fs-text); } .tbl td { padding: 7px var(--sp-2); border-top: var(--hair) solid var(--line2); vertical-align: middle; height: 44px; }
 .tbl th:first-child, .tbl td:first-child { padding-left: var(--card-px, var(--sp-5)); } .tbl th:last-child, .tbl td:last-child { padding-right: var(--card-px, var(--sp-5)); }
-.tbl .r { text-align: right; } .tbl tr.hl td { background: var(--apr-soft); } .tbl tr.tot td { font-weight: var(--fw-bold); }
+.tbl .r { text-align: right; } .tbl .late { display: inline-block; max-width: 150px; white-space: normal; font-size: 12px; line-height: 1.3; } .tbl tr.hl td { background: var(--apr-soft); } .tbl tr.tot td { font-weight: var(--fw-bold); }
 /* the names of the columns stay under the page header while a long table goes by (only a table that fits its card) */
 .tbl-wrap.fit { overflow: visible; }
+/* a table that does not fit: tighter, without the details, then without the columns the line under it names */
+.tbl [hidden] { display: none !important; } .tight .code, .tight .incard { display: none; } .tbl-wrap.tight > .tbl .pname .ellipsis { max-width: 160px !important; } .tight > .tbl th { white-space: normal; } .tight > .tbl { min-width: 0 !important; } .tight > .tbl :is(th, td):not(:first-child, :last-child) { padding-left: 6px; padding-right: 6px; }
+.tbl-wrap[data-cut] > .tbl :is(th, td):not([hidden]):not(:has(~ :not([hidden]))) { padding-right: var(--card-px, var(--sp-5)); }
+.tbl-wrap[data-cut]::after { content: "Не поместились: " attr(data-cut) ". Расширьте окно, чтобы увидеть."; display: block; position: sticky; left: 0; padding: 10px var(--card-px, var(--sp-5)) 0; color: var(--t3); font-size: var(--fs-meta); }
 .tbl-wrap.fit > .tbl > thead th { position: sticky; top: var(--head, 74px); z-index: 3; padding-top: 6px; background: var(--s1); }
 dialog .tbl-wrap.fit > .tbl > thead th { position: static; }
 .pname { display: flex; align-items: center; gap: 10px; min-width: 0; }
@@ -192,7 +196,8 @@ dialog .tbl-wrap.fit > .tbl > thead th { position: static; }
 .btn > svg { width: var(--ico-md); height: var(--ico-md); flex: none; }
 .btn[data-act="reload"] { padding: 0; width: var(--h-md); } /* the only icon-only .btn */
 .btn.pri { background-color: var(--pri); color: var(--pri-fg); box-shadow: inset 0 0.5px 0 rgba(255,255,255,0.25), 0 1px 2px color-mix(in srgb, var(--pri) 34%, transparent); }
-.btn.pri { --st-hover: rgba(255,255,255,0.09); --st-press: rgba(0,0,0,0.16); }
+.btn.del { background-color: var(--badge-bg); color: #fff; } /* deletes something for good */
+:is(.btn.pri, .btn.del) { --st-hover: rgba(255,255,255,0.09); --st-press: rgba(0,0,0,0.16); }
 .btn.ghost { background-color: var(--btn); color: var(--t1); box-shadow: 0 0 0 var(--hair) var(--btn-line), var(--btn-sh); }
 .btn:focus-visible { box-shadow: 0 0 0 1px var(--focus); }
 .btn.sm { min-height: var(--h-sm); padding: 0 var(--px-sm); }
@@ -292,6 +297,7 @@ dialog[open] { animation: sheet 340ms var(--spring); } dialog[open]::backdrop { 
 @keyframes sheet { from { opacity: 0; transform: translateY(6px) scale(0.955); } }
 .dlg-ghost { position: fixed; z-index: 90; margin: 0; pointer-events: none; overflow: hidden; }
 .toast { position: fixed; left: 50%; bottom: var(--sp-7); z-index: 95; display: flex; align-items: center; min-height: 38px; max-width: min(560px, calc(100vw - 32px)); padding: 8px 16px; border-radius: var(--r-pop); font-weight: var(--fw-semi); transform: translateX(-50%); animation: toastin 420ms var(--spring); }
+@media (min-width: 641px) { body:has(.tg-conv[data-mode="page"]) .toast { bottom: 92px; } } /* over the message field, not on it */
 .toast.out { opacity: 0; transform: translateX(-50%) scale(0.96); transition: opacity 180ms var(--ease), transform 180ms var(--ease); }
 @keyframes toastin { from { opacity: 0; transform: translateX(-50%) translateY(18px) scale(0.96); } }
 /* quick search (⌘K): everything by its name — a page, a product, a period, an action, or a question to the assistant */

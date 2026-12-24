@@ -1,12 +1,12 @@
 // «Накладные»: supply invoices to Uzum's warehouse and what was not accepted, goods lost or damaged at the warehouse, the sum
 // Uzum should pay back, and the papers for a claim. Uzum's API only reads invoices, so the seller sends a claim himself.
 // Counting is in calc.js; claims and «разобрано» marks live in this browser only.
-import { S, render, dtable, col, C_NAME, head, updated, errBanner, errText, xlsxLib, tabs, allDone, kpiTile, unitS } from './app.js?v=62';
-import { form } from './money.js?v=62';
-import { seekBtn, madeHere, botLine } from './slots.js?v=62';
-import { api } from './api.js?v=62';
-import * as C from './calc.js?v=62';
-import { esc, fs, plural, dateDM, dateLong, timeHM, ico, toast, ask, table, thumb } from './ui.js?v=62';
+import { S, render, dtable, col, C_NAME, head, updated, errBanner, errText, xlsxLib, tabs, allDone, kpiTile, unitS } from './app.js?v=63';
+import { form } from './money.js?v=63';
+import { seekBtn, madeHere, botLine } from './slots.js?v=63';
+import { api } from './api.js?v=63';
+import * as C from './calc.js?v=63';
+import { esc, fs, plural, dateDM, dateLong, timeHM, ico, toast, ask, table, thumb } from './ui.js?v=63';
 
 const DAY = C.DAY, FRESH = 10 * 60000, DONE = 'hisob.supplydone', MAIL = 'partners@uzum.uz', MANUAL = 'https://seller.uzum.uz/manual/';
 const invWord = n => plural(n, 'накладная', 'накладные', 'накладных');
@@ -60,7 +60,7 @@ const slotTxt = s => (s ? `${dateDM(s.from)}, ${timeHM(s.from)}${s.to ? `–${ti
 
 function disputeCard(list) {
   const rows = disputes(list), back = shortReturns();
-  const cols = [col('num', 'Накладная', x => String(x.num), x => `<b style="white-space:nowrap">№ ${esc(x.num)}</b><br><span class="muted" style="font-size:12px">принята ${dateDM(x.accepted)}</span>`, { r: 0 }), col('sent', 'Отправили, шт', x => x.sent), col('got', 'Приняли, шт', x => x.got), col('diff', 'Разница, шт', x => x.short + x.extra, diffTxt),
+  const cols = [col('num', 'Накладная', x => String(x.num), x => `<b style="white-space:nowrap">№ ${esc(x.num)}</b><br><span class="muted" style="font-size:12px;white-space:nowrap">принята ${dateDM(x.accepted)}</span>`, { r: 0 }), col('sent', 'Отправили, шт', x => x.sent, null, { drop: 8 }), col('got', 'Приняли, шт', x => x.got, null, { drop: 9 }), col('diff', 'Разница, шт', x => x.short + x.extra, diffTxt),
     col('cost', 'Не приняли на сумму, сум', x => x.shortCost, x => (x.shortCost === null ? '<span class="muted">нет закупки</span>' : fs(x.shortCost)), { title: 'По закупочной цене' }),
     col('until', 'Спорить до', x => x.until, x => { const n = daysLeft(x); return `${dateLong(x.until)}<br><span class="${n <= SOON ? 'apr' : 'muted'}" style="font-size:12px">${n <= 1 ? 'последний день' : `осталось ${n} ${dayWord(n)}`}</span>`; }, { r: 0, d: 'asc' }),
     { k: 'act', t: '', lbl: '', v: () => null, r: 1, h: x => `<span class="row" style="gap:8px;justify-content:flex-end;flex-wrap:nowrap">${act('inv', x.id, 'Открыть')}${act('done', x.id, 'Разобрано')}</span>` }];
@@ -113,9 +113,9 @@ function frequentCard(list, rows) {
 
 function lossCard(rows) {
   const lost = lossSum(rows), cols = [C_NAME,
-    col('missing', 'Пропало, шт', r => r.missing, r => (r.missing ? `<b class="apr">${fs(r.missing)}</b>` : '0')), col('def', 'Брак, шт', r => r.defected),
+    col('missing', 'Пропало, шт', r => r.missing, r => (r.missing ? `<b class="apr">${fs(r.missing)}</b>` : '0')), col('def', 'Брак, шт', r => r.defected, null, { drop: 6 }),
     col('unit', 'За 1 шт, сум', r => (r.comp ? r.comp.unit : null), r => (r.comp ? `<span title="${esc(`${BASIS[r.comp.basis]}: ${fs(r.comp.value)} − комиссия ${fs(r.comp.commission)}`)}">${fs(r.comp.unit)}</span><br><span class="muted" style="font-size:12px">${BASIS[r.comp.basis]}</span>` : '<span class="muted">нет цены</span>'), { title: 'Цена продажи минус комиссия Uzum' }),
-    col('claimed', 'Уже заявлено, шт', r => r.claimed), col('sum', 'К возмещению, сум', r => (r.comp ? r.left * r.comp.unit : null), r => (r.comp ? `<b>${fs(r.left * r.comp.unit)}</b>` : '—'), { title: 'Пропавшие и ещё не заявленные штуки' })];
+    col('claimed', 'Уже заявлено, шт', r => r.claimed, null, { drop: 8 }), col('sum', 'К возмещению, сум', r => (r.comp ? r.left * r.comp.unit : null), r => (r.comp ? `<b>${fs(r.left * r.comp.unit)}</b>` : '—'), { title: 'Пропавшие и ещё не заявленные штуки' })];
   const low = lost > 0 ? ready4claim(lost) : '';
   return `<section class="card"><div class="chead"><h2>Потери на складе Uzum</h2>${rows.length ? act('claim', null, 'Подготовить претензию', lost > 0 ? 'pri' : 'ghost') : ''}</div>
 ${rows.length ? low + dtable('loss', cols, rows, { sort: { k: 'sum', dir: 'desc' }, total: ['<b>Итого</b>', fs(rows.reduce((a, r) => a + r.missing, 0)), fs(rows.reduce((a, r) => a + r.defected, 0)), '', fs(rows.reduce((a, r) => a + r.claimed, 0)), `<b>${fs(lost)}</b>`] }) : allDone('Uzum не показывает ни брака, ни недостачи')}
@@ -259,7 +259,7 @@ function editClaim(id) {
   const sel = d.querySelector('[name="state"]'), sync = () => { d.querySelector('[data-paid]').style.display = sel.value === 'paid' ? '' : 'none'; d.querySelector('[data-day]').style.display = sel.value === 'sent' ? 'none' : ''; }; sync(); sel.addEventListener('change', sync);
   d.querySelector('[data-del]').addEventListener('click', async () => {
     d.close();
-    if (await ask('Удалить запись о претензии?', 'Её штуки снова станут незаявленными. На саму претензию в Uzum это не влияет.', [{ t: 'Отмена', v: '' }, { t: 'Удалить', v: 'ok', kind: 'pri' }]) === 'ok') { C.claims.remove(id); render(); }
+    if (await ask('Удалить запись о претензии?', 'Её штуки снова станут незаявленными. На саму претензию в Uzum это не влияет.', [{ t: 'Отмена', v: '' }, { t: 'Удалить', v: 'ok', kind: 'del' }]) === 'ok') { C.claims.remove(id); render(); }
   });
 }
 

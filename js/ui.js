@@ -67,28 +67,42 @@ export const delta = (v, goodUp = true, suffix = '%') => {
 // Every table sorts by a click on its header. With «state» the page sorts all rows itself (not only the shown ones).
 // A data table. Columns: t — header html, r — right-aligned number, title — what the column means, ci — the column's
 // index in the full list when some columns are hidden (sorting keeps working), hm — not shown on a phone, w — across
-// the whole phone card, lbl — the
+// the whole phone card, drop — may leave when the table is wider than its card (a bigger number leaves earlier), lbl — the
 // label of a cell on a phone when the header is html. stack: on a phone each row becomes a card of «label: value»
 // lines; mark — rows set apart in a neutral way (hl — the ones to worry about).
 const plain = h => String(h).replace(/<br\s*\/?>/gi, ' ').replace(/<[^>]*>/g, '').replace(/\s+/g, ' ').trim();
 export function table(cols, rows, { total, cls = '', hl, mark, state, sort, stack = false } = {}) {
-  const th = cols.map((c, j) => { const ci = c.ci ?? j, empty = !plain(c.t); return `<th class="${c.r ? 'r' : ''}${c.hm ? ' hm' : ''}${empty ? ' nosort' : ''}" data-col="${ci}" ${c.title ? `title="${esc(c.title)}"` : ''} ${sort && sort.col === ci ? `aria-sort="${sort.dir === 'asc' ? 'ascending' : 'descending'}"` : ''}>${empty ? '<span class="sr">Действия</span>' : c.t}</th>`; }).join('');
+  const th = cols.map((c, j) => { const ci = c.ci ?? j, empty = !plain(c.t); return `<th class="${c.r ? 'r' : ''}${c.hm ? ' hm' : ''}${empty ? ' nosort' : ''}" data-col="${ci}"${c.drop ?? (c.hm ? 9 : 0) ? ` data-drop="${c.drop ?? 9}"` : ''} ${c.title ? `title="${esc(c.title)}"` : ''} ${sort && sort.col === ci ? `aria-sort="${sort.dir === 'asc' ? 'ascending' : 'descending'}"` : ''}>${empty ? '<span class="sr">Действия</span>' : c.t}</th>`; }).join('');
   const lab = cols.map(c => esc(c.lbl ?? plain(c.t)));
   const td = (v, j) => `<td class="${cols[j].r ? 'r num' : ''}${cols[j].hm ? ' hm' : ''}${cols[j].w ? ' across' : ''}" data-label="${lab[j]}">${v}</td>`;
   const tr = rows.map((r, i) => `<tr class="${hl && hl(i) ? 'hl' : mark && mark(i) ? 'cur' : ''}">${r.map(td).join('')}</tr>`).join('');
   const tt = total ? `<tfoot><tr class="tot">${total.map(td).join('')}</tr></tfoot>` : '';
   return `<div class="tbl-wrap"><table class="tbl sortable ${stack ? 'stack' : ''} ${cls}" ${state ? `data-state="${state}"` : ''}><thead><tr>${th}</tr></thead><tbody>${tr}</tbody>${tt}</table></div>`;
 }
-// A table wider than its card scrolls sideways: it becomes a keyboard stop with a name, and the sticky first column
+// A table wider than its card first gets tighter (details under a name and beside a price go), then its less important
+// columns leave one by one, and a line under the table names them. So the sum, the deadline and the button stay in sight.
+const wide = w => w.scrollWidth > w.clientWidth + 1;
+function fold(w) {
+  const t = w.querySelector(':scope > table'), hs = t && t.tHead ? [...t.tHead.rows[0].cells] : [];
+  const show = (i, on) => { for (const r of t.rows) if (r.cells.length === hs.length) r.cells[i].hidden = !on; };
+  hs.forEach((h, i) => { if (h.hidden) show(i, true); }); w.classList.remove('tight'); delete w.dataset.cut;
+  if (!t || !wide(w)) return;
+  w.classList.add('tight'); const gone = [];
+  for (const [h, i] of hs.map((x, i) => [x, i]).filter(([x]) => x.dataset.drop).sort((x, y) => y[0].dataset.drop - x[0].dataset.drop)) { if (!wide(w)) break; show(i, false); gone.push(plain(h.textContent).split(',')[0]); }
+  if (gone.length) w.dataset.cut = gone.join(', ');
+}
+// What still does not fit scrolls sideways: the table becomes a keyboard stop with a name, and the sticky first column
 // gets a shadow once the rows move under it.
 export function fitTables(root = document) {
   for (const w of root.querySelectorAll('.tbl-wrap')) {
-    const over = w.scrollWidth > w.clientWidth + 1;
+    if (!w.clientWidth) continue; // inside a closed list: measured when it opens
+    fold(w); const over = wide(w);
     if (over) { w.tabIndex = 0; w.setAttribute('role', 'region'); const h = w.closest('section') && w.closest('section').querySelector('h2'); w.setAttribute('aria-label', h ? plain(h.textContent) : 'Таблица'); }
     else { w.removeAttribute('tabindex'); w.removeAttribute('role'); w.removeAttribute('aria-label'); }
     w.classList.toggle('sx', w.scrollLeft > 2); w.classList.toggle('fit', !over);
   }
 }
+document.addEventListener('toggle', e => { if (e.target.open && e.target.querySelector) fitTables(e.target); }, true);
 document.addEventListener('scroll', e => { const w = e.target; if (w && w.classList && w.classList.contains('tbl-wrap')) w.classList.toggle('sx', w.scrollLeft > 2); }, true);
 // Sorting rows already on the page: numbers by value (spaces, «−», «%», «сум», «шт» understood), the rest by text.
 const sortVal = cell => {

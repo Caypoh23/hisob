@@ -2,14 +2,14 @@
 // Uzum's official API has no methods for ads. Hisob says which bid to set; the seller sets it in the cabinet and presses
 // «Готово», or the local Hisob server does it (autobid.js, autobid.py). The next charges show whether the new bid is really in force.
 // The advice always looks at the last 30 days; the tiles and the table follow the period chosen on the page.
-import { S, render, dtable, col, needBtn } from './app.js?v=62';
-import { form, field, buttons, withOwn, adMonth, adBudget, adMonthName } from './money.js?v=62';
-import { adsReport, inShopSkus, skusOf, pctTxt, keywordsCard, adProducts } from './ads.js?v=62';
-import { auto, autoPill, autoRows, autoFold, marketFold, hoursOn, topList, cabAds, cabDo, isAuto } from './autobid.js?v=62';
-import { MODES, shopMode, ownMode, adMode, setMode, adTarget, setAdTarget } from './adrules.js?v=62';
-import { lift, hours, TEST, DAYS } from './adlab.js?v=62';
-import * as C from './calc.js?v=62';
-import { esc, fs, fp, plural, thumb, ico, toast, dateDM, delta } from './ui.js?v=62';
+import { S, render, dtable, col, needBtn } from './app.js?v=63';
+import { form, field, buttons, withOwn, adMonth, adBudget, adMonthName } from './money.js?v=63';
+import { adsReport, inShopSkus, skusOf, pctTxt, keywordsCard, adProducts } from './ads.js?v=63';
+import { auto, autoPill, autoRows, autoFold, marketFold, hoursOn, topList, cabAds, cabDo, isAuto } from './autobid.js?v=63';
+import { MODES, shopMode, ownMode, adMode, setMode, adTarget, setAdTarget } from './adrules.js?v=63';
+import { lift, hours, TEST, DAYS } from './adlab.js?v=63';
+import * as C from './calc.js?v=63';
+import { esc, fs, fp, plural, thumb, ico, toast, dateDM, delta } from './ui.js?v=63';
 
 const DAY = C.DAY, LOG = 'hisob.adlog', TOP = 'hisob.adtop', CABINET = 'https://seller.uzum.uz/';
 const LOW = 7;        // days of stock: fewer — the goods sell out without ads
@@ -222,8 +222,8 @@ function table(R, P) {
   const dash = '<span class="muted">—</span>', est = R.products.reduce((a, g) => a + g.est, 0);
   const pill = g => { const [c, t] = PILL[P.state.get(g.productId)] || ['idle', g.key === 'other' ? 'Не Буст' : g.verdict.tag]; return g.productId ? `<button class="pill ${c} adpill" data-adp="info" data-pid="${esc(g.productId)}" title="Подробнее">${esc(t)}${ico('chev', 12)}</button>` : `<span class="pill ${c}">${esc(t)}</span>`; };
   const cols = [col('name', 'Товар', g => g.title, g => `<span class="pname">${goods(g.sku, g.title)}</span>`, { r: 0, d: 'asc' }), col('spent', 'Потрачено, сум', g => g.spent),
-    col('orders', 'Заказы с рекламы', g => g.orders, g => (g.orders === null ? dash : `${fs(g.orders)}${g.share === null ? '' : ` <span class="muted">(${fp(g.share, 0)})</span>`}`), { title: 'В скобках доля от всех заказов товара' }),
-    col('bid', 'Ставка', g => g.cur, g => (g.cur === null ? dash : fp(g.cur, 1)), { title: 'Последняя ставка, по которой Uzum списал деньги в этом периоде' }),
+    col('orders', 'Заказы с рекламы', g => g.orders, g => (g.orders === null ? dash : `${fs(g.orders)}${g.share === null ? '' : ` <span class="muted">(${fp(g.share, 0)})</span>`}`), { drop: 9, title: 'В скобках доля от всех заказов товара' }),
+    col('bid', 'Ставка', g => g.cur, g => (g.cur === null ? dash : fp(g.cur, 1)), { drop: 7, title: 'Последняя ставка, по которой Uzum списал деньги в этом периоде' }),
     col('after', 'Остаётся с продажи, сум', g => g.after, g => (g.after === null ? dash : `<b class="${g.after < 0 ? 'apr' : ''}">${fs(g.after)}</b> <span class="muted">(${fp(g.after / g.pricePer * 100, 0)})</span>`), { title: 'Выплата Uzum минус закупка минус реклама, на 1 шт. В скобках доля от цены' }),
     col('do', 'Вывод', g => { const k = P.state.get(g.productId); return k in RANK ? RANK[k] : 9; }, pill, { d: 'asc', w: 1 })];
   return `${dtable('adprod', cols, R.products, { sort: { k: 'spent', dir: 'desc' }, lim: 10, total: ['<b>Итого</b>', fs(R.spend), fs(R.adOrders), '', '', ''] })}

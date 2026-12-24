@@ -1,10 +1,10 @@
 // «Конкуренты»: what the browser extension (extension/) has remembered from Uzum Market pages the seller opened himself.
 // The history is kept by the extension in this browser; this page asks for it through extension/bridge.js.
 // Only the pairs «competitor — my product» are kept here, in localStorage.
-import { S, render, dtable, col, head } from './app.js?v=62';
-import * as M from './marketcalc.js?v=62';
-import * as C from './calc.js?v=62';
-import { esc, fs, fm, fp, plural, dateDM, timeHM, ico, thumb, table, toast, ask } from './ui.js?v=62';
+import { S, render, dtable, col, head } from './app.js?v=63';
+import * as M from './marketcalc.js?v=63';
+import * as C from './calc.js?v=63';
+import { esc, fs, fm, fp, plural, dateDM, timeHM, ico, thumb, table, toast, ask } from './ui.js?v=63';
 
 export const EXT_VERSION = '1.0.2', ZIP = 'extension/hisob-extension.zip';
 const PAIRS = 'hisob.rivals', X = { data: null, err: '', tab: 'products', mine: '' };
@@ -236,10 +236,10 @@ if (typeof document !== 'undefined') {
       const id = Number(b.dataset.id), q = b.dataset.mkq && X.data.queries.find(x => `${x.type}:${x.key}` === b.dataset.mkq), g = q && q.goods[id], on = !!b.dataset.on; b.disabled = true;
       try { await call('track', { kind: b.dataset.kind, id, on, from: g ? { title: g[0], img: g[1] } : null }); toast(on ? 'Следим' : 'Больше не следим'); await load(); } catch { b.disabled = false; toast('Не получилось. Обновите страницу'); }
     } else if (a === 'forget') {
-      if (await ask('Удалить товар?', '<span class="t2">Вся история его цен и остатков сотрётся.</span>', [{ v: 'cancel', t: 'Отмена' }, { v: 'ok', t: 'Удалить', kind: 'pri' }]) !== 'ok') return;
+      if (await ask('Удалить товар?', '<span class="t2">Вся история его цен и остатков сотрётся.</span>', [{ v: 'cancel', t: 'Отмена' }, { v: 'ok', t: 'Удалить', kind: 'del' }]) !== 'ok') return;
       try { await call('forget', { key: b.dataset.key }); location.hash = '#market'; await load(); } catch { toast('Не получилось. Обновите страницу'); }
     } else if (a === 'clear') {
-      if (await ask('Стереть историю?', '<span class="t2">Удалятся все товары, магазины и запросы, которые запомнило расширение. Вернуть их нельзя.</span>', [{ v: 'cancel', t: 'Отмена' }, { v: 'ok', t: 'Стереть', kind: 'pri' }]) !== 'ok') return;
+      if (await ask('Стереть историю?', '<span class="t2">Удалятся все товары, магазины и запросы, которые запомнило расширение. Вернуть их нельзя.</span>', [{ v: 'cancel', t: 'Отмена' }, { v: 'ok', t: 'Стереть', kind: 'del' }]) !== 'ok') return;
       try { await call('clear'); await load(); toast('История стёрта'); } catch { toast('Не получилось. Обновите страницу'); }
     }
   });

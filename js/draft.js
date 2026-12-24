@@ -1,10 +1,10 @@
 // «Сборная накладная» on the page «Остатки»: goods picked in «Когда заказывать» are put together into one supply list per
 // shop. Uzum's official API cannot create an FBO supply, so the list is carried to Uzum's cabinet by hand (Excel or text).
 // Kept in this browser only: { shopId: { skuId: units } }, and the lists already created in Uzum.
-import { S, render, dtable, col, C_NAME, needBtn, errText, xlsxLib } from './app.js?v=62';
-import { findCreated } from './slots.js?v=62';
-import * as C from './calc.js?v=62';
-import { esc, fs, plural, dateDM, ico, toast, ask } from './ui.js?v=62';
+import { S, render, dtable, col, C_NAME, needBtn, errText, xlsxLib } from './app.js?v=63';
+import { findCreated } from './slots.js?v=63';
+import * as C from './calc.js?v=63';
+import { esc, fs, plural, dateDM, ico, toast, ask } from './ui.js?v=63';
 
 const KEY = 'hisob.draft', DONE = 'hisob.draftdone', MAX = 100, FRESH = 14 * C.DAY; // Uzum takes at most 100 SKUs in one supply
 const read = (k, dflt) => { try { return JSON.parse(localStorage.getItem(k) || 'null') ?? dflt; } catch { return dflt; } };
@@ -82,14 +82,14 @@ document.addEventListener('click', async e => {
   const b = e.target.closest('[data-draft-act]'); if (!b) return;
   const a = b.dataset.draftAct, { id, shop } = b.dataset, cover = Number(b.dataset.cover) || 30, sku = i => S.skuMap.get(String(i));
   if (a === 'add') addToDraft([{ sku: sku(id), qty: Number(b.dataset.qty) }]);
-  else if (a === 'picked' || a === 'due') { const { stockRows } = await import('./money.js?v=62'); addToDraft(stockRows().orders.filter(o => (a === 'due' ? o.due : picked.has(String(o.sku.skuId)))).map(o => ({ sku: o.sku, qty: o.qty }))); show(); }
+  else if (a === 'picked' || a === 'due') { const { stockRows } = await import('./money.js?v=63'); addToDraft(stockRows().orders.filter(o => (a === 'due' ? o.due : picked.has(String(o.sku.skuId)))).map(o => ({ sku: o.sku, qty: o.qty }))); show(); }
   else if (a === 'low') { addToDraft(String(b.dataset.ids).split(',').map(sku).filter(Boolean).map(s => ({ sku: s, qty: qtyFor(s, cover) }))); location.hash = '#stock'; setTimeout(show, 60); }
   else if (a === 'unpick') { picked.clear(); render(); }
   else if (a === 'show') show();
   else if (a === 'remove') { change(shop, d => { delete d[id]; }); render(); }
   else if (a === 'excel') excel(shop);
   else if (a === 'copy') { try { await navigator.clipboard.writeText(text(shop)); toast('Список скопирован'); } catch { toast('Не получилось скопировать, скачайте Excel'); } }
-  else if (a === 'clear') { if (await ask('Очистить накладную?', 'Список и количество пропадут. На накладные в Uzum это не влияет.', [{ t: 'Отмена', v: '' }, { t: 'Очистить', v: 'ok', kind: 'pri' }]) === 'ok') { change(shop, d => { for (const k of Object.keys(d)) delete d[k]; }); render(); } }
+  else if (a === 'clear') { if (await ask('Очистить накладную?', 'Список и количество пропадут. На накладные в Uzum это не влияет.', [{ t: 'Отмена', v: '' }, { t: 'Очистить', v: 'ok', kind: 'del' }]) === 'ok') { change(shop, d => { for (const k of Object.keys(d)) delete d[k]; }); render(); } }
   else if (a === 'done') { const items = read(KEY, {})[shop]; if (!items) return; write(DONE, [{ t: Date.now(), shop, items }, ...read(DONE, [])].slice(0, 50)); change(shop, d => { for (const k of Object.keys(d)) delete d[k]; }); render(); toast('Отметили. Ищем накладную в Uzum'); findCreated(); }
   else if (a === 'back') { const l = read(DONE, []), x = l.find(y => String(y.t) === id); if (!x) return; write(DONE, l.filter(y => y !== x)); change(x.shop, d => { for (const [k, q] of Object.entries(x.items)) if (!d[k]) d[k] = q; }); render(); show(); }
 });

@@ -1,12 +1,12 @@
 // The seller's own money: costs Uzum does not know about, stock («Остатки»: money in goods, slow goods, when to order)
 // and the monthly limit for ads. Counting is in calc.js; settings live in this browser only and never go to Uzum.
-import { S, render, dtable, col, C_NAME, head, updated, errBanner, expType, shopOf, needBtn, tabs, allDone, kpiTile, unitS, priceMarks } from './app.js?v=62';
-import { pickName, qtyCell, dueBtn, selBar, draftCards } from './draft.js?v=62';
-import { ownStockCard, ownTodo, ownCount } from './ownstock.js?v=62';
-import { adTodo } from './adplan.js?v=62';
-import { tail } from './adlab.js?v=62';
-import * as C from './calc.js?v=62';
-import { esc, fs, fp, plural, dateDM, dateLong, ico, toast, ask, moneyFields } from './ui.js?v=62';
+import { S, render, dtable, col, C_NAME, head, updated, errBanner, expType, shopOf, needBtn, tabs, allDone, kpiTile, unitS, priceMarks } from './app.js?v=63';
+import { pickName, qtyCell, dueBtn, selBar, draftCards } from './draft.js?v=63';
+import { ownStockCard, ownTodo, ownCount } from './ownstock.js?v=63';
+import { adTodo } from './adplan.js?v=63';
+import { tail } from './adlab.js?v=63';
+import * as C from './calc.js?v=63';
+import { esc, fs, fp, plural, dateDM, dateLong, ico, toast, ask, moneyFields } from './ui.js?v=63';
 
 const TERMS = [1, 3, 7, 14, 21, 30, 60, 90]; // days to choose from in «Когда заказывать»
 const DAY = C.DAY, AHEAD = 60; // orders further than AHEAD days away are not listed: the pace of sales will change by then
@@ -105,7 +105,7 @@ ${buttons(old ? `<button type="button" class="btn ghost" data-del style="margin-
   const del = d.querySelector('[data-del]');
   if (del) del.addEventListener('click', async () => {
     d.close();
-    if (await ask('Удалить расход?', `«${esc(old.name)}» пропадёт из всех периодов, и прошлых тоже. Если он просто закончился, лучше укажите дату «По».`, [{ t: 'Отмена', v: '' }, { t: 'Удалить', v: 'ok', kind: 'pri' }]) !== 'ok') return;
+    if (await ask('Удалить расход?', `«${esc(old.name)}» пропадёт из всех периодов, и прошлых тоже. Если он просто закончился, лучше укажите дату «По».`, [{ t: 'Отмена', v: '' }, { t: 'Удалить', v: 'ok', kind: 'del' }]) !== 'ok') return;
     C.costs.remove(old.id); render(); toast('Расход удалён');
   });
 }
@@ -153,8 +153,8 @@ ${kpiTile('Пора заказать', fs(due.length) + unitS(skuWord(due.length
   const seg = `<div class="seg" role="group" aria-label="Что показать">${[['due', 'Пора'], ['soon', `Ближайшие ${SOON} дней`], ['all', 'Все']].map(([k, t]) => `<button data-money-act="want" data-v="${k}" aria-pressed="${cur === k}" ${part[k].length ? '' : 'disabled'}>${t} <span class="${k === 'due' && part[k].length ? 'apr' : 'muted'}">${fs(part[k].length)}</span></button>`).join('')}</div>`;
   const when = o => (o.due ? `<b class="apr">сегодня</b>${o.gap && o.e.stock > 0 ? `<br><span class="muted" style="font-size:12px">не хватит на ${o.gap} дн.</span>` : ''}` : dateLong(o.date));
   const rate = o => (Math.round(o.e.perDay * 10) / 10 || '<0,1').toString().replace('.', ','), sub = t => `<br><span class="muted" style="font-size:12px">${t}</span>`;
-  const cols = [pickName(), col('stock', 'Остаток, шт', o => o.e.stock, o => `${fs(o.e.stock)}${sub(`${rate(o)} в день`)}`, { title: 'Ниже: сколько продаётся в день, в среднем за 30 дней' }),
-    col('days', 'Хватит', o => o.e.days, o => (o.e.stock <= 0 ? '<span class="apr">закончился</span>' : `${fs(Math.round(o.e.days))} дн.`), { d: 'asc' }), col('date', 'Заказать', o => o.date + o.e.days / 1e3, when, { d: 'asc' }),
+  const cols = [pickName(), col('stock', 'Остаток, шт', o => o.e.stock, o => `${fs(o.e.stock)}${sub(`${rate(o)} в день`)}`, { drop: 5, title: 'Ниже: сколько продаётся в день, в среднем за 30 дней' }),
+    col('days', 'Хватит', o => o.e.days, o => (o.e.stock <= 0 ? '<span class="apr">закончился</span>' : `${fs(Math.round(o.e.days))} дн.`), { d: 'asc', drop: 9 }), col('date', 'Заказать', o => o.date + o.e.days / 1e3, when, { d: 'asc' }),
     col('qty', 'Сколько, шт', o => o.qty, qtyCell), col('cost', 'Сумма, сум', o => o.cost, o => (o.cost === null ? needBtn(o.sku) : fs(o.cost)))];
   // one field: a day at a time by hand, or a usual term from the list behind the arrow inside it
   const inp = (k, v, l, title) => `<label class="row" style="gap:8px" title="${title}"><span class="t2" style="font-size:14px;white-space:nowrap">${l}</span><span class="dayfield"><input class="input num-in" type="number" min="${k === 'lead' ? 0 : 1}" max="365" step="1" inputmode="numeric" data-money-in="${k}" value="${v}" aria-label="${title}"><span class="dayarrow">${ico('chevd', 16)}<select data-money-in="${k}" aria-label="${title}: выбрать из списка">${TERMS.includes(v) ? '' : `<option value="${v}" selected hidden>${v}</option>`}${TERMS.map(n => `<option value="${n}"${n === v ? ' selected' : ''}>${n} ${plural(n, 'день', 'дня', 'дней')}</option>`).join('')}</select></span></span></label>`;

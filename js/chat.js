@@ -1,17 +1,17 @@
 // «Помощник» в виде Telegram: список чатов (темы), переписка, меню бота, плавающее окно поверх кабинета.
 // Ответы даёт Claude Haiku через посредника Hisob. Цифры модель берёт инструментами из данных Uzum (tools.js),
 // таблицы рисует кабинет, грубые слова отсекаются до модели, а цену и заказы меняет только продавец кнопкой.
-import { S, doPrice, confirmOrders, errText, needsCost } from './app.js?v=62';
-import * as C from './calc.js?v=62';
-import { api, auth } from './api.js?v=62';
-import { esc, fs, fp, timeHM, dateLong, ico, orb, mark, toast, ask, plural, thumb } from './ui.js?v=62';
-import { leave, originFrom } from './motion.js?v=62';
-import { TOOLS, STATUS, runTool, fit, searchProducts, parsePeriod, returnsAnalysis } from './tools.js?v=62';
-import { checkNumbers } from './numcheck.js?v=62';
-import * as ADS from './ads.js?v=62';
-import { widgetHtml, widgetTable, widgetTitle, prepare } from './widgets.js?v=62';
-import { hasMat, maskMat, MAT_REPLY } from './moderation.js?v=62';
-import * as RV from './reviews.js?v=62';
+import { S, doPrice, confirmOrders, errText, needsCost } from './app.js?v=63';
+import * as C from './calc.js?v=63';
+import { api, auth } from './api.js?v=63';
+import { esc, fs, fp, timeHM, dateLong, ico, orb, mark, toast, ask, plural, thumb } from './ui.js?v=63';
+import { leave, originFrom } from './motion.js?v=63';
+import { TOOLS, STATUS, runTool, fit, searchProducts, parsePeriod, returnsAnalysis } from './tools.js?v=63';
+import { checkNumbers } from './numcheck.js?v=63';
+import * as ADS from './ads.js?v=63';
+import { widgetHtml, widgetTable, widgetTitle, prepare } from './widgets.js?v=63';
+import { hasMat, maskMat, MAT_REPLY } from './moderation.js?v=63';
+import * as RV from './reviews.js?v=63';
 
 // ---------------- хранение ----------------
 const KEY = 'hisob.chats', OLD = 'hisob.chat', FLOAT = 'hisob.float', LISTW = 'hisob.listw';
@@ -583,7 +583,7 @@ function promptText(title, value) {
 }
 async function renameChat(c) { const v = await promptText('Название чата', c.title); if (v) { c.title = maskMat(v).slice(0, 60); c.auto = false; save(); refresh(); } }
 async function deleteChat(c) {
-  if (await ask('Удалить чат?', `«${esc(c.title)}» и вся переписка в нём удалятся из этого браузера.`, [{ t: 'Отмена', v: '' }, { t: 'Удалить', v: 'ok', kind: 'pri' }]) !== 'ok') return;
+  if (await ask('Удалить чат?', `«${esc(c.title)}» и вся переписка в нём удалятся из этого браузера.`, [{ t: 'Отмена', v: '' }, { t: 'Удалить', v: 'ok', kind: 'del' }]) !== 'ok') return;
   store.chats = store.chats.filter(x => x !== c); if (!store.chats.length) store.chats.push(blank());
   if (store.cur === c.id) store.cur = ordered()[0].id;
   save();
@@ -592,7 +592,7 @@ async function deleteChat(c) {
 }
 async function clearHistory(c) {
   if (!c.msgs.length) return;
-  if (await ask('Очистить историю?', 'Сообщения этого чата удалятся из этого браузера, сам чат останется.', [{ t: 'Отмена', v: '' }, { t: 'Очистить', v: 'ok', kind: 'pri' }]) !== 'ok') return;
+  if (await ask('Очистить историю?', 'Сообщения этого чата удалятся из этого браузера, сам чат останется.', [{ t: 'Отмена', v: '' }, { t: 'Очистить', v: 'ok', kind: 'del' }]) !== 'ok') return;
   c.msgs = []; c.unread = 0; save(); refresh();
 }
 function chatMenu(c, x, y, anchor) {

@@ -2,9 +2,9 @@
 // that ran out, sales at a loss, returns at Uzum's warehouse, a morning summary), so the server keeps the Uzum key,
 // encrypted; «Отключить» erases it. Linking: the server gives a one-time code, the seller presses «Старт» in Telegram,
 // this card asks the server every 3 seconds until the chat is linked.
-import { tgApi, auth, LOCAL } from './api.js?v=62';
-import { esc, ico, timeHM, dateDM } from './ui.js?v=62';
-import { purchaseOverrides, startOfDay } from './calc.js?v=62';
+import { tgApi, auth, LOCAL } from './api.js?v=63';
+import { esc, ico, timeHM, dateDM } from './ui.js?v=63';
+import { purchaseOverrides, startOfDay } from './calc.js?v=63';
 
 const PREFS = [['morning', 'Утренняя сводка в 9:00'], ['orders', 'Новые заказы FBS'], ['reviews', 'Плохие отзывы 1–3★'], ['stock', 'Товар закончился / заканчивается'], ['loss', 'Продажа в минус'], ['warehouse', 'Возврат ждёт на складе Uzum'], ['claims', 'Сроки споров и новые потери']];
 // «claims» came later than the rest: it is shown once the server knows it.
@@ -119,7 +119,7 @@ export async function tgAction(act, el, { ask, toast = () => {}, render = () => 
   }
   if (act === 'tgUnlink') {
     if (T.busy) return true;
-    const go = ask ? await ask('Отключить Telegram-бота?', 'Бот перестанет писать, а ключ Uzum будет стёрт с сервера Hisob. Подключить снова можно в любой момент.', [{ t: 'Отмена', v: '' }, { t: 'Отключить', v: 'ok', kind: 'pri' }]) : 'ok';
+    const go = ask ? await ask('Отключить Telegram-бота?', 'Бот перестанет писать, а ключ Uzum будет стёрт с сервера Hisob. Подключить снова можно в любой момент.', [{ t: 'Отмена', v: '' }, { t: 'Отключить', v: 'ok', kind: 'del' }]) : 'ok';
     if (go !== 'ok') return true;
     T.busy = 'unlink'; render();
     try {
