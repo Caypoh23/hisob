@@ -8,8 +8,10 @@ import { dirname, join } from 'node:path';
 const HERE = dirname(fileURLToPath(import.meta.url)), ROOT = join(HERE, '../..');
 globalThis.document = { addEventListener() { } }; globalThis.addEventListener = () => { }; // ui.js listens to the page; there is no page here
 const { VIEW, PAGE, pick } = await import('./text.mjs');
-const { VIEWS, windowHtml, abacus, START } = await import('../../js/site.js');
-const { ico, wordmark, mark } = await import('../../js/ui.js');
+const { windowHtml, abacus, START } = await import('../../js/site.js');
+const { VIEWS } = await import('../../js/example.js'), { ROWS } = await import('../../js/demos.js');
+const { FIRST, posOf } = await import('../../js/stage.js');
+const { ico, wordmark, mark, fs } = await import('../../js/ui.js');
 const V = (readFileSync(join(ROOT, 'app.html'), 'utf8').match(/styles\.css\?v=(\d+)/) || [])[1];
 const css = readFileSync(join(HERE, 'site.css'), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '').replace(/\n\s*/g, '\n').trim();
 const SITE = 'https://caypoh23.github.io/hisob/';
@@ -18,11 +20,16 @@ function page(i) {
   const t = pick(VIEW, i), p = pick(PAGE, i), lang = ['ru', 'uz'][i], up = i ? '../' : '', app = up + 'app.html', calc = up + 'calc.html', other = i ? '../' : 'uz/';
   const soon = ` <span class="soon">${p.soon}</span>`, cta = (text, cls = '') => `<a class="btn ${cls}" data-cta href="${app}"><span class="open-out">${text}</span><span class="open-in">${p.open}</span></a>`;
   const row = (id, h, say, body) => `<section class="row2"${id ? ` id="${id}"` : ''}><div><h2>${h}</h2>${say ? `<p class="say">${say}</p>` : ''}</div><div>${body}</div></section>`;
+  const two = (...list) => `<section class="row2 pair">${list.map(([h, say, body]) => `<div><h2>${h}</h2><p class="say">${say}</p>${body}</div>`).join('')}</section>`;
   const yes = `${ico('check', 17, 'currentColor', 2.2)}<span class="sr">${p.yes}</span>`, no = `<span aria-hidden="true">—</span><span class="sr">${p.no}</span>`;
   const plan = (name, cells, later) => `<tr><td>${name}${later ? soon : ''}</td>${cells.map(c => `<td class="${c === 0 ? 'none' : ''}">${c === 1 ? yes : c === 0 ? no : c}</td>`).join('')}</tr>`;
   const plans = [[p.x1, ['1', '1', p.upTo5, '10+']], [p.x2, [1, 1, 1, 1]], [p.x3, [0, 1, 1, 1]], [p.x4, [0, 1, 1, 1]], [p.x5, [0, 1, 1, 1]], [p.x6, [0, 1, 1, 1]], [p.x7, [0, 1, 1, 1]], [p.x8, [p.ask5, p.noLimit, p.noLimit, p.noLimit]], [p.x9, [0, 0, 1, 1], 1], [p.x10, [0, 0, 1, 1], 1], [p.x11, [0, 0, 1, 1], 1], [p.x12, ['1', '2', p.upTo5, p.noLimit], 1], [p.x13, [0, 0, 0, 1], 1], [p.x14, [0, 0, 0, 1]]];
   const list = (h, items, icon) => `<div><h3>${h}</h3><ul>${items.map(x => `<li>${ico(icon, 16)}<span>${x}</span></li>`).join('')}</ul></div>`;
   const s = { ...START, now: Date.now() };
+  // the story: a part of it is a heading and a text; the last one counts the reader's product. A slider's bead is of the same stuff as the beads it moves
+  const act = (n, h, say, more = '', id = '', cls = '') => `<section class="act${cls}" data-act="${n}"${id ? ` id="${id}"` : ''}><div class="col1"><h2>${h}</h2><p>${say}</p>${more}</div></section>`;
+  const pull = ([k, label, m, unit]) => `<div class="pull" data-m="${m}"><label for="v-${k}">${label}</label><span class="val"><input id="v-${k}" name="v-${k}" ${k === 'commission' ? 'inputmode="decimal" maxlength="5"' : 'inputmode="numeric" data-money maxlength="13"'} autocomplete="off" value="${k === 'commission' ? FIRST[k] : fs(FIRST[k])}"><i>${unit}</i></span><input type="range" name="r-${k}" min="0" max="1000" value="${posOf(k, FIRST[k])}" style="--f:${posOf(k, FIRST[k]) / 1000}" aria-label="${label}"></div>`;
+  const pulls = [['price', p.oPrice, 'y', t.sum], ['purchase', p.oBuy, 'p', t.sum], ['commission', p.oFee, 'u', '%'], ['logistics', p.oShip, 'u', t.sum], ['other', p.oAds, 'e', t.sum]];
   return `<!DOCTYPE html>
 <html lang="${lang}" data-theme="light">
 <head>
@@ -49,7 +56,7 @@ function page(i) {
 // Links to the old cabinet (/hisob/#home, #finance…) open the cabinet. The theme: the one chosen in the cabinet, else the system's.
 // For someone already connected the buttons say «${p.open}».
 (function () {
-  var d = document.documentElement, t = null;
+  var d = document.documentElement, t = null; d.classList.add('js');
   try {
     if (/^#(home|orders|products|product\\/|stock|finance|drill\\/|ads|returns|settings|ai|supply|market)/.test(location.hash)) { location.replace('${app}' + location.hash); return; }
     t = localStorage.getItem('hisob.theme'); if (localStorage.getItem('hisob.token')) d.dataset.in = '1';
@@ -67,20 +74,26 @@ ${css}
 <a class="skip" href="#content">${p.cta}</a>
 <header class="top"><div class="sheet"><a class="home" href="./" aria-label="Hisob">${wordmark(23)}</a><nav aria-label="${p.menu}"><a href="#what">${p.navWhat}</a><a href="#how">${p.navHow}</a><a href="#pricing">${p.navPrice}</a><a href="#faq">${p.navFaq}</a></nav><a class="lang" href="${other}" hreflang="${i ? 'ru' : 'uz'}" lang="${i ? 'ru' : 'uz'}">${p.other}</a>${cta(p.connect, 'pri')}</div></header>
 <main id="content">
-<section class="sheet first"><h1>${p.h1}</h1><p class="lead">${p.lead}</p>
-<div class="go">${cta(p.cta, 'pri big')}<a href="${calc}">${p.calc}</a></div>
-<ul class="facts"><li>${ico('check', 16)}${p.t1}</li><li>${ico('lock', 16)}${p.t2}</li><li>${ico('tag', 16)}${p.t3}</li></ul>
-<div id="win" role="region" aria-label="${p.winLabel}">${windowHtml(t, s)}</div><p class="note-s">${p.winNote}</p></section>
+<section class="stage" id="stage">
+<div class="sheet first" data-act="0"><div class="col1"><h1>${p.h1}</h1><p class="lead">${p.lead}</p>
+<div class="go">${cta(p.cta, 'pri big')}<a href="#own">${p.calc}</a></div>
+<ul class="facts"><li>${ico('check', 16)}${p.t1}</li><li>${ico('lock', 16)}${p.t2}</li><li>${ico('tag', 16)}${p.t3}</li></ul></div><a class="cue" href="#count">${p.cue}${ico('down', 16)}</a></div>
+<div class="scene"><canvas role="img" aria-label="${p.abLabel}"></canvas>${abacus(p.abLabel)}<ul class="tags" aria-hidden="true">${[['u', 29, t.tU], ['p', 40, t.tP], ['e', 6, t.tE], ['y', 25, t.tY]].map(([k, n, x]) => `<li data-k="${k}"><b>${n}</b><span>${x}</span></li>`).join('')}</ul><p class="hint off" aria-hidden="true">${p.hint}</p></div>
+<div class="sheet tale">
+${act(1, p.st1, p.st1t, '', 'count')}
+${act(2, p.st2, p.st2t)}
+${act(3, p.st3, p.st3t)}
+${act(4, p.own, p.ownT, `<div class="sumup" role="status"><b class="num">+31&nbsp;200</b><span data-r="what">${t.oLeft}</span><small data-r="more">${t.margin} 24%</small></div><form class="pulls" autocomplete="off">${pulls.map(pull).join('')}</form><div class="go">${cta(p.ownCta, 'pri')}<a href="${calc}">${p.ownMore}</a></div>`, 'own', ' own')}
+</div></section>
+<section class="sheet live" id="live"><h2>${p.live}</h2><p>${p.liveT}</p>
+<div id="win" role="region" aria-label="${p.winLabel}">${windowHtml(t, s)}</div></section>
 <div class="sheet">
-<section class="count"><div><h2>${p.abTitle}</h2><p>${p.abText}</p>
-<ul class="keys" id="ablegend">${[['u', 29, p.ab1], ['p', 40, p.ab2], ['e', 6, p.ab3], ['y', 25, p.ab4]].map(([k, n, x]) => `<li data-k="${k}"><i style="--k:var(--${k})"></i><b>${n}</b><span>${x}</span></li>`).join('')}</ul></div>${abacus(p.abLabel)}</section>
-${row('what', p.r1, p.r1t, VIEWS.products(t))}
-${row('', p.r2, p.r2t, VIEWS.ads(t))}
-${row('', p.r3, p.r3t, VIEWS.stock(t))}
-${row('', p.r4, p.r4t, VIEWS.supply(t))}
-${row('', p.r5, p.r5t, VIEWS.returns(t))}
-${row('', p.r6, p.r6t, VIEWS.market(t))}
-${row('assistant', p.r7, p.r7t, VIEWS.ai(t))}
+${row('what', p.r1, p.r1t, ROWS.products(t))}
+${row('', p.r2, p.r2t, ROWS.ads(t))}
+${row('', p.r3, p.r3t, ROWS.stock(t))}
+${two([p.r4, p.r4t, VIEWS.supply(t)], [p.r5, p.r5t, VIEWS.returns(t)])}
+${row('', p.r6, p.r6t, ROWS.market(t))}
+${row('assistant', p.r7, p.r7t, ROWS.ai(t))}
 ${row('how', p.how, p.howT, `<ol class="steps">${[1, 2, 3].map(n => `<li><b>${p['s' + n]}</b><span>${p[`s${n}t`]}</span></li>`).join('')}</ol>`)}
 ${row('data', p.safe, p.safeT, `<div class="cols3">${list(p.read, [p.read1, p.read2, p.read3, p.read4], 'eye')}${list(p.does, [p.does1, p.does2], 'check')}${list(p.never, [p.never1, p.never2, p.never3], 'x')}</div>`)}
 ${row('pricing', p.price, p.priceT, `<div class="card plans"><div class="tbl-wrap" tabindex="0" role="region" aria-label="${p.after}"><table class="tbl"><thead><tr><th>${p.after}</th>${[[p.p0, '0'], [p.p1, '149 000'], [p.p2, '299 000'], [p.p3, '590 000']].map(([n, v]) => `<th>${n}<b class="num">${v.replace(' ', '&nbsp;')}</b><small>${p.perMonth}</small></th>`).join('')}</tr></thead><tbody>${plans.map(r => plan(...r)).join('')}</tbody></table></div></div>`)}

@@ -8,10 +8,12 @@ part of the mark; no plate in the interface, a plate only where the system asks 
 the width of its bar; never smaller than 14 px high.
 
 Writes brand/*.svg, icons/* and manifest.webmanifest. The pages, js/ui.js and extension/panel.js hold the same shapes.
-Needs: pip install playwright (for the PNG files).
+Needs: pip install playwright pillow (for the PNG files).
 """
 import json
 from pathlib import Path
+
+from PIL import Image
 
 ROOT = Path(__file__).resolve().parents[2]
 INK, PAPER, PAGE = "#17181C", "#FFFFFF", "#F3F4F7"
@@ -55,16 +57,25 @@ def icon(shape="squircle", scale=1.0, flat=False):
 
 
 def og():
-    """The picture messengers show for a link: 1200 × 630."""
-    bars = [34, 40, 22, 78, 30, 62, 46, 38, 39, 52, 60, 88, 55, 40, 47, 44, 50, 33]
-    top = max(bars)
-    cols = "".join(f'<i style="height:{v / top * 100:.1f}%{";background:" + LAPIS if v == top else ""}">{"<b></b>" if v == top else ""}</i>' for v in bars)
-    return f"""<!doctype html><meta charset=utf-8><style>
+    """The picture messengers show for a link: 1200 × 630, the same 3D abacus as on the site (js/abacus.js)."""
+    code = (ROOT / "js/abacus.js").read_text(encoding="utf-8").replace("export function", "function")
+    return f"""<!doctype html><html><head><meta charset="utf-8"><style>
+@font-face{{font-family:Inter;src:local("Inter")}}
 body{{margin:0;width:1200px;height:630px;background:{PAGE};color:{INK};position:relative;overflow:hidden;font-family:Inter,sans-serif}}
-.l{{position:absolute;left:72px;top:64px}} h1{{position:absolute;left:72px;top:176px;margin:0;width:760px;font-size:62px;line-height:1.1;font-weight:700;letter-spacing:-.035em}}
-.c{{position:absolute;left:72px;right:72px;bottom:0;height:210px;display:flex;align-items:flex-end;gap:12px}} .c i{{position:relative;flex:1;background:#BCCAEF;border-radius:6px 6px 0 0}}
-.c b{{position:absolute;left:50%;top:-17px;width:34px;height:34px;margin-left:-17px;border-radius:50%;background:{BEAD};box-shadow:0 0 0 7px {PAGE}}}</style>
-<div class=l>{logo(INK, BEAD).replace('<svg ', '<svg height=44 ')}</div><h1>Сколько вы заработали на&nbsp;Uzum на&nbsp;самом деле</h1><div class=c>{cols}</div>"""
+.l{{position:absolute;left:72px;top:64px;height:44px}} .l svg{{height:44px;width:auto;display:block}}
+h1{{position:absolute;left:72px;top:182px;margin:0;font-size:68px;line-height:1.04;letter-spacing:-.045em;font-weight:700}}
+p{{position:absolute;left:74px;top:508px;margin:0;font-size:27px;line-height:1.3;color:#43464D;letter-spacing:-.012em}}
+canvas{{position:absolute;left:556px;top:0;width:644px;height:630px}}
+</style></head><body><div class="l">{logo(INK, BEAD)}</div><h1>Сколько вы<br>заработали<br>на Uzum<br>на самом деле</h1><p>Кабинет прибыли для продавцов</p><canvas></canvas>
+<script type="module">{code}
+const a = abacus(document.querySelector('canvas'), {{ still: true, soft: true }}); a.size(644, 630, 1); a.pose(a.fit({{ x: 40, y: 34, w: 548, h: 556 }}, -0.38, 0.24)); a.set({{ u: 29, p: 40, e: 6 }}); document.title = 'ready';
+</script></body></html>"""
+
+
+def link_picture(pg):
+    pg.set_viewport_size({"width": 1200, "height": 630}); pg.set_content(og()); pg.wait_for_function("document.title === 'ready'"); pg.wait_for_timeout(200); f = ROOT / "icons/og.png"; pg.screenshot(path=str(f))
+    # a messenger takes a light picture: 256 colours, and the bead of the logo keeps its exact one
+    full = Image.open(f).convert("RGB"); im = full.quantize(256, method=Image.Quantize.MEDIANCUT, kmeans=3, dither=Image.Dither.FLOYDSTEINBERG); at = (92, 88); pal = im.getpalette(); k = im.getpixel(at) * 3; pal[k:k + 3] = full.getpixel(at); im.putpalette(pal); im.save(f, optimize=True)
 
 
 def main():
@@ -89,7 +100,7 @@ def main():
             pg.set_viewport_size({"width": size, "height": size})
             pg.set_content(f'<body style="margin:0;background:transparent">{art.replace("<svg ", f"<svg style=display:block width={size} height={size} ")}')
             pg.screenshot(path=str(ROOT / ("brand" if name == "telegram" else "icons") / f"{name}.png"), omit_background=True)
-        pg.set_viewport_size({"width": 1200, "height": 630}); pg.set_content(og()); pg.wait_for_timeout(300); pg.screenshot(path=str(ROOT / "icons/og.png"))
+        link_picture(pg)
         b.close()
     print("brand:", ", ".join([*out, "manifest.webmanifest", "icons/*.png", "brand/telegram.png"]))
 
