@@ -1,0 +1,17 @@
+{
+  "manifest_version": 3,
+  "name": "Hisob — конкуренты на Uzum",
+  "short_name": "Hisob",
+  "version": "1.0.0",
+  "description": "Запоминает цены, остатки и продажи на страницах Uzum Market, которые вы открываете, и показывает их в Hisob.",
+  "minimum_chrome_version": "111",
+  "icons": { "16": "icons/16.png", "48": "icons/48.png", "128": "icons/128.png" },
+  "action": { "default_title": "Открыть «Конкуренты» в Hisob", "default_icon": { "16": "icons/16.png", "48": "icons/48.png" } },
+  "background": { "service_worker": "worker.js", "type": "module" },
+  "permissions": ["storage", "unlimitedStorage"],
+  "content_scripts": [
+    { "matches": ["https://uzum.uz/*"], "js": ["reader.js"], "run_at": "document_idle", "world": "MAIN" },
+    { "matches": ["https://uzum.uz/*"], "js": ["panel.js"], "run_at": "document_idle" },
+    { "matches": ["https://caypoh23.github.io/hisob/*", "http://localhost:8787/*", "http://127.0.0.1:8787/*"], "js": ["bridge.js"], "run_at": "document_start" }
+  ]
+}

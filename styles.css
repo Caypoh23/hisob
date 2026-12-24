@@ -646,7 +646,7 @@ a.pname { min-height: 24px; }
   table.stack tr { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px 12px; padding: 14px var(--card-px, var(--sp-4)); border-top: 1px solid var(--line); }
   table.stack td, .tbl.stack td.r { display: block; position: static !important; padding: 0 !important; border: 0; min-width: 0; text-align: left; white-space: normal; background: none !important; box-shadow: none !important; font-size: var(--fs-15); }
   table.stack td::before { content: attr(data-label); display: block; margin-bottom: 2px; font-size: var(--fs-12); font-weight: var(--fw-semi); color: var(--t3); }
-  table.stack td:first-child, table.stack td[data-label=""], table.stack td.w { grid-column: 1 / -1; }
+  table.stack td:first-child, table.stack td[data-label=""], table.stack td.across { grid-column: 1 / -1; }
   table.stack td:first-child::before, table.stack td[data-label=""]::before { content: none; }
   table.stack td[data-label=""] > .btn { width: 100%; justify-content: center; min-height: var(--h-md); }
   table.stack td.hm, .tbl.stack td.hm, table.stack td:empty { display: none !important; }
@@ -683,3 +683,10 @@ a.pname { min-height: 24px; }
 .adheat i { display: block; height: 18px; border-radius: 3px; background: color-mix(in srgb, var(--w-bar) calc(var(--a) * 100%), var(--w-track)); }
 .adpill { border: 0; cursor: pointer; font-family: inherit; } .adfold > summary { flex-wrap: wrap; }
 @media (max-width: 720px) { .adrow:not(.one) { flex-wrap: wrap; } .adrow > .grow { flex: 1 1 200px; } .adbtns { width: 100%; padding-left: 52px; flex-wrap: wrap; } .adset { flex-wrap: wrap; gap: var(--sp-2); } .adset > .grow { flex: 1 1 100%; } }
+
+/* ---- «Конкуренты» ---- */
+.mk-steps { margin: 0; padding: 0; list-style: none; counter-reset: s; display: grid; gap: var(--sp-4); max-width: 640px; }
+.mk-steps li { counter-increment: s; position: relative; padding-left: 48px; min-height: 36px; line-height: var(--lh); }
+.mk-steps li::before { content: counter(s); position: absolute; left: 0; top: 0; width: 32px; height: 32px; border-radius: var(--r-pill); background: var(--gray); display: flex; align-items: center; justify-content: center; font-weight: var(--fw-bold); font-size: var(--fs-14); }
+.mk-open { display: inline-block; min-height: 24px; line-height: 24px; font-size: var(--fs-13); font-weight: var(--fw-semi); color: var(--t1); }
+@media (max-width: 640px) { .tbl.mk-cmp { min-width: 0; } .tbl.mk-cmp td { white-space: normal; } }
