@@ -1,16 +1,16 @@
 // «Помощник» в виде Telegram: список чатов (темы), переписка, меню бота, плавающее окно поверх кабинета.
-// Ответы даёт Claude Haiku через посредника Hisob. Цифры модель берёт инструментами из данных Uzum (tools.js),
+// Ответы даёт Claude (Sonnet 5.6; имя модели задаёт посредник) через посредника Hisob. Цифры модель берёт инструментами из данных Uzum (tools.js),
 // таблицы рисует кабинет, грубые слова отсекаются до модели, а цену и заказы меняет только продавец кнопкой.
-import { S, doPrice, confirmOrders, errText } from './app.js?v=54';
-import * as C from './calc.js?v=54';
-import { api, auth } from './api.js?v=54';
-import { esc, fs, fp, timeHM, dateLong, ico, orb, toast, ask, plural, thumb } from './ui.js?v=54';
-import { TOOLS, STATUS, runTool, fit, searchProducts, parsePeriod, returnsAnalysis } from './tools.js?v=54';
-import { checkNumbers } from './numcheck.js?v=54';
-import * as ADS from './ads.js?v=54';
-import { widgetHtml, widgetTable, widgetTitle, prepare } from './widgets.js?v=54';
-import { hasMat, maskMat, MAT_REPLY } from './moderation.js?v=54';
-import * as RV from './reviews.js?v=54';
+import { S, doPrice, confirmOrders, errText } from './app.js?v=55';
+import * as C from './calc.js?v=55';
+import { api, auth } from './api.js?v=55';
+import { esc, fs, fp, timeHM, dateLong, ico, orb, toast, ask, plural, thumb } from './ui.js?v=55';
+import { TOOLS, STATUS, runTool, fit, searchProducts, parsePeriod, returnsAnalysis } from './tools.js?v=55';
+import { checkNumbers } from './numcheck.js?v=55';
+import * as ADS from './ads.js?v=55';
+import { widgetHtml, widgetTable, widgetTitle, prepare } from './widgets.js?v=55';
+import { hasMat, maskMat, MAT_REPLY } from './moderation.js?v=55';
+import * as RV from './reviews.js?v=55';
 
 // ---------------- хранение ----------------
 const KEY = 'hisob.chats', OLD = 'hisob.chat', FLOAT = 'hisob.float', LISTW = 'hisob.listw';
@@ -143,7 +143,7 @@ function msgHtml(c, m, i) {
 function checkLine(m) {
   if (!m.check || m.err || m.mod || (!m.check.ok && !m.check.bad.length)) return '';
   if (m.check.bad.length) return `<span class="b-check bad">${ico('info', 14)}<span>Нет в данных Uzum: ${esc(m.check.bad.join('; '))}. Не опирайтесь на ${m.check.bad.length > 1 ? 'эти числа' : 'это число'} без проверки.</span></span>`;
-  return `<span class="b-check" title="Кабинет нашёл числа этого ответа в данных Uzum или пересчитал их сам. Выводы и советы — мнение помощника">${ico('check', 14, 'currentColor', 2.2)}<span>Числа есть в данных Uzum</span></span>`;
+  return `<span class="b-check" title="Кабинет нашёл числа этого ответа в данных Uzum или пересчитал их сам. Выводы и советы — мнение помощника">${ico('check', 14, 'currentColor', 2.2)}<span>Числа есть в данных Uzum. Советы проверяйте</span></span>`;
 }
 const HELLO = `<div class="b-in tail hello"><span class="b-txt"><b>Новый чат с Hisob AI</b>\nОтвечаю цифрами вашего магазина в Uzum: почему возвращают, что пополнить, почему упала прибыль, окупается ли реклама. В «Меню» — готовые отчёты с фильтрами. Или напишите вопрос своими словами.</span></div>`;
 function msgsHtml(c) {
@@ -318,7 +318,11 @@ const SYSTEM = `Ты — Hisob AI, аналитик магазина прода�
 - Пиши сразу начисто: без «нет, точнее», «ой» и поправок посреди фразы. Кабинет сверяет каждое число ответа с данными.
 - Возвраты и отмены — returns_report (с товаром — по вариантам, с причинами и жалобами из отзывов; what — что именно спросили). Почему изменились прибыль, выручка или маржа — period_change. Реклама «Буст заказов» — ads_report. Ключевые фразы и минус-слова для рекламы в поиске — ad_keywords, потом сам составь списки по группам. Что пополнить — stock. Отзывы — product_reviews.
 - Товар по названию или артикулу — find_products, потом нужный инструмент. Названия бывают на узбекском, а вопрос — на русском (и наоборот): сопоставь по каталогу названий («цепочка» — «zanjir», «кольцо» — «uzuk», «halqa», «браслет» — «bilaguzuk»).
-- Период: не назван — бери screen (выбран на экране). Называй период в ответе.
+- Период: назван — бери его. Не назван: «почему», «сколько», «покажи» — screen (выбран на экране); «что делать», «что невыгодно», «что пополнить», «как снизить» — d30, то есть как сейчас. Называй период в ответе.
+- Совет — только про нынешнее положение. Данные за прошлый период (период_уже_закончился) сверь с d30: проблемы уже нет — так и скажи и не советуй её решать.
+- «А если цена будет X» — product_stats с at_price; propose_price — только когда продавец хочет поменять цену.
+- Вывод про один вариант не переноси на весь товар: называй вариант. Перечислил часть — скажи, сколько осталось и почему.
+- Меньше 10 выданных штук — скажи, что данных мало: по 2 возвратам из 4 вывода не делай.
 - «Прибыль товара» — без общих расходов Uzum, «чистая прибыль» магазина — с ними (списания за Буст — в расходах Uzum). Нет закупки у товара — предупреди, что прибыль завышена; закупка выглядит ошибочной (больше цены, одинаковая у разных товаров) — предложи проверить на странице «Товары».
 - Цену предлагай через propose_price после product_stats (безубыточная_цена и цена_для_маржи_20_проц посчитаны кабинетом), подтверждение заказов — через propose_confirm_orders. Не пиши, что цена изменена или заказы подтверждены: это делает продавец кнопкой.
 - Отзыв относится ко всему товару, а не к размеру или цвету, — кроме случаев, когда размер или цвет назван в тексте (упоминания_вариантов_в_плохих). Цитируй коротко, до 10 слов, без имён.
@@ -446,6 +450,7 @@ async function answer(c, question) {
   for (let round = 0; round < 8; round++) {
     const res = await api.ai(system, messages, TOOLS, round >= 6 ? 'none' : 'auto');
     if (res.moderated) return { text: res.text || MAT_REPLY, mod: true };
+    if (res.stop_reason === 'refusal') return { text: 'На этот вопрос не отвечу. Спросите о магазине: продажи, прибыль, остатки, возвраты, реклама.', mod: true };
     const blocks = Array.isArray(res.content) ? res.content : [];
     const uses = blocks.filter(b => b.type === 'tool_use');
     text = blocks.filter(b => b.type === 'text').map(b => b.text).join('\n').trim();

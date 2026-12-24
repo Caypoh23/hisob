@@ -61,6 +61,19 @@ with sync_playwright() as p:
         check(f'by_day_whole_{key}', d['итого']['продано_шт'] == ring['units'] and near(d['итого']['прибыль_товара'], ring['profit']) and d['__w'][0]['state'].get('whole'), d['итого'])
         d1 = T('sales_by_day', {'period': key, 'sku_id': '1061'})
         check(f'by_day_variant_{key}', d1['итого']['продано_шт'] == ring['skus'].get('Matt Black, 16', 0) and 'один вариант из 5' in d1['примечание'], d1['итого'])
+    # what the first comparison of two models showed: «0 возвратов» in the summary, no answer to «а если цена…», advice on a past month
+    for key in ('d30', 'last'):
+        E = truth(key); q = T('sales_summary', {'period': key})['итоги']
+        check(f'summary_returns_{key}', q['возвраты_шт'] == E['all']['returns'] and q['выдано_шт'] == E['all']['units'] + E['all']['returns'] and q['продано_шт'] == E['all']['units'], q)
+    w = T('product_stats', {'sku_ids': ['1061', '1062'], 'period': 'd30', 'at_price': 70000})
+    for x in w['товары']:
+        c, one = x['при_цене'], x['одна_продажа_по_30_дням']
+        check(f"what_if_{x['sku_id']}", near(c['прибыль_с_продажи'], 70000 - one['комиссия'] / one['цена'] * 70000 - one['закупка'] - one['логистика']) and c['разница_с_продажи'] in range(c['прибыль_с_продажи'] - one['прибыль'] - 1, c['прибыль_с_продажи'] - one['прибыль'] + 2), (c, one))
+    check('what_if_no_button', w['при_цене_все_варианты']['прибыль_с_продажи_от'] <= w['при_цене_все_варианты']['прибыль_с_продажи_до'] and not w['__w'], w['при_цене_все_варианты'])
+    ad = T('product_stats', {'sku_ids': ['1002'], 'period': 'd30', 'at_price': 250000})['товары'][0]['при_цене']; bst = ad['если_продажа_с_бустом']
+    check('what_if_with_ads', near(bst['прибыль_с_продажи'], ad['прибыль_с_продажи'] - bst['списание']) and abs(bst['списание'] - 250000 * bst['средняя_ставка_проц'] / 100) <= 150, ad)
+    check('past_period_marked', 'период_уже_закончился' in T('ads_report', {'period': 'last'}) and 'период_уже_закончился' not in T('ads_report', {'period': 'd30'}) and 'период_уже_закончился' not in T('sales_summary', {'period': 'yesterday'}), '')
+    pl = T('stock', {'max_days': 30})['запас_и_заказ']; check('frozen_counted', pl['неликвид_позиций'] >= len([x for x in pl['неликвид'] if isinstance(x, dict)]) and pl['неликвид_совсем_без_продаж_30_дней']['позиций'] <= pl['неликвид_позиций'], pl)
     f = T('find_products', {'query': 'кольцо matt', 'limit': 2})
     check('find_says_how_many', f['найдено'] == 5 and f['показано'] == 2 and len(f['товары']) == 2, f)
     check('find_whole_product', f['товары_целиком_за_30_дней'][0]['продано_шт'] == truth('d30')['by']['106']['units'] and len(f['товары_целиком_за_30_дней'][0]['sku_ids']) == 5, f)
@@ -116,6 +129,7 @@ with sync_playwright() as p:
     m, c = ask('почему так?', [])
     check('cut_answer_rewritten', len(c) >= 2 and 'Коротко' in m['text'] and '…' not in m['text'] and '1061' not in m['text'] and '[' not in m['text'], m)
     sz = len(json.dumps(calls[-1]['tools'], ensure_ascii=False)); check('tools_fit_proxy', sz < 20000 and all(len(t['description']) <= 1200 for t in calls[-1]['tools']), sz)
+    check('asks_smart_model', all(x.get('tier') == 'smart' for x in calls), [x.get('tier') for x in calls][:3])
     check('system_fits_proxy', all(len(x['system']) <= 40000 for x in calls), [len(x['system']) for x in calls])
     check('no_page_errors', not errs, errs)
     br.close()

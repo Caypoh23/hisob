@@ -2,13 +2,13 @@
 // in the cabinet, where it has a sign-in of its own. The page gives it the ceiling of the bid and the days of stock of
 // every product, shows what it did and lets the seller start or stop it. The published site has no such server: there
 // the card only says where the autobid lives, and everything else in «Реклама» works as before.
-import { S, render, dtable, col } from './app.js?v=54';
-import { form, field, buttons, adBudget } from './money.js?v=54';
-import { skusOf, pctTxt } from './ads.js?v=54';
-import { capOf, evenOf, stockOf, mergeLog, goods, fold } from './adplan.js?v=54';
-import { adMode, adTarget } from './adrules.js?v=54';
-import { hours } from './adlab.js?v=54';
-import { esc, fs, fp, plural, ico, toast, ask, dateDM } from './ui.js?v=54';
+import { S, render, dtable, col } from './app.js?v=55';
+import { form, field, buttons, adBudget } from './money.js?v=55';
+import { skusOf, pctTxt } from './ads.js?v=55';
+import { capOf, evenOf, stockOf, mergeLog, goods, fold } from './adplan.js?v=55';
+import { adMode, adTarget } from './adrules.js?v=55';
+import { hours } from './adlab.js?v=55';
+import { esc, fs, fp, plural, ico, toast, ask, dateDM } from './ui.js?v=55';
 
 const HERE = ['localhost', '127.0.0.1'].includes(location.hostname) || !!window.HISOB_LOCAL, LOCAL = 'http://localhost:8787/app.html#ads', EVERY = 60e3, RESEND = 30 * 60e3;
 export const auto = { on: null, data: null, busy: false, at: 0, sent: '', sentAt: 0 };
