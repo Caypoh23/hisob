@@ -1,10 +1,10 @@
 // «Конкуренты»: what the browser extension (extension/) has remembered from Uzum Market pages the seller opened himself.
 // The history is kept by the extension in this browser; this page asks for it through extension/bridge.js.
 // Only the pairs «competitor — my product» are kept here, in localStorage.
-import { S, render, dtable, col, head } from './app.js?v=57';
-import * as M from './marketcalc.js?v=57';
-import * as C from './calc.js?v=57';
-import { esc, fs, fm, fp, plural, dateDM, timeHM, ico, thumb, table, toast, ask } from './ui.js?v=57';
+import { S, render, dtable, col, head } from './app.js?v=58';
+import * as M from './marketcalc.js?v=58';
+import * as C from './calc.js?v=58';
+import { esc, fs, fm, fp, plural, dateDM, timeHM, ico, thumb, table, toast, ask } from './ui.js?v=58';
 
 export const EXT_VERSION = '1.0.1', ZIP = 'extension/hisob-extension.zip';
 const PAIRS = 'hisob.rivals', X = { data: null, err: '', tab: 'products', mine: '' };
@@ -90,11 +90,15 @@ const upd = () => (older(installed(), EXT_VERSION) ? `<div class="banner info">�
 
 function installCard() {
   const li = (t, d) => `<li><b>${t}</b><br><span class="t2">${d}</span></li>`;
-  return `<section class="card mk-install"><div class="chead"><h2>Поставьте расширение Hisob</h2><a class="btn pri" href="${ZIP}" download>${ico('download', 18)}Скачать</a></div>
-<p class="t2" style="margin:0;max-width:640px">Вы открываете товары конкурентов на Uzum как обычно, а расширение запоминает цену, остаток каждого варианта и число покупателей. Со второго просмотра Hisob считает, сколько конкурент продаёт в день.</p>
-<ol class="mk-steps">${li('Скачайте архив и распакуйте его', 'Папку не удаляйте: браузер запускает расширение из неё.')}${li('Откройте в браузере chrome://extensions', 'Скопируйте адрес в адресную строку. Подойдёт Chrome, Edge или Яндекс Браузер на компьютере.')}${li('Включите «Режим разработчика»', 'Переключатель справа вверху.')}${li('Нажмите «Загрузить распакованное расширение»', 'Выберите папку hisob-extension.')}${li('Обновите эту страницу', 'Вместо инструкции появится список. Потом откройте любой товар на uzum.uz.')}</ol>
-<div class="row wrap" style="gap:10px"><button class="btn ghost sm" data-mk="copy" data-v="chrome://extensions">Скопировать адрес</button><button class="btn ghost sm" data-mk="reload">Я поставил, обновить страницу</button></div>
-<span class="foot">Расширение читает только страницы uzum.uz, которые открыли вы сами. Само оно страницы не открывает и запросов к Uzum не делает, поэтому собрать весь рынок без вас не может. Данные лежат в вашем браузере и никуда не отправляются. С телефона не работает.</span></section>`;
+  // invented goods: what the page looks like once the extension works
+  const ex = [['Кольцо «Волна», серебристое', 'Магазин А', 54000, -9, '≈ 12 в день', 'остаток 140', '59 000', '<span class="apr">дороже на 5 000</span>'], ['Кольцо «Волна», чёрное', 'Магазин Б', 61000, 0, '≈ 7 в день', 'остаток 38', '59 000', '<span class="gain">дешевле на 2 000</span>'], ['Цепочка «Фигаро», 50 см', 'Магазин В', 118000, 0, '≈ 4 в день', '<span class="gain">закончился</span>', '109 000', '<span class="gain">дешевле на 9 000</span>']];
+  const sample = table([{ t: 'Товар' }, { t: 'Цена', r: 1 }, { t: 'Продаёт', r: 1 }, { t: 'У вас', r: 1 }], ex.map(([t, shop, p, d, pace, left, my, mine]) => [`<span class="pname">${thumb('')}<span class="col" style="min-width:0"><b class="ellipsis" style="max-width:170px">${t}</b><span class="muted" style="font-size:13px">${shop}</span></span></span>`, `<b>${fs(p)}</b>${d ? `<br><span class="delta down">↓ ${-d}%</span>` : ''}`, `<b>${pace}</b><br>${small(left)}`, `${my}<br><span style="font-size:12px">${mine}</span>`]), { stack: true });
+  return `<div class="grid2 mk-install"><section class="card"><div class="chead"><h2>Поставьте расширение</h2><a class="btn pri sm" href="${ZIP}" download>${ico('download', 16)}Скачать</a></div>
+<ol class="mk-steps">${li('Скачайте архив и распакуйте его', 'Папку не удаляйте: браузер запускает расширение из неё.')}${li('Откройте <button class="linkbtn" data-mk="copy" data-v="chrome://extensions" title="Скопировать адрес">chrome://extensions</button>', 'Нажмите на адрес — он скопируется. Подойдёт Chrome, Edge или Яндекс Браузер на компьютере.')}${li('Включите «Режим разработчика»', 'Переключатель справа вверху.')}${li('Нажмите «Загрузить распакованное расширение»', 'Выберите папку hisob-extension.')}${li('Обновите эту страницу', 'Потом открывайте товары конкурентов на uzum.uz как обычно.')}</ol>
+<div class="row wrap" style="gap:10px;margin-top:auto"><button class="btn ghost" data-mk="reload">Готово, обновить страницу</button></div></section>
+<section class="card"><div class="chead"><h2>Что вы увидите</h2><span class="pill idle">пример</span></div>${sample}
+<div class="elines"><div class="eline"><span>${ico('eye', 18, 'var(--t3)')}</span><span class="grow">Цена, остаток каждого варианта и число покупателей — с первого просмотра</span></div><div class="eline"><span>${ico('chart', 18, 'var(--t3)')}</span><span class="grow">Сколько конкурент продаёт в день — со второго просмотра</span></div><div class="eline"><span>${ico('tag', 18, 'var(--t3)')}</span><span class="grow">Сколько вы заработаете, если поставите его цену</span></div></div>
+<span class="foot" style="margin-top:auto">Расширение читает только страницы uzum.uz, которые открыли вы сами, и само запросов к Uzum не делает. Данные лежат в вашем браузере и никуда не отправляются. С телефона не работает.</span></section></div>`;
 }
 
 function pageLists() {
@@ -119,7 +123,7 @@ function productsCard(P) {
     col('stock', 'Остаток', f => f.stock, f => (f.stock === null ? '<span class="muted">—</span>' : f.stock === 0 ? '<b class="gain" title="Товара нет в продаже: спрос может перейти к вам">закончился</b>' : `${fs(f.stock)}${f.days !== null ? `<br>${small(`на ${spanText(f.days)}`)}` : ''}`), { lbl: 'Остаток, шт', title: 'Сумма по всем вариантам. Ниже — на сколько хватит при таких продажах' }),
     col('mine', 'У вас', f => (f.pair && f.price ? (S.econ.get(f.pair.skuId) || {}).price - f.price : null), mineCell, { title: 'Ваша цена на такой же товар. Выбирается на странице конкурента' }),
     col('seen', 'Смотрели', f => f.seen, f => `${f.seen ? ago(f.seen) : 'ещё нет'}<br>${uzum(f.p.url, 'Открыть', 'mk-open')}`)];
-  return `<div class="kpis">${k('Следите', `${fs(P.length)} <small>${goodsWord(P.length)}</small>`, `${fs(P.length - stale.length)} открывали сегодня`)}${k('Подешевели за неделю', fs(cheaper), cheaper ? 'проверьте свою цену' : 'цены на месте')}${k('Закончились', fs(out), out ? 'спрос может перейти к вам' : 'все в продаже')}</div>
+  return `<div class="kpis three">${k('Следите', `${fs(P.length)} <small>${goodsWord(P.length)}</small>`, `${fs(P.length - stale.length)} открывали сегодня`)}${k('Подешевели за неделю', fs(cheaper), cheaper ? 'проверьте свою цену' : 'цены на месте')}${k('Закончились', fs(out), out ? 'спрос может перейти к вам' : 'все в продаже')}</div>
 <section class="card"><div class="chead"><h2>За кем следите</h2>${stale.length ? `<span class="row wrap" style="gap:8px 12px"><span class="muted">Сегодня не открывали: ${fs(stale.length)}</span>${uzum(stale[0].p.url, 'Открыть следующий', 'btn pri sm')}</span>` : '<span class="pill ok">Сегодня всё открыли</span>'}</div>
 ${dtable('rivals', cols, P, { sort: { k: 'pace', dir: 'desc' }, hl: f => !!(f.pair && f.price && (S.econ.get(f.pair.skuId) || {}).price > f.price && f.move && f.move.to < f.move.from) })}</section>`;
 }

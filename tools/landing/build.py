@@ -279,7 +279,10 @@ a:focus-visible{outline:2px solid var(--k7);outline-offset:3px;border-radius:12p
   body > div > div > header{flex-wrap:nowrap !important}
   .topnav{flex-wrap:nowrap !important;gap:14px !important}
   .topnav > a:not([data-cta]):not([hreflang]){display:none}
-  .topnav > a[hreflang]{font-size:14px}
+  /* the logo, the language and the button fit into 360 px: the language by its code, its name stays for a screen reader */
+  .site-head{padding-left:16px !important;padding-right:16px !important}
+  .topnav > a[hreflang]{font-size:0;padding:8px 2px}
+  .topnav > a[hreflang]::after{content:attr(hreflang);font-size:14px;text-transform:uppercase}
   .topnav > a[data-cta]{padding:0 16px !important}
   /* the plans table scrolls sideways: the row names stay in place */
   #pricing .noscroll{scrollbar-width:thin}
@@ -500,6 +503,20 @@ def brand(page, up):
     page, k = re.subn(tile, free(24), page)
     if (n, k) != (2, 1):
         raise SystemExit(f'the logo was found {n} + {k} times, not 2 + 1: the design has changed')
+    # the assistant and the ribbon: Hisob's own sign and bead instead of the star that every AI product has
+    star = r'<svg width="%s" height="%s" viewBox="0 0 24 24" fill="#C8F53C" aria-hidden="true" style="flex: none"><path d="M12 2l2\.2 6\.6L21 11l-6\.8 2\.4L12 20l-2\.2-6\.6L3 11l6\.8-2\.4z"></path></svg>'
+    orb = r'<span style="width: (28|42)px; height: \1px; flex: none; border-radius: 50%; background: #2563EB; box-shadow: 0 0 0 3px rgba\(96,150,255,0\.18\); display: flex; align-items: center; justify-content: center">\s*' + star % ('(?:16|24)', '(?:16|24)') + r'\s*</span>'
+    plate = lambda px: (f'<span style="width: {px}px; height: {px}px; flex: none; border-radius: 50%; background: #0B0B0D; display: flex; align-items: center; justify-content: center"><svg aria-hidden="true" height="{px // 2}" width="{px * .45:.1f}" viewBox="7 6 18 20" fill="#fff">'
+                        '<rect x="7" y="6" width="5" height="20" rx=".9"></rect><rect x="20" y="14" width="5" height="12" rx=".9"></rect><circle cx="16" cy="17.25" r="3.25" fill="#C8F53C"></circle></svg></span>')
+    badge = r'color: var\(--k7\); background: var\(--k8\); border-radius: 999px; padding: 6px 16px 6px 6px">' + orb
+    page, b = re.subn(badge, 'color: var(--k1); background: var(--k12); box-shadow: inset 0 0 0 1px var(--k14); border-radius: 999px; padding: 9px 16px 9px 14px"><span style="width: 10px; height: 10px; flex: none; border-radius: 50%; background: var(--bead)"></span>', page)
+    page, o = re.subn(orb, lambda m: plate(int(m[1])), page)
+    page, r = re.subn(star % (26, 26), '<svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true" style="flex: none"><circle cx="6" cy="6" r="6" fill="currentColor"></circle></svg>', page)
+    # the dots of «Ё» stay inside the highlight
+    page = re.sub(r'(<span class="mark" style="[^"]*?)padding: 0 0\.18em;([^"]*">[^<]*ё)', r'\1padding: 0.12em 0.18em 0;\2', page)
+    if (b, o, r) != (1, 2, 12):
+        raise SystemExit(f'star signs replaced: {b} + {o} + {r}, not 1 + 2 + 12: the design has changed')
+    page = page.replace('width: 40px; height: 40px; border-radius: 20px; display: flex; align-items: center; justify-content: center; background: #C8F53C', 'width: 40px; height: 40px; border-radius: 12px; display: flex; align-items: center; justify-content: center; background: #C8F53C')
     page = page.replace(':root{--k0:#F4F4F6;', ':root{--bead:#A3DA00;--k0:#F4F4F6;').replace('{--k0:#0B0B0D;', '{--bead:#C8F53C;--k0:#0B0B0D;')
     return page.replace('{ICONS}', f'<link rel="icon" href="{up}icons/32.png" sizes="32x32" type="image/png">\n<link rel="icon" href="{up}icons/favicon.svg" type="image/svg+xml">\n'
                         f'<link rel="apple-touch-icon" href="{up}icons/180.png">\n<link rel="manifest" href="{up}manifest.webmanifest">')

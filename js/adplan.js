@@ -2,14 +2,14 @@
 // Uzum's official API has no methods for ads. Hisob says which bid to set; the seller sets it in the cabinet and presses
 // «Готово», or the local Hisob server does it (autobid.js, autobid.py). The next charges show whether the new bid is really in force.
 // The advice always looks at the last 30 days; the tiles and the table follow the period chosen on the page.
-import { S, render, dtable, col, needBtn } from './app.js?v=57';
-import { form, field, buttons, withOwn, adMonth, adBudget, adMonthName } from './money.js?v=57';
-import { adsReport, inShopSkus, skusOf, pctTxt, keywordsCard, adProducts } from './ads.js?v=57';
-import { auto, autoPill, autoRows, autoFold, marketFold, hoursOn, topList, cabAds, cabDo, isAuto } from './autobid.js?v=57';
-import { MODES, shopMode, ownMode, adMode, setMode, adTarget, setAdTarget } from './adrules.js?v=57';
-import { lift, hours, TEST, DAYS } from './adlab.js?v=57';
-import * as C from './calc.js?v=57';
-import { esc, fs, fp, plural, thumb, ico, toast, dateDM, delta } from './ui.js?v=57';
+import { S, render, dtable, col, needBtn } from './app.js?v=58';
+import { form, field, buttons, withOwn, adMonth, adBudget, adMonthName } from './money.js?v=58';
+import { adsReport, inShopSkus, skusOf, pctTxt, keywordsCard, adProducts } from './ads.js?v=58';
+import { auto, autoPill, autoRows, autoFold, marketFold, hoursOn, topList, cabAds, cabDo, isAuto } from './autobid.js?v=58';
+import { MODES, shopMode, ownMode, adMode, setMode, adTarget, setAdTarget } from './adrules.js?v=58';
+import { lift, hours, TEST, DAYS } from './adlab.js?v=58';
+import * as C from './calc.js?v=58';
+import { esc, fs, fp, plural, thumb, ico, toast, dateDM, delta } from './ui.js?v=58';
 
 const DAY = C.DAY, LOG = 'hisob.adlog', TOP = 'hisob.adtop', CABINET = 'https://seller.uzum.uz/';
 const LOW = 7;        // days of stock: fewer — the goods sell out without ads
@@ -146,7 +146,8 @@ function planCard(P) {
   const month = stage && !own ? `<div class="adrow"><span class="col grow" style="gap:3px"><b class="adname">${stage === 'stop' ? 'Лимит на месяц потрачен' : 'Лимита до конца месяца не хватит'}</b><span class="t2" style="font-size:14px">${stage === 'stop' ? 'Остановите рекламу до нового месяца или поднимите лимит.' : 'Снизьте ставки или поднимите лимит.'}</span></span><span class="adbtns"><button class="btn ghost sm" data-money-act="limit">Изменить лимит</button></span></div>` : '';
   const body = stage === 'stop' && own && !P.actions.length ? '<div class="empty" style="padding:0;text-align:left">Лимит потрачен, реклама остановлена до конца месяца. Делать ничего не нужно.</div>' : P.actions.length ? fold('adall', P.actions.map(actionRow), 3)
     : `<div class="empty" style="padding:0;text-align:left">${!P.R.products.some(g => g.productId) ? 'За 30 дней списаний за «Буст заказов» нет. Ниже видно, какие товары стоит рекламировать.' : wait ? `Всё сделано. Ждём результат по ${fs(wait)} ${plural(wait, 'товару', 'товарам', 'товарам')}.` : 'Менять ничего не нужно: реклама укладывается в вашу цель.'}</div>`;
-  return `<section class="card"><div class="chead"><h2>Что сделать сегодня</h2><span class="muted">${save >= 1000 ? `можно сберечь около ${fs(save)} сум в месяц` : 'по данным за 30 дней'}</span></div><div class="col">${month}${month && !P.actions.length ? '' : body}</div></section>`;
+  return `<section class="card"><div class="chead"><h2>Что сделать сегодня</h2><label class="row" style="gap:10px"><span class="muted" style="font-size:14px">Цель</span>${goalSelect()}</label></div>
+<span class="muted" style="font-size:14px;margin-top:-8px">${goalText()}${save >= 1000 ? ` Советы ниже сберегут около <b class="gain">${fs(save)} сум</b> в месяц.` : ''}</span><div class="col">${month}${month && !P.actions.length ? '' : body}</div></section>`;
 }
 
 const ch = (v, p, good) => (p === null || p === undefined || v === null ? '' : delta(p ? (v - p) / Math.abs(p) * 100 : NaN, good));
@@ -159,8 +160,7 @@ function limitTile() {
 }
 // The main screen: what was spent, what was earned, how much of the month's limit is left.
 function summaryTiles(R, prev) {
-  const hid = R.products.filter(g => g.productId && g.afterSum === null).length;
-  return `<div class="kpis">${tile('Потратили', `${fs(R.spend)} <small>сум</small>`, R.drr === null ? '' : `${fp(R.drr, 1)} выручки${prev && prev.drr !== null ? `, было ${fp(prev.drr, 1)}` : ''}`)}${tile('Заработали после рекламы', R.afterTotal === null ? '—' : `<span class="${R.afterTotal < 0 ? 'apr' : ''}">${fs(R.afterTotal)} <small>сум</small></span>`, `${fs(R.adOrders)} ${plural(R.adOrders, 'заказ', 'заказа', 'заказов')} с рекламы${hid ? `, не считая ${fs(hid)} ${plural(hid, 'товара', 'товаров', 'товаров')} без закупки` : ''}`, prev && prev.afterTotal !== null ? ch(R.afterTotal, prev.afterTotal, true) : '')}${limitTile()}</div>`;
+  return `<div class="kpis three">${tile('Потратили', `${fs(R.spend)} <small>сум</small>`, R.drr === null ? '' : `${fp(R.drr, 1)} выручки${prev && prev.drr !== null ? `, было ${fp(prev.drr, 1)}` : ''}`)}${tile('Заработали после рекламы', R.afterTotal === null ? '—' : `<span class="${R.afterTotal < 0 ? 'apr' : ''}">${fs(R.afterTotal)} <small>сум</small></span>`, `${fs(R.adOrders)} ${plural(R.adOrders, 'заказ', 'заказа', 'заказов')} с рекламы`, prev && prev.afterTotal !== null ? ch(R.afterTotal, prev.afterTotal, true) : '')}${limitTile()}</div>`;
 }
 // What the limit does: it depends on who changes the bids.
 function limitNote() {
@@ -172,11 +172,12 @@ function limitNote() {
   return on ? 'Если лимита не хватает, Hisob снизит ставки, а когда он кончится, остановит рекламу до нового месяца.' : D && D.mode === 'trial' ? 'В пробном режиме Hisob только покажет, что снизил бы или остановил из-за лимита.' : '';
 }
 const setRow = (t, sub, right) => `<div class="adset"><span class="col grow" style="gap:4px"><span>${t}</span>${sub ? `<span class="muted" style="font-size:13px">${sub}</span>` : ''}</span>${right}</div>`;
+const goalText = () => { const n = new Set(S.skus.map(s => String(s.productId)).filter(p => ownMode(p))).size; return `${MODES[shopMode()].text}${n ? ` Своя цель у ${fs(n)} ${plural(n, 'товара', 'товаров', 'товаров')}.` : ''}`; };
+const goalSelect = () => `<select data-adin="mode" aria-label="Цель рекламы">${Object.entries(MODES).map(([k, x]) => `<option value="${k}" ${k === shopMode() ? 'selected' : ''}>${x.t}</option>`).join('')}</select>`;
+// Settings that go beyond the goal: the seller's own share, the autopilot of the local server, the monthly limit. None — no card.
 function howCard() {
-  const m = shopMode(), n = new Set(S.skus.map(s => String(s.productId)).filter(p => ownMode(p))).size, note = limitNote();
-  return `<section class="card adsets"><div class="chead" style="padding-bottom:6px"><h2>Как вести рекламу</h2>${autoPill()}</div>
-${setRow('Цель', `${MODES[m].text}${n ? ` Своя цель у ${fs(n)} ${plural(n, 'товара', 'товаров', 'товаров')}.` : ''}`, `<select data-adin="mode" aria-label="Цель рекламы">${Object.entries(MODES).map(([k, x]) => `<option value="${k}" ${k === m ? 'selected' : ''}>${x.t}</option>`).join('')}</select>`)}
-${m === 'own' ? setRow(`Оставлять себе после рекламы: <b class="num">${pctTxt(adTarget())}</b> цены`, 'От этого считаются все советы и потолок ставки', '<button class="btn ghost sm" data-adp="target">Изменить</button>') : ''}${autoRows(m === 'own')}${note ? setRow('Лимит на месяц', note, '') : ''}</section>`;
+  const own = shopMode() === 'own', note = limitNote(), rows = `${own ? setRow(`Оставлять себе после рекламы: <b class="num">${pctTxt(adTarget())}</b> цены`, 'От этого считаются все советы и потолок ставки', '<button class="btn ghost sm" data-adp="target">Изменить</button>') : ''}${autoRows(own)}${note ? setRow('Лимит на месяц', note, '') : ''}`, pill = autoPill();
+  return rows || pill ? `<section class="card adsets"><div class="chead" style="padding-bottom:6px"><h2>Настройки рекламы</h2>${pill}</div>${rows}</section>` : '';
 }
 
 // ---------------- the real use ----------------
@@ -224,8 +225,8 @@ function table(R, P) {
     col('orders', 'Заказы с рекламы', g => g.orders, g => (g.orders === null ? dash : `${fs(g.orders)}${g.share === null ? '' : ` <span class="muted">(${fp(g.share, 0)})</span>`}`), { title: 'В скобках доля от всех заказов товара' }),
     col('bid', 'Ставка', g => g.cur, g => (g.cur === null ? dash : fp(g.cur, 1)), { title: 'Последняя ставка, по которой Uzum списал деньги в этом периоде' }),
     col('after', 'Остаётся с продажи, сум', g => g.after, g => (g.after === null ? dash : `<b class="${g.after < 0 ? 'apr' : ''}">${fs(g.after)}</b> <span class="muted">(${fp(g.after / g.pricePer * 100, 0)})</span>`), { title: 'Выплата Uzum минус закупка минус реклама, на 1 шт. В скобках доля от цены' }),
-    col('do', 'Вывод', g => { const k = P.state.get(g.productId); return k in RANK ? RANK[k] : 9; }, pill, { d: 'asc' })];
-  return `${dtable('adprod', cols, R.products, { sort: { k: 'spent', dir: 'desc' }, total: ['<b>Итого</b>', fs(R.spend), fs(R.adOrders), '', '', ''] })}
+    col('do', 'Вывод', g => { const k = P.state.get(g.productId); return k in RANK ? RANK[k] : 9; }, pill, { d: 'asc', w: 1 })];
+  return `${dtable('adprod', cols, R.products, { sort: { k: 'spent', dir: 'desc' }, lim: 10, total: ['<b>Итого</b>', fs(R.spend), fs(R.adOrders), '', '', ''] })}
 <span class="foot">Эти деньги уже вычтены в «Расходах Uzum» и в чистой прибыли. Uzum списывает их, когда покупатель получил товар, поэтому свежие заказы приходят позже.${R.otherSpend ? ' «Другая реклама Uzum»: списания без товара, например «Буст в топ».' : ''}${est ? ` Для ${fs(est)} ${plural(est, 'списания', 'списаний', 'списаний')} продажа старше загруженных данных, прибыль оценена.` : ''}</span>`;
 }
 
@@ -289,8 +290,7 @@ export function adsSection(r = S.range) {
   const now = nowT(), [from, to] = C.rangeOf(r, now), [pf, pt] = C.prevRange(r, now), R = adsReport(from, to), P = adPlan(now);
   const prev = S.loadedFrom && pf >= S.loadedFrom ? adsReport(pf, pt) : null, start = adStart(P.R, now), use = liftNow(), known = use.filter(x => !['none', 'unsure'].includes(x.kind)), h = hours(), log = read(LOG).filter(x => x.kind !== 'skip' && skusOf(x.pid).length).length, n = R.products.filter(g => g.productId).length;
   const items = v => `${fs(v)} ${plural(v, 'товар', 'товара', 'товаров')}`;
-  return `${summaryTiles(R, prev)}${planCard(P)}${howCard()}<section class="card adfolds">
-${part('adtable', 'По товарам', n ? items(n) : 'списаний нет', table(R, P))}${autoFold()}
+  return `${summaryTiles(R, prev)}${planCard(P)}${howCard()}<section class="card"><div class="chead"><h2>По товарам</h2><span class="muted">${n ? items(n) : 'списаний нет'}</span></div>${table(R, P)}</section><section class="card adfolds">${autoFold()}
 ${part('aduse', 'Польза рекламы', known.length ? `проверено ${fs(known.length)} из ${fs(use.length)}` : 'что она добавила на деле', liftFold(use, P))}
 ${part('adhours', 'Когда покупают', h.ok ? (hoursOn() ? 'ставки по часам включены' : span(h.plan, '+') || 'по часам и дням') : 'мало данных', hoursFold(h))}${marketFold()}
 ${part('adstartc', 'Кого рекламировать', start.length ? `${items(start.length)} без рекламы` : '', startCard(start))}${part('adlogc', 'Что меняли и что вышло', fs(log), logCard())}${part('adtop', 'Буст в топ', 'окупается ли кампания', topCard(R))}${keywordsCard()}</section>`;

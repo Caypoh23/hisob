@@ -1,9 +1,9 @@
 // «Свой склад» on the page «Остатки»: goods the seller keeps at home or in a storeroom before they go to Uzum.
 // Entered by hand or from Excel and kept in this browser only (calc.js, ownStock).
-import { S, render, dtable, col, C_NAME, errText, xlsxLib } from './app.js?v=57';
-import { form, field } from './money.js?v=57';
-import * as C from './calc.js?v=57';
-import { esc, fs, plural, dateDM, timeHM, ico, toast, table } from './ui.js?v=57';
+import { S, render, dtable, col, C_NAME, errText, xlsxLib } from './app.js?v=58';
+import { form, field } from './money.js?v=58';
+import * as C from './calc.js?v=58';
+import { esc, fs, plural, dateDM, timeHM, ico, toast, table } from './ui.js?v=58';
 
 const SOON = 7, skuWord = n => plural(n, 'позиция', 'позиции', 'позиций');
 const label = s => `${s.title}${s.variant ? `, ${s.variant}` : ''} · ${s.code}`;
@@ -14,12 +14,14 @@ function rows() {
     return { sku: s, img: s.image, title: s.title, variant: s.variant || s.code, own, value: e.purchase === null || e.purchase === undefined ? null : own * e.purchase, fbo: s.stockFbo, days, send: days !== null && days <= SOON };
   });
 }
+export const ownCount = () => rows().length;
 export function ownStockCard() {
   const list = rows(), sum = f => list.reduce((a, r) => a + (f(r) || 0), 0), noP = list.filter(r => r.value === null).length;
   const btns = `<span class="row wrap" style="gap:8px"><button class="btn pri sm" data-own-act="edit">${ico('plus', 16)}Приход или расход</button><button class="btn ghost sm" data-own-act="tpl">${ico('download', 16)}Шаблон Excel</button><label class="btn ghost sm">${ico('upload', 16)}Загрузить<input type="file" accept=".xlsx,.xls" data-own-file hidden></label></span>`;
   const cols = [C_NAME, col('own', 'У вас, шт', r => r.own, r => `<b>${fs(r.own)}</b>`), col('value', 'По закупке, сум', r => r.value), col('fbo', 'На складе Uzum, шт', r => r.fbo),
     col('days', 'На Uzum хватит', r => r.days, r => (r.days === null ? '<span class="muted">нет продаж</span>' : r.send ? `<b class="apr">${r.fbo > 0 ? `${fs(Math.round(r.days))} дн.` : 'закончился'}</b><br><span class="muted" style="font-size:12px">пора отвезти</span>` : `${fs(Math.round(r.days))} дн.`), { d: 'asc' }),
     { k: 'act', t: '', lbl: '', v: () => null, h: r => `<button class="btn ghost sm" data-own-act="edit" data-id="${esc(r.sku.skuId)}">Изменить</button>`, r: 1 }];
+  if (!list.length && !C.ownStock.all().log.length) return `<section class="card"><div class="empty">${ico('box', 28, 'var(--t3)')}<b>Запишите товар, который лежит у вас</b><span>Дома или на складе. Hisob подскажет, что пора отвезти на Uzum, и учтёт этот запас в датах заказа у поставщика. Данные хранятся только в этом браузере.</span>${btns.replace('class="row wrap" style="gap:8px"', 'class="row wrap" style="gap:8px;justify-content:center;margin-top:8px"')}</div></section>`;
   const log = C.ownStock.all().log.filter(x => S.skuMap.has(x.id)).slice(0, 30);
   return `<section class="card"><div class="chead"><h2>Свой склад</h2>${btns}</div>
 ${list.length ? dtable('own', cols, list, { sort: { k: 'days', dir: 'asc' }, hl: r => r.send, total: [`<b>Итого · ${fs(list.length)} ${skuWord(list.length)}</b>`, fs(sum(r => r.own)), fs(sum(r => r.value)) + (noP ? `<br><span class="apr" style="font-size:12px">без ${fs(noP)}, нет закупки</span>` : ''), fs(sum(r => r.fbo)), '', ''] }) : '<span class="t2">Запишите товар, который лежит у вас дома или на складе. Hisob подскажет, что пора отвезти на Uzum, и учтёт этот запас в датах заказа у поставщика.</span>'}
@@ -28,7 +30,7 @@ ${log.length ? `<details data-keep="ownlog"${S.open.ownlog ? ' open' : ''}><summ
 }
 export function ownTodo() {
   const l = rows().filter(r => r.send); if (!l.length) return [];
-  return [[ico('truck', 20, 'var(--gain)'), `Пора отвезти на склад Uzum: ${fs(l.length)} ${skuWord(l.length)}`, l.sort((a, b) => a.days - b.days).slice(0, 2).map(r => esc(r.title)).join('; '), '#stock']];
+  return [[ico('truck', 20, 'var(--gain)'), `Пора отвезти на склад Uzum: ${fs(l.length)} ${skuWord(l.length)}`, l.sort((a, b) => a.days - b.days).slice(0, 2).map(r => esc(r.title)).join('; '), '#stock/own']];
 }
 
 const KINDS = { in: 'Приход', out: 'Расход', set: 'Пересчёт: стало' };

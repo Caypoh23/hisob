@@ -1,13 +1,12 @@
 // The seller's own money: costs Uzum does not know about, stock («Остатки»: money in goods, slow goods, when to order)
 // and the monthly limit for ads. Counting is in calc.js; settings live in this browser only and never go to Uzum.
-import { S, render, dtable, col, C_NAME, head, updated, errBanner, expType, shopOf, needBtn } from './app.js?v=57';
-import { pickName, pickCol, pickBar, draftCards } from './draft.js?v=57';
-import { slotsCard } from './slots.js?v=57';
-import { ownStockCard, ownTodo } from './ownstock.js?v=57';
-import { adTodo } from './adplan.js?v=57';
-import { tail } from './adlab.js?v=57';
-import * as C from './calc.js?v=57';
-import { esc, fs, fp, plural, dateDM, dateLong, ico, toast, ask, moneyFields } from './ui.js?v=57';
+import { S, render, dtable, col, C_NAME, head, updated, errBanner, expType, shopOf, needBtn, tabs, allDone, kpiTile, unitS, priceMarks } from './app.js?v=58';
+import { pickName, qtyCell, dueBtn, selBar, draftCards } from './draft.js?v=58';
+import { ownStockCard, ownTodo, ownCount } from './ownstock.js?v=58';
+import { adTodo } from './adplan.js?v=58';
+import { tail } from './adlab.js?v=58';
+import * as C from './calc.js?v=58';
+import { esc, fs, fp, plural, dateDM, dateLong, ico, toast, ask, moneyFields } from './ui.js?v=58';
 
 const TERMS = [1, 3, 7, 14, 21, 30, 60, 90]; // days to choose from in «Когда заказывать»
 const DAY = C.DAY, AHEAD = 60; // orders further than AHEAD days away are not listed: the pace of sales will change by then
@@ -42,7 +41,7 @@ export function ownCostsCard(m) {
   const { list, sum, hidden } = ownCosts(m.from, m.to), left = m.a.net - sum;
   const add = `<button class="btn ${list.length ? 'ghost' : 'pri'} sm" data-money-act="cost">${ico('plus', 16)}Добавить расход</button>`;
   const note = hidden ? `<span class="foot">Ещё ${fs(hidden)} ${plural(hidden, 'расход', 'расхода', 'расходов')} — общие или другого магазина. Они видны, когда выбраны «Все магазины».</span>` : '';
-  if (!list.length) return `<section class="card"><div class="chead"><h2>Ваши расходы</h2>${add}</div><span class="t2">Аренда, зарплата, налог, упаковка — то, чего Uzum не знает. Добавьте их, и Hisob покажет, сколько остаётся после всех расходов.</span>${note}</section>`;
+  if (!list.length) return `<section class="card"><div class="chead"><h2>Ваши расходы</h2></div><div class="col">${[['Аренда', 'склад или офис'], ['Зарплата', 'сотрудники и помощники'], ['Налог', 'процент от выручки или сумма'], ['', 'Другое: упаковка, доставка, связь']].map(([n, t], i) => `<button class="fline addcost" data-money-act="cost" data-name="${n}" style="border-top:${i ? '1px solid var(--line)' : '0'}"><span class="col grow" style="gap:1px"><b>${n || 'Свой расход'}</b><span class="muted" style="font-size:13px">${t}</span></span>${ico('plus', 18)}</button>`).join('')}</div><span class="foot" style="margin-top:auto">Этого Uzum не знает. Добавьте свои расходы — и здесь будет видно, сколько остаётся вам после них.</span>${note}</section>`;
   const line = (label, v, { sub = '', tot = false, cls = '', btn = '' } = {}) => `<div class="row" style="gap:12px;padding:10px 8px;border-top:${tot ? '2px solid var(--line2)' : '1px solid var(--line)'}"><span class="col grow" style="gap:1px"><b style="font-weight:${tot ? 800 : 600}">${label}</b>${sub ? `<span class="muted" style="font-size:13px">${sub}</span>` : ''}</span><b class="num ${cls}" style="flex:none${tot ? ';font-weight:800;font-size:17px' : ''}">${v}</b>${btn}</div>`;
   const edit = c => `<button class="btn ghost sm" style="flex:none" data-money-act="cost" data-id="${esc(c.id)}" title="Изменить или удалить" aria-label="Изменить расход «${esc(c.name)}»">${ico('pencil', 16)}</button>`;
   const rows = list.slice().sort((a, b) => b.sum - a.sum).map(({ c, sum: v }) => line('− ' + esc(c.name), fs(-v), { sub: esc(costSub(c)), btn: edit(c) })).join('');
@@ -75,9 +74,9 @@ export function form(html, onOk) {
 export const field = (label, inner) => `<label class="col grow" style="gap:6px"><span class="muted" style="font-size:13px">${label}</span>${inner}</label>`;
 export const buttons = (del = '') => `<div class="row wrap" style="justify-content:flex-end;gap:10px">${del}<button type="button" class="btn ghost" data-x="cancel">Отмена</button><button class="btn pri" value="ok">Сохранить</button></div>`;
 
-function editCost(id) {
+function editCost(id, name = '') {
   const old = C.costs.all().find(c => c.id === id), now = Date.now();
-  const c = old || { kind: 'month', name: '', amount: '', from: C.monthStart(now), to: null, shop: oneShop() ? 'all' : S.shopSel };
+  const c = old || { kind: name === 'Налог' ? 'pct' : 'month', name, amount: '', from: C.monthStart(now), to: null, shop: oneShop() ? 'all' : S.shopSel };
   const shops = oneShop() ? '' : field('Магазин', `<select name="shop"><option value="all">Весь бизнес</option>${S.shops.map(s => `<option value="${esc(s.id)}" ${String(c.shop) === String(s.id) ? 'selected' : ''}>${esc(s.name || 'Магазин ' + s.id)}</option>`).join('')}</select>`);
   const d = form(`<h2 class="h2">${old ? 'Изменить расход' : 'Новый расход'}</h2>
 ${field('Название', `<input class="input" name="name" maxlength="60" autocomplete="off" list="cost-names" value="${esc(c.name)}" placeholder="Например, аренда"><datalist id="cost-names">${['Аренда', 'Зарплата', 'Налог', 'Упаковка', 'Доставка до склада Uzum', 'Связь и интернет'].map(n => `<option value="${n}">`).join('')}</datalist>`)}
@@ -134,31 +133,45 @@ export function stockRows(now = S.now || Date.now()) {
   }
   return { st, orders, held };
 }
-export function pageStock() {
-  const { st, orders: all, held } = stockRows(), orders = all.filter(o => o.date <= C.startOfDay(S.now) + AHEAD * DAY), later = all.length - orders.length, sum = (l, f) => l.reduce((a, x) => a + (f(x) || 0), 0);
-  const due = orders.filter(o => o.due), slow = held.filter(h => h.slow), noP = held.filter(h => h.value === null), dueNoP = due.filter(o => o.cost === null);
-  const total = sum(held, h => h.value), slowSum = sum(slow, h => h.value);
-  const kpi = (l, v, u, s) => `<div class="kpi"><span class="l">${l}</span><span class="v num">${v}${u ? ` <small class="muted">${u}</small>` : ''}</span><span class="muted" style="font-size:14px">${s}</span></div>`;
-  const kpis = `<div class="kpis">${kpi('Денег в остатках', fs(total), 'сум', `${fs(sum(held, h => h.stock))} шт по закупке`)}${kpi('Из них в неликвиде', `<span class="${slowSum ? 'apr' : ''}">${fs(slowSum)}</span>`, 'сум', `${fs(slow.length)} ${skuWord(slow.length)}${total ? ` · ${fp(slowSum / total * 100, 0)}` : ''}`)}
-${kpi('Пора заказать', fs(due.length), skuWord(due.length), `при доставке ${st.lead} ${dayWord(st.lead)}`)}${kpi('Нужно на заказ', fs(sum(due, o => o.cost)), 'сум', dueNoP.length ? `без ${fs(dueNoP.length)} ${plural(dueNoP.length, 'позиции', 'позиций', 'позиций')} без закупки` : `на ${st.cover} ${dayWord(st.cover)} продаж`)}</div>`;
-  const need = noP.length ? `<div class="warnline"><span><b>Нет закупки у ${fs(noP.length)} ${plural(noP.length, 'позиции', 'позиций', 'позиций')} с остатком</b> — эти деньги в сумму не вошли.</span><a class="btn ghost sm" href="#products" data-filter="nopurchase">Указать закупку</a></div>` : '';
-  const when = o => (o.due ? `<b class="apr">сегодня</b>${o.gap && o.e.stock > 0 ? `<br><span class="muted" style="font-size:12px">не хватит на ${o.gap} ${plural(o.gap, 'день', 'дня', 'дней')}</span>` : ''}` : dateLong(o.date));
+// «Остатки» in three tabs: what to order (#stock), what does not sell (#stock/slow), the seller's own warehouse (#stock/own).
+let want = ''; // the chosen part of the list: due · soon · all; empty — the most useful one there is
+const SOON = 14;
+export function pageStock(tab = '') {
+  const data = stockRows(), { orders, held } = data, slow = held.filter(h => h.slow), due = orders.filter(o => o.due);
+  const nav = tabs('stock', tab, [['', 'Что заказать', due.length, 1], ['slow', 'Неликвид', slow.length], ['own', 'Свой склад', ownCount()]]);
+  const page = tab === 'slow' ? slowPage(held, slow) : tab === 'own' ? ownStockCard() : orderPage(data, slow, due);
+  return `${head('Остатки', updated())}${nav}${errBanner(['products', 'finance'])}${page}`;
+}
+const total = (l, f) => l.reduce((a, x) => a + (f(x) || 0), 0);
+function orderPage({ st, orders: every, held }, slow, due) {
+  const orders = every.filter(o => o.date <= C.startOfDay(S.now) + AHEAD * DAY), later = every.length - orders.length;
+  const money = total(held, h => h.value), slowSum = total(slow, h => h.value), noP = held.filter(h => h.value === null).length, dueNoP = due.filter(o => o.cost === null).length, sum = total(due, o => o.cost);
+  const kpis = `<div class="kpis">${kpiTile('Денег в остатках', fs(money) + unitS('сум'), '', noP ? `<span class="apr">без ${fs(noP)} ${plural(noP, 'позиции', 'позиций', 'позиций')} — нет закупки</span>` : `${fs(total(held, h => h.stock))} шт по закупке`)}${kpiTile('Из них в неликвиде', `<span class="${slowSum ? 'apr' : ''}">${fs(slowSum)}</span>` + unitS('сум'), '', `${fs(slow.length)} ${skuWord(slow.length)}${money ? ` · ${fp(slowSum / money * 100, 0)}` : ''}`, '#stock/slow')}
+${kpiTile('Пора заказать', fs(due.length) + unitS(skuWord(due.length)), '', `при доставке ${st.lead} ${dayWord(st.lead)}`)}${kpiTile('Нужно на заказ', fs(sum) + unitS('сум'), '', dueNoP ? `<span class="apr">без ${fs(dueNoP)} ${plural(dueNoP, 'позиции', 'позиций', 'позиций')} — нет закупки</span>` : `на ${st.cover} ${dayWord(st.cover)} продаж`)}</div>`;
+  const near = orders.filter(o => o.date <= C.startOfDay(S.now) + SOON * DAY), part = { due, soon: near, all: orders };
+  const cur = part[want] && part[want].length ? want : due.length ? 'due' : near.length ? 'soon' : 'all', list = part[cur];
+  const seg = `<div class="seg" role="group" aria-label="Что показать">${[['due', 'Пора'], ['soon', `Ближайшие ${SOON} дней`], ['all', 'Все']].map(([k, t]) => `<button data-money-act="want" data-v="${k}" aria-pressed="${cur === k}" ${part[k].length ? '' : 'disabled'}>${t} <span class="${k === 'due' && part[k].length ? 'apr' : 'muted'}">${fs(part[k].length)}</span></button>`).join('')}</div>`;
+  const when = o => (o.due ? `<b class="apr">сегодня</b>${o.gap && o.e.stock > 0 ? `<br><span class="muted" style="font-size:12px">не хватит на ${o.gap} дн.</span>` : ''}` : dateLong(o.date));
   const rate = o => (Math.round(o.e.perDay * 10) / 10 || '<0,1').toString().replace('.', ','), sub = t => `<br><span class="muted" style="font-size:12px">${t}</span>`;
-  const oCols = [pickName(), col('stock', 'Остаток, шт', o => o.e.stock, o => `${fs(o.e.stock)}${sub(`${rate(o)} в день`)}`, { title: 'Ниже: сколько продаётся в день, в среднем за 30 дней' }),
+  const cols = [pickName(), col('stock', 'Остаток, шт', o => o.e.stock, o => `${fs(o.e.stock)}${sub(`${rate(o)} в день`)}`, { title: 'Ниже: сколько продаётся в день, в среднем за 30 дней' }),
     col('days', 'Хватит', o => o.e.days, o => (o.e.stock <= 0 ? '<span class="apr">закончился</span>' : `${fs(Math.round(o.e.days))} дн.`), { d: 'asc' }), col('date', 'Заказать', o => o.date + o.e.days / 1e3, when, { d: 'asc' }),
-    col('qty', 'Сколько, шт', o => o.qty), col('cost', 'Сумма, сум', o => o.cost, o => (o.cost === null ? needBtn(o.sku) : fs(o.cost))), pickCol];
+    col('qty', 'Сколько, шт', o => o.qty, qtyCell), col('cost', 'Сумма, сум', o => o.cost, o => (o.cost === null ? needBtn(o.sku) : fs(o.cost)))];
   // one field: a day at a time by hand, or a usual term from the list behind the arrow inside it
-  const inp = (k, v, l) => `<div class="row" style="gap:8px"><span class="t2" style="font-size:14px">${l}</span><span class="dayfield"><input class="input num-in" type="number" min="${k === 'lead' ? 0 : 1}" max="365" step="1" inputmode="numeric" data-money-in="${k}" value="${v}" aria-label="${l}"><span class="dayarrow">${ico('chevd', 16)}<select data-money-in="${k}" aria-label="${l}: выбрать из списка">${TERMS.includes(v) ? '' : `<option value="${v}" selected hidden>${v}</option>`}${TERMS.map(n => `<option value="${n}"${n === v ? ' selected' : ''}>${n} ${plural(n, 'день', 'дня', 'дней')}</option>`).join('')}</select></span></span></div>`;
-  const orderCard = `<section class="card"><div class="chead"><h2>Когда заказывать</h2></div><div class="row wrap" style="gap:10px 24px">${inp('lead', st.lead, 'Доставка от поставщика, дней')}${inp('cover', st.cover, 'Заказывать на, дней')}</div>
-${orders.length ? pickBar(orders) + dtable('restock', oCols, orders, { sort: { k: 'date', dir: 'asc' }, hl: o => o.due }) : `<div class="empty">${later ? `В ближайшие ${AHEAD} дней заказывать ничего не нужно` : 'За 30 дней продаж нет — считать не из чего'}</div>`}
-<span class="foot">${st.own ? '' : '<b>Сейчас стоит примерный срок 14 дней: впишите свой.</b> '}Дата = когда закончится остаток (Uzum и ваш склад) минус срок доставки. Количество = продажи в день × дни. То, что уже заказано или едет на склад, сюда не входит.${orders.length && later ? ` Ещё ${fs(later)} ${skuWord(later)} можно не заказывать в ближайшие ${AHEAD} дней.` : ''}</span></section>`;
-  const why = h => [h.idle ? '<span class="apr">нет продаж 30 дней</span>' : `<span class="apr">хватит на ${fs(Math.round(h.e.days))} дн.</span>`, h.last ? `последняя продажа ${dateDM(h.last)}` : `не продавался с ${dateDM(S.loadedFrom || Date.now())}`].join('<br>');
-  const sCols = [C_NAME, col('stock', 'Остаток, шт', h => h.stock), col('buy', 'Закупка, сум', h => h.e.purchase, h => (h.e.purchase === null ? needBtn(h.sku) : fs(h.e.purchase))), col('value', 'Заморожено, сум', h => h.value, h => (h.value === null ? '—' : `<b>${fs(h.value)}</b>`)),
-    col('units', 'Продано за 30 дней', h => h.units), col('why', 'Почему', h => (h.idle ? Infinity : h.e.days), why, { r: 0 })];
-  const slowCard = `<section class="card"><div class="chead"><h2>Неликвид</h2><span class="muted">${fs(slow.length)} ${skuWord(slow.length)}</span></div>
-${slow.length ? dtable('slow', sCols, slow, { sort: { k: 'value', dir: 'desc' }, total: ['<b>Итого</b>', fs(sum(slow, h => h.stock)), '', fs(slowSum), fs(sum(slow, h => h.units)), ''] }) : '<div class="empty">Залежавшихся товаров нет</div>'}
+  const inp = (k, v, l, title) => `<label class="row" style="gap:8px" title="${title}"><span class="t2" style="font-size:14px;white-space:nowrap">${l}</span><span class="dayfield"><input class="input num-in" type="number" min="${k === 'lead' ? 0 : 1}" max="365" step="1" inputmode="numeric" data-money-in="${k}" value="${v}" aria-label="${title}"><span class="dayarrow">${ico('chevd', 16)}<select data-money-in="${k}" aria-label="${title}: выбрать из списка">${TERMS.includes(v) ? '' : `<option value="${v}" selected hidden>${v}</option>`}${TERMS.map(n => `<option value="${n}"${n === v ? ' selected' : ''}>${n} ${plural(n, 'день', 'дня', 'дней')}</option>`).join('')}</select></span></span></label>`;
+  return `${kpis}<section class="card"><div class="chead"><h2>Когда заказывать у поставщика</h2>${dueBtn(orders)}</div>
+${orders.length ? `<div class="chead tools">${seg}<div class="row" style="gap:10px 20px">${inp('lead', st.lead, 'Доставка, дней', 'Сколько дней везёт поставщик')}${inp('cover', st.cover, 'Запас, дней', 'На сколько дней продаж заказывать')}</div></div>${dtable('restock', cols, list, { sort: { k: 'date', dir: 'asc' }, lim: 30 })}${selBar(orders)}` : `<div class="empty">${later ? `<b>В ближайшие ${AHEAD} дней заказывать ничего не нужно</b>` : 'За 30 дней продаж нет — считать не из чего'}</div>`}
+<span class="foot">${st.own ? '' : '<b>Сейчас стоит примерный срок доставки 14 дней: впишите свой.</b> '}Дата — когда закончится остаток (Uzum и ваш склад) минус срок доставки. Количество — продажи в день × дни запаса. То, что уже едет на склад, сюда не входит.${orders.length && later ? ` Ещё ${fs(later)} ${skuWord(later)} можно не заказывать в ближайшие ${AHEAD} дней.` : ''}</span></section>${draftCards()}`;
+}
+function slowPage(held, slow) {
+  const money = total(held, h => h.value), sum = total(slow, h => h.value), out = h => priceMarks(h.e);
+  if (!slow.length) return `<section class="card">${allDone('Залежавшихся товаров нет')}</section>`;
+  const why = h => `${h.idle ? '<span class="apr">нет продаж 30 дней</span>' : `<span class="apr">хватит на ${fs(Math.round(h.e.days))} дн.</span>`}<br><span class="muted" style="font-size:12px">${h.last ? `последняя продажа ${dateDM(h.last)}` : `не продавался с ${dateDM(S.loadedFrom || Date.now())}`}</span>`;
+  const cols = [C_NAME, col('why', 'Почему', h => (h.idle ? Infinity : h.e.days), why, { r: 0 }), col('stock', 'Остаток, шт', h => h.stock), col('value', 'Заморожено, сум', h => h.value, h => (h.value === null ? needBtn(h.sku) : `<b>${fs(h.value)}</b>`)), col('price', 'Цена, сум', h => h.e.price, null, { hm: 1 }),
+    col('even', 'Без убытка от, сум', h => { const m = out(h); return m ? m.even : null; }, h => { const m = out(h); return m && m.even ? fs(m.even) : '<span class="muted">—</span>'; }, { title: 'Ниже этой цены продажа приносит убыток: закупка, комиссия и логистика' }),
+    { k: 'act', t: '', lbl: '', v: () => null, r: 1, h: h => `<button class="btn ghost sm" data-act="price" data-sku="${esc(h.sku.skuId)}">Снизить цену</button>` }];
+  return `<div class="kpis three">${kpiTile('Заморожено', fs(sum) + unitS('сум'), '', money ? `${fp(sum / money * 100, 0)} всех денег в остатках` : '')}${kpiTile('Позиций', fs(slow.length), '', `${fs(total(slow, h => h.stock))} шт на складах`)}${kpiTile('Без продаж 30 дней', fs(slow.filter(h => h.idle).length), '', `остальных хватит дольше чем на ${C.SLOW_DAYS} дней`)}</div>
+<section class="card"><div class="chead"><h2>Не продаётся</h2><span class="muted">сначала там, где больше денег</span></div>${dtable('slow', cols, slow, { sort: { k: 'value', dir: 'desc' }, lim: 20 })}
 <span class="foot">Сюда попадает товар с остатком, который не продавался 30 дней или при нынешних продажах лежит дольше ${C.SLOW_DAYS} дней. Новый товар, который только приехал на склад, тоже может оказаться здесь.</span></section>`;
-  return `${head('Остатки', updated())}${errBanner(['products', 'finance'])}${kpis}${need}${orderCard}${draftCards()}${slotsCard()}${ownStockCard()}${slowCard}`;
 }
 
 // ---------------- monthly limit for ads ----------------
@@ -201,7 +214,7 @@ export function moneyTodo() {
 
 document.addEventListener('click', e => {
   const b = e.target.closest('[data-money-act]'); if (!b) return;
-  if (b.dataset.moneyAct === 'cost') editCost(b.dataset.id); else if (b.dataset.moneyAct === 'limit') editLimit();
+  if (b.dataset.moneyAct === 'want') { want = b.dataset.v; delete S.dlim.restock; render(); } else if (b.dataset.moneyAct === 'cost') editCost(b.dataset.id, b.dataset.name); else if (b.dataset.moneyAct === 'limit') editLimit();
 });
 document.addEventListener('change', e => {
   const k = e.target.dataset && e.target.dataset.moneyIn; if (!k) return;
