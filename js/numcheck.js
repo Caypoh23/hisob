@@ -75,7 +75,7 @@ function byVariant(o, rows, neutral) {
   if (Array.isArray(o)) { o.forEach(x => byVariant(x, rows, neutral)); return; }
   if (!o || typeof o !== 'object') { collect(o, neutral); return; }
   const name = typeof o.вариант === 'string' ? o.вариант : typeof o.товар === 'string' && o.sku_id && o.товар.includes(' · ') ? o.товар.split(' · ').pop() : null;
-  if (name && name.length >= 3 && !/^один вариант$/.test(name)) { const k = name.toLowerCase(); if (!rows.has(k)) rows.set(k, new Set()); collect(o, rows.get(k)); return; }
+  if (name && name.length >= 5 && !/^один вариант$/.test(name)) { const k = name.toLowerCase(); if (!rows.has(k)) rows.set(k, new Set()); collect(o, rows.get(k)); return; }
   for (const k of Object.keys(o)) if (!ID.test(k)) byVariant(o[k], rows, neutral);
 }
 

@@ -30,8 +30,7 @@ def load_env():
 
 ENV = load_env()
 PORT = int(ENV.get("PORT", 8787))
-FAST = "claude-haiku-5-5"
-MODEL = ENV.get("AI_MODEL", "claude-sonnet-5-6")  # the page asks for «smart» or «fast», as online
+MODEL = ENV.get("AI_MODEL", "claude-haiku-5-5")  # the cheap one, as online
 KEY = ENV.get("ANTHROPIC_API_KEY", "")
 
 try:
@@ -447,7 +446,7 @@ class H(BaseHTTPRequestHandler):
             return self.send(401, "application/json", json.dumps({"error": {"message": "Нужен рабочий ключ Uzum"}}).encode())
         try:
             b = json.loads(self.body() or b"{}")
-            max_tokens = max(1, min(int(b.get("max_tokens") or 1024), 4000))
+            max_tokens = max(1, min(int(b.get("max_tokens") or 1024), 8000))
         except Exception:
             return self.send(400, "application/json", b'{"error":{"message":"bad json"}}')
         messages, tools = clean_messages(b.get("messages")), clean_tools(b.get("tools"))
@@ -460,10 +459,9 @@ class H(BaseHTTPRequestHandler):
             return self.send(429, "application/json", json.dumps({"error": {"message": "Слишком много вопросов подряд — подождите несколько минут"}}).encode())
         page = b["system"][:40000] if isinstance(b.get("system"), str) else ""
         system = [{"type": "text", "text": RULES}] + ([{"type": "text", "text": page, "cache_control": {"type": "ephemeral"}}] if page.strip() else [])
-        smart = b.get("tier") == "smart"
-        payload = {"model": MODEL if smart else FAST, "max_tokens": 12000 if smart else max_tokens, "messages": messages, "system": system}
-        if smart and "haiku" not in MODEL:
-            payload["output_config"] = {"effort": "medium"}
+        payload = {"model": MODEL, "max_tokens": max_tokens, "messages": messages, "system": system}
+        if b.get("effort") in ("low", "medium", "high"):
+            payload["output_config"] = {"effort": b["effort"]}
         if tools:
             payload["tools"] = tools
             payload["tool_choice"] = {"type": "none" if b.get("tool_choice") == "none" else "auto"}

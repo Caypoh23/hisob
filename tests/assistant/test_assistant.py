@@ -37,6 +37,7 @@ with sync_playwright() as p:
     near = lambda a, b: abs(a - b) <= 1
 
     # 1. totals of the tools
+    all5_ = ['1061', '1062', '1063', '1064', '1065']
     for key in ('d7', 'd30', 'last', 'd90'):
         E = truth(key); ring = E['by'].get('106', {'units': 0, 'returns': 0, 'revenue': 0, 'profit': 0})
         r = T('product_stats', {'sku_ids': ['1061', '1062'], 'period': key}); w = r['итоги_по_товарам_все_варианты'][0]
@@ -70,6 +71,11 @@ with sync_playwright() as p:
         c, one = x['при_цене'], x['одна_продажа_по_30_дням']
         check(f"what_if_{x['sku_id']}", near(c['прибыль_с_продажи'], 70000 - one['комиссия'] / one['цена'] * 70000 - one['закупка'] - one['логистика']) and c['разница_с_продажи'] in range(c['прибыль_с_продажи'] - one['прибыль'] - 1, c['прибыль_с_продажи'] - one['прибыль'] + 2), (c, one))
     check('what_if_no_button', w['при_цене_все_варианты']['прибыль_с_продажи_от'] <= w['при_цене_все_варианты']['прибыль_с_продажи_до'] and not w['__w'], w['при_цене_все_варианты'])
+    d = T('product_stats', {'sku_ids': all5_, 'period': 'd30', 'discount_pct': 20}); dd = d['при_цене_все_варианты']['если_продать_столько_же_как_за_30_дней']; R30 = truth('d30')['by']['106']
+    check('discount_each_from_its_price', all(x['при_цене']['цена'] == round(x['при_цене']['сейчас_цена'] * 0.8) for x in d['товары']) and dd['продано_шт'] == R30['units'], d['при_цене_все_варианты'])
+    check('discount_same_sales', abs(dd['разница'] - sum(x['при_цене']['разница_с_продажи'] * x['продано_за_30_дней_шт'] for x in d['товары'])) <= 200 and dd['разница'] < 0, dd)
+    so = d['итоги_по_товарам_все_варианты'][0]['если_продать_весь_остаток']
+    check('sell_out_adds_up', so['остаток_шт'] == sum(x['остаток_шт'] for x in d['товары']) and abs(so['прибыль'] - sum(x['остаток_шт'] * x['одна_продажа_по_30_дням']['прибыль'] for x in d['товары'])) <= 100 and so['прибыль'] < so['выплата_uzum'] < so['выручка'], so)
     ad = T('product_stats', {'sku_ids': ['1002'], 'period': 'd30', 'at_price': 250000})['товары'][0]['при_цене']; bst = ad['если_продажа_с_бустом']
     check('what_if_with_ads', near(bst['прибыль_с_продажи'], ad['прибыль_с_продажи'] - bst['списание']) and abs(bst['списание'] - 250000 * bst['средняя_ставка_проц'] / 100) <= 150, ad)
     check('past_period_marked', 'период_уже_закончился' in T('ads_report', {'period': 'last'}) and 'период_уже_закончился' not in T('ads_report', {'period': 'd30'}) and 'период_уже_закончился' not in T('sales_summary', {'period': 'yesterday'}), '')
@@ -129,7 +135,7 @@ with sync_playwright() as p:
     m, c = ask('почему так?', [])
     check('cut_answer_rewritten', len(c) >= 2 and 'Коротко' in m['text'] and '…' not in m['text'] and '1061' not in m['text'] and '[' not in m['text'], m)
     sz = len(json.dumps(calls[-1]['tools'], ensure_ascii=False)); check('tools_fit_proxy', sz < 20000 and all(len(t['description']) <= 1200 for t in calls[-1]['tools']), sz)
-    check('asks_smart_model', all(x.get('tier') == 'smart' for x in calls), [x.get('tier') for x in calls][:3])
+    check('no_model_asked_by_page', all('tier' not in x and 'model' not in x and x.get('effort') in ('low', 'medium', 'high') for x in calls), [list(x) for x in calls][:2])
     check('system_fits_proxy', all(len(x['system']) <= 40000 for x in calls), [len(x['system']) for x in calls])
     check('no_page_errors', not errs, errs)
     br.close()

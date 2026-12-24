@@ -9,13 +9,13 @@
 //          profanity filter are fixed here, so a changed page cannot turn the assistant into something else.
 // /tg/*    the Telegram bot (see the «Telegram bot» section below and supabase/tg.sql).
 const UZUM = "https://api-seller.uzum.uz/api/seller-openapi";
-// Two models, named by the page only as «fast» or «smart»: the exact names, the room for an answer and the effort are
-// decided here. «smart» always thinks first and its thinking counts as output, so it gets more room.
-const TIERS: Record<string, { model: string; max: number; effort?: string }> = {
-  fast: { model: "claude-haiku-5-5", max: 4000 },
-  smart: { model: Deno.env.get("HISOB_AI_MODEL") ?? "claude-sonnet-5-6", max: 12_000, effort: "medium" },
-};
-const BUSY = new Set([500, 502, 503, 504, 529]); // Anthropic is overloaded: the seller still gets an answer from the other model
+// One model for everyone, the cheap one (the owner's decision of 24 Dec 2026: no Sonnet, it costs about 20 times more).
+// The page can only ask it to think harder; the name and the room for an answer are decided here. Thinking counts as
+// output, so there is room for it: a long answer must not break off.
+const MODEL = Deno.env.get("HISOB_AI_MODEL") ?? "claude-haiku-5-5";
+const ROOM = 8000, EFFORT = new Set(["low", "medium", "high"]);
+const BUSY = new Set([500, 502, 503, 504, 529]); // Anthropic is overloaded: one more try
+const BUSY_MS = Number(Deno.env.get("HISOB_BUSY_MS") ?? 1500);
 // Each finance row carries a dozen sizes of the product photo, most of the response's weight. Hisob shows one
 // small photo, so the rest is dropped here and the page downloads about a third as much.
 // deno-lint-ignore no-explicit-any
@@ -1273,22 +1273,21 @@ Deno.serve(async (req) => {
       if (question !== null && !rateOk("q:" + h, QUESTIONS_PER_10_MIN)) return json(429, "Слишком много вопросов подряд — подождите несколько минут");
       if (!rateOk("c:" + h, CALLS_PER_10_MIN)) return json(429, "Слишком много запросов к помощнику — подождите несколько минут");
       const page = typeof b.system === "string" ? b.system.slice(0, 40_000) : "";
-      const tier = b.tier === "smart" ? TIERS.smart : TIERS.fast;
       // deno-lint-ignore no-explicit-any
       const payload: Record<string, any> = {
-        model: tier.model, max_tokens: tier === TIERS.smart ? tier.max : Math.max(1, Math.min(Number(b.max_tokens) || 1024, tier.max)), messages,
+        model: MODEL, max_tokens: Math.max(1, Math.min(Number(b.max_tokens) || 1024, ROOM)), messages,
         // the long part (page rules and data) is cached between the rounds of one answer
         system: [{ type: "text", text: RULES }, ...(page.trim() ? [{ type: "text", text: page, cache_control: { type: "ephemeral" } }] : [])],
       };
       if (tools.length) { payload.tools = tools; payload.tool_choice = { type: b.tool_choice === "none" ? "none" : "auto" }; }
-      if (tier.effort) payload.output_config = { effort: tier.effort };
+      if (typeof b.effort === "string" && EFFORT.has(b.effort)) payload.output_config = { effort: b.effort };
       const ask = () => fetch("https://api.anthropic.com/v1/messages", {
         method: "POST",
         headers: { "x-api-key": key, "anthropic-version": "2023-06-01", "content-type": "application/json" },
         body: JSON.stringify(payload),
       });
       let r = await ask();
-      if (BUSY.has(r.status) && tier === TIERS.smart) { await r.body?.cancel(); payload.model = TIERS.fast.model; payload.max_tokens = TIERS.fast.max; delete payload.output_config; r = await ask(); }
+      if (BUSY.has(r.status)) { await r.body?.cancel(); await new Promise((ok) => setTimeout(ok, BUSY_MS)); r = await ask(); }
       const out = await r.text();
       if (!r.ok) return new Response(out, { status: r.status, headers: { ...cors, "Content-Type": "application/json" } });
       try {

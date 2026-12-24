@@ -1,16 +1,16 @@
 // «Помощник» в виде Telegram: список чатов (темы), переписка, меню бота, плавающее окно поверх кабинета.
-// Ответы даёт Claude (Sonnet 5.6; имя модели задаёт посредник) через посредника Hisob. Цифры модель берёт инструментами из данных Uzum (tools.js),
+// Ответы даёт Claude Haiku через посредника Hisob. Цифры модель берёт инструментами из данных Uzum (tools.js),
 // таблицы рисует кабинет, грубые слова отсекаются до модели, а цену и заказы меняет только продавец кнопкой.
-import { S, doPrice, confirmOrders, errText } from './app.js?v=55';
-import * as C from './calc.js?v=55';
-import { api, auth } from './api.js?v=55';
-import { esc, fs, fp, timeHM, dateLong, ico, orb, toast, ask, plural, thumb } from './ui.js?v=55';
-import { TOOLS, STATUS, runTool, fit, searchProducts, parsePeriod, returnsAnalysis } from './tools.js?v=55';
-import { checkNumbers } from './numcheck.js?v=55';
-import * as ADS from './ads.js?v=55';
-import { widgetHtml, widgetTable, widgetTitle, prepare } from './widgets.js?v=55';
-import { hasMat, maskMat, MAT_REPLY } from './moderation.js?v=55';
-import * as RV from './reviews.js?v=55';
+import { S, doPrice, confirmOrders, errText } from './app.js?v=56';
+import * as C from './calc.js?v=56';
+import { api, auth } from './api.js?v=56';
+import { esc, fs, fp, timeHM, dateLong, ico, orb, toast, ask, plural, thumb } from './ui.js?v=56';
+import { TOOLS, STATUS, runTool, fit, searchProducts, parsePeriod, returnsAnalysis } from './tools.js?v=56';
+import { checkNumbers } from './numcheck.js?v=56';
+import * as ADS from './ads.js?v=56';
+import { widgetHtml, widgetTable, widgetTitle, prepare } from './widgets.js?v=56';
+import { hasMat, maskMat, MAT_REPLY } from './moderation.js?v=56';
+import * as RV from './reviews.js?v=56';
 
 // ---------------- хранение ----------------
 const KEY = 'hisob.chats', OLD = 'hisob.chat', FLOAT = 'hisob.float', LISTW = 'hisob.listw';
@@ -320,13 +320,14 @@ const SYSTEM = `Ты — Hisob AI, аналитик магазина прода�
 - Товар по названию или артикулу — find_products, потом нужный инструмент. Названия бывают на узбекском, а вопрос — на русском (и наоборот): сопоставь по каталогу названий («цепочка» — «zanjir», «кольцо» — «uzuk», «halqa», «браслет» — «bilaguzuk»).
 - Период: назван — бери его. Не назван: «почему», «сколько», «покажи» — screen (выбран на экране); «что делать», «что невыгодно», «что пополнить», «как снизить» — d30, то есть как сейчас. Называй период в ответе.
 - Совет — только про нынешнее положение. Данные за прошлый период (период_уже_закончился) сверь с d30: проблемы уже нет — так и скажи и не советуй её решать.
-- «А если цена будет X» — product_stats с at_price; propose_price — только когда продавец хочет поменять цену.
+- «А если цена будет X» — product_stats с at_price, «а если скидка N%» — с discount_pct (все sku_ids товара). «Сколько получу за весь остаток» — если_продать_весь_остаток в product_stats (товар) или stock (магазин); propose_price — только когда продавец хочет поменять цену.
 - Вывод про один вариант не переноси на весь товар: называй вариант. Перечислил часть — скажи, сколько осталось и почему.
 - Меньше 10 выданных штук — скажи, что данных мало: по 2 возвратам из 4 вывода не делай.
 - «Прибыль товара» — без общих расходов Uzum, «чистая прибыль» магазина — с ними (списания за Буст — в расходах Uzum). Нет закупки у товара — предупреди, что прибыль завышена; закупка выглядит ошибочной (больше цены, одинаковая у разных товаров) — предложи проверить на странице «Товары».
 - Цену предлагай через propose_price после product_stats (безубыточная_цена и цена_для_маржи_20_проц посчитаны кабинетом), подтверждение заказов — через propose_confirm_orders. Не пиши, что цена изменена или заказы подтверждены: это делает продавец кнопкой.
 - Отзыв относится ко всему товару, а не к размеру или цвету, — кроме случаев, когда размер или цвет назван в тексте (упоминания_вариантов_в_плохих). Цитируй коротко, до 10 слов, без имён.
 - Результаты инструментов к прошлым ответам есть в истории, они пересчитаны на сейчас: на вопрос про ту же цифру отвечай по ним.
+- Цен и продаж конкурентов у тебя нет: скажи об этом и направь на страницу «Конкуренты» — она запоминает товары и цены со страниц Uzum, которые продавец открывает с расширением Hisob.
 - Не показывай продавцу sku_id, product_id и названия инструментов.`;
 
 // Internal ids mean nothing to the seller: «(skuId 680703)», «sku_id: 680703» are cut from answers.
