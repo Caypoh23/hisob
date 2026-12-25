@@ -1,8 +1,8 @@
 // The rows of the site that can be tried: a price, an ad bid, a delivery, one's own price among the neighbours', questions to
 // the assistant. A row is a table and a slider under it: every move counts the table anew, the slider stays under the hand.
-import { fs, fp, ico, mark } from './ui.js?v=70';
-import { VIEWS, SHOP, NEIGHBOURS, ORDERS, unitOf, evenOf, capOf, now0, range, total, lossText } from './example.js?v=70';
-import { still, SPRING } from './motion.js?v=70';
+import { fs, fp, ico, mark } from './ui.js?v=71';
+import { VIEWS, SHOP, NEIGHBOURS, ORDERS, unitOf, evenOf, capOf, now0, range, total, lossText } from './example.js?v=71';
+import { still, SPRING } from './motion.js?v=71';
 
 const put = (s, o) => s.replace(/\{(\w+)\}/g, (_, k) => o[k]), at = (v, a, b) => Math.min(1, Math.max(0, (v - a) / (b - a))), TO = 285000; // the price the assistant advises for the headphones
 const step = p => (p < 1e5 ? 500 : 1000);

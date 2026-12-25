@@ -294,7 +294,7 @@ select option { background: var(--s1); color: var(--t1); }
 @media (pointer: coarse), (max-width: 640px) { .menu button, .colpick-p label { min-height: 44px; font-size: 16px; } }
 dialog { --card-px: 22px; border: var(--hair) solid var(--pop-line); border-radius: 16px; padding: var(--card-px); background: var(--s1); color: var(--t1); max-width: 440px; width: calc(100% - 32px); box-shadow: var(--pop-sh); }
 [data-theme="dark"] dialog { background: #2A2B30; }
-dialog::backdrop { background: var(--dim); }
+dialog::backdrop { --dim: rgba(24,27,38,0.30); background: var(--dim); } [data-theme="dark"] ::backdrop { --dim: rgba(0,0,0,0.5); }
 dialog[open] { animation: sheet 340ms var(--spring); } dialog[open]::backdrop { animation: tipin 200ms var(--ease); }
 @keyframes sheet { from { opacity: 0; transform: translateY(6px) scale(0.955); } }
 .dlg-ghost { position: fixed; z-index: 90; margin: 0; pointer-events: none; overflow: hidden; }
@@ -419,7 +419,7 @@ details > pre { margin: var(--sp-2) 0 0; padding: var(--sp-4); max-height: 420px
 .tg.narrow .tg-it, .tg.narrow .tg-lhead { display: none; } .tg.narrow .tg-items { padding-top: var(--sp-2); } .tg.narrow .tg-item { justify-content: center; padding: var(--sp-2) 0; }
 .tg-split:hover::after, .tg-split:focus-visible::after { width: 3px; left: 2px; background: var(--accent); }
 .tg-split:focus-visible { outline: none; box-shadow: none; }
-body.tg-dragging { cursor: col-resize; user-select: none; } body.tg-dragging * { user-select: none; }
+body.tg-dragging, body.tg-dragging * { -webkit-user-select: none; user-select: none; } body.tg-dragging { cursor: col-resize; }
 .tg-conv { flex: 1; min-width: 0; display: flex; flex-direction: column; background: var(--bg); }
 .tg-head { display: flex; align-items: center; gap: 10px; min-height: 54px; padding: 6px var(--sp-2) 6px var(--sp-4); border-bottom: var(--hair) solid var(--tg-line); }
 .tg-head .tg-title { font-weight: var(--fw-bold); }
@@ -591,7 +591,7 @@ table.sortable th[aria-sort] { color: var(--t1); } table.sortable th[aria-sort]:
 .ecell.need > svg { color: currentColor; }
 /* a price or a cost you can change: the number stands in line with the column, dots under it say «can be changed»,
    the pencil comes to its left under the pointer */
-.ecell.plain { position: relative; height: auto; min-height: 24px; padding: 10px 8px; margin: -10px -8px; border: 0; border-radius: var(--r-sm); font-weight: var(--fw-regular); text-decoration: underline dotted color-mix(in srgb, var(--t3) 75%, transparent); text-underline-offset: 5px; text-decoration-thickness: 1px; }
+.ecell.plain { position: relative; height: auto; min-height: 24px; padding: 10px 8px; margin: -10px -8px; border: 0; border-radius: var(--r-sm); font-weight: var(--fw-regular); text-decoration-line: underline; text-decoration-style: dotted; text-decoration-color: color-mix(in srgb, var(--t3) 75%, transparent); text-underline-offset: 5px; text-decoration-thickness: 1px; }
 .ecell.plain > svg { position: absolute; right: calc(100% - 4px); width: 13px; height: 13px; opacity: 0; transition: opacity var(--dur) var(--ease); } .ecell.plain:hover, .ecell.plain:focus-visible { text-decoration-style: solid; } .ecell.plain:hover > svg, .ecell.plain:focus-visible > svg { opacity: 1; }
 /* money breakdown lines and table cells that open what a number is made of */
 .fline { margin-left: -8px; margin-right: -8px; } a.fline { border-radius: var(--r-md); transition: background-color var(--dur) var(--ease); }
@@ -600,7 +600,7 @@ a.fline > svg { width: 14px; height: 14px; flex: none; color: var(--t3); transit
 a.fline:hover > svg { color: var(--t1); }
 /* a number that opens its breakdown: big enough to hit; its row shows the dots under the pointer, so the table stays calm */
 .dcell0 { display: inline-block; min-height: 24px; line-height: 24px; } a.dcell { display: inline-block; min-height: 24px; line-height: 24px; border-radius: var(--r-xs); text-underline-offset: 5px; text-decoration-thickness: 1px; }
-.tbl tr:hover a.dcell { text-decoration: underline dotted color-mix(in srgb, var(--t3) 80%, transparent) !important; } .tbl a.dcell:hover { text-decoration: underline solid !important; }
+.tbl tr:hover a.dcell { text-decoration-line: underline !important; text-decoration-style: dotted; text-decoration-color: color-mix(in srgb, var(--t3) 80%, transparent); } .tbl a.dcell:hover { text-decoration-style: solid; text-decoration-color: currentColor; }
 .tbl td:has(> a.dcell) { cursor: pointer; } .tbl td:has(> a.dcell):hover { background: var(--row-hover); }
 /* a product row opens the product as a whole, not only by its name */
 .tbl tbody tr:has(a.plink), .w-rank:has(a.plink), .w-prod:has(a.plink), .wh-item:has(a.plink) { cursor: pointer; }
@@ -804,5 +804,5 @@ a.pname { min-height: 24px; }
 /* iPhones that stay on iOS 15 have no color-mix(): the places that would lose their look there */
 @supports not (color: color-mix(in srgb, red 50%, blue)) {
   :root { --st-hover: rgba(23,24,28,0.06); --st-press: rgba(23,24,28,0.13); } [data-theme="dark"] { --st-hover: rgba(255,255,255,0.08); --st-press: rgba(255,255,255,0.15); }
-  .ecell.plain { text-decoration: underline dotted var(--t3); text-decoration-thickness: 1px; } .banner { border: var(--hair) solid var(--apr); } .cmdk::backdrop { background: var(--dim); } .w-track.meter.out { background: var(--apr-soft); }
+  .ecell.plain { text-decoration-color: var(--t3); } .banner { border: var(--hair) solid var(--apr); } .cmdk::backdrop { background: var(--dim); } .w-track.meter.out { background: var(--apr-soft); }
 }

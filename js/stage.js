@@ -1,9 +1,9 @@
 // The first screens of the site: the 3D abacus follows the reading — it turns and moves its beads as the page scrolls — and
 // then counts the reader's own product. Where there is no WebGL2 the flat abacus of the page does the same.
-import { abacus } from './abacus.js?v=70';
-import { quote, money } from './calc.js?v=70';
-import { fs, fp } from './ui.js?v=70';
-import { still } from './motion.js?v=70';
+import { abacus } from './abacus.js?v=71';
+import { quote, money } from './calc.js?v=71';
+import { fs, fp } from './ui.js?v=71';
+import { still } from './motion.js?v=71';
 
 const clamp = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x)), lerp = (a, b, k) => a + (b - a) * k;
 // what others have taken at each part of the story — Uzum, the purchase, ads and storage — and the side it is seen from

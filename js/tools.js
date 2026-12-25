@@ -1,11 +1,11 @@
 // Инструменты помощника. Модель просит данные — браузер считает их по загруженным данным Uzum теми же функциями,
 // что и страницы кабинета. Поэтому цифры в ответе совпадают с кабинетом, а таблицы в чате строит код, не модель.
-import { S, ensureFrom, rangeLabel } from './app.js?v=70';
-import { ownCosts, adMonth, stockRows, lowStock, orderOf, supply } from './money.js?v=70';
-import * as C from './calc.js?v=70';
-import * as RV from './reviews.js?v=70';
-import * as ADS from './ads.js?v=70';
-import { fs } from './ui.js?v=70';
+import { S, ensureFrom, rangeLabel } from './app.js?v=71';
+import { ownCosts, adMonth, stockRows, lowStock, orderOf, supply } from './money.js?v=71';
+import * as C from './calc.js?v=71';
+import * as RV from './reviews.js?v=71';
+import * as ADS from './ads.js?v=71';
+import { fs } from './ui.js?v=71';
 
 const DAY = C.DAY;
 // «Остатки» in numbers: money in goods, slow goods, the nearest orders to the supplier.

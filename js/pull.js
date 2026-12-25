@@ -2,7 +2,7 @@
 // its bead, on an iPhone the bead goes only when the finger hits it exactly. Here scrolling changes nothing, the bead follows a
 // finger that goes along the rod, wherever it began, and comes to a place that is tapped. Keys, a mouse and screen readers keep
 // the browser's slider: only where there is a touch screen does the input let the hand through to its groove (site.css).
-import { still } from './motion.js?v=70';
+import { still } from './motion.js?v=71';
 
 const part = r => (r.value - r.min) / (r.max - r.min);
 const put = (r, f) => { const a = Number(r.min), b = Number(r.max), s = Number(r.step) || 1, v = Math.min(b, Math.max(a, a + Math.round((b - a) * f / s) * s)); if (v !== Number(r.value)) { r.value = v; r.dispatchEvent(new Event('input', { bubbles: true })); } };

@@ -1,11 +1,11 @@
 // The site: the example window — a small shop drawn with the cabinet's own styles (js/example.js) and moved by js/motion.js as in
 // the cabinet. The 3D abacus of the first screens is js/stage.js, the rows that can be tried — js/demos.js.
-import { ico, mark, orb, esc } from './ui.js?v=70';
-import { VIEWS, PAGES, DATED, range, date } from './example.js?v=70';
-import { stage, kindAt } from './stage.js?v=70';
-import { demos } from './demos.js?v=70';
-import { pulls } from './pull.js?v=70';
-import * as M from './motion.js?v=70';
+import { ico, mark, orb, esc } from './ui.js?v=71';
+import { VIEWS, PAGES, DATED, range, date } from './example.js?v=71';
+import { stage, kindAt } from './stage.js?v=71';
+import { demos } from './demos.js?v=71';
+import { pulls } from './pull.js?v=71';
+import * as M from './motion.js?v=71';
 
 // The window: the cabinet's menu, header and page.
 export function windowHtml(t, s) {
