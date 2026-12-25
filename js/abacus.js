@@ -4,6 +4,7 @@
 //   const a = abacus(canvas, { dark, still, fine, soft, onMove, onDraw });   null — no WebGL2 or no graphics card (soft: draw even
 //   without one, for the tests): the page keeps its flat abacus
 //   a.size(w, h, ratio) · a.set({ u, p, e, loss }) · a.pose({ yaw, pitch, zoom, ox, oy }) · a.fit(box, yaw, pitch) · a.at(x, y, z)
+//   a.pick(px, py, reach) · a.grab · a.drag · a.drop · a.push(i) · a.spin · a.unspin
 const N = 10, NB = N * N, PITCH = 0.972, HX = 0.472, TOUCH = 2 * HX + 0.008, R0 = 0.615, ROW = 1.39, ROOM = 4.5; // a bead is 2·HX long and 2·R0 high
 const W = N * PITCH + ROOM, L = -W / 2, H = N * ROW, POST = [0.265, H / 2 + 0.34, 0.60], FLOOR = -1.02, SPAN = 18.4; // SPAN: how much of the world the shorter side of the canvas shows
 const home = c => L + (c + 0.5) * PITCH, rowY = r => H / 2 - (r + 0.5) * ROW;
@@ -94,16 +95,20 @@ export function abacus(canvas, { dark = false, still = false, fine = true, soft 
   const gl = canvas.getContext('webgl2', { alpha: true, antialias: true, premultipliedAlpha: true, powerPreference: 'high-performance', failIfMajorPerformanceCaveat: !soft }); if (!gl) return null;
   const T = LOOK[dark ? 'dark' : 'light'], kinds = ['u', 'p', 'e'], mat = k => [...lin(T[k][0]), T[k][1], T[k][2]], KIND = kinds.map(mat), AMBER = mat('y'), RED = mat('r');
   const program = (v, f) => { const p = gl.createProgram(); for (const [t, s] of [[gl.VERTEX_SHADER, v], [gl.FRAGMENT_SHADER, f]]) { const h = gl.createShader(t); gl.shaderSource(h, s); gl.compileShader(h); if (!gl.getShaderParameter(h, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(h)); gl.attachShader(p, h); } gl.linkProgram(p); if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(p)); const u = {}; for (let i = gl.getProgramParameter(p, gl.ACTIVE_UNIFORMS); i--;) { const n = gl.getActiveUniform(p, i).name; u[n] = gl.getUniformLocation(p, n); } return { p, u }; };
-  const solid = program(VS, FS), flat = program(VP, FP);
+  let solid, flat, beads, bb, posts, rods, rings, spots, sb, lost = false, timer = 0;
   const buffer = (data, target = gl.ARRAY_BUFFER, use = gl.STATIC_DRAW) => { const b = gl.createBuffer(); gl.bindBuffer(target, b); gl.bufferData(target, data, use); return b; };
   const attr = (i, size, stride = 0, off = 0, div = 0) => { gl.enableVertexAttribArray(i); gl.vertexAttribPointer(i, size, gl.FLOAT, false, stride, off); gl.vertexAttribDivisor(i, div); };
   const mesh = ({ p, n, ix }, more) => { const a = gl.createVertexArray(); gl.bindVertexArray(a); buffer(new Float32Array(p)); attr(0, 3); buffer(new Float32Array(n)); attr(1, 3); if (more) more(); buffer(new Uint16Array(ix), gl.ELEMENT_ARRAY_BUFFER); gl.bindVertexArray(null); return { a, n: ix.length }; };
-  const FB = 13, fb = new Float32Array(NB * FB); let bb; // of a bead: x y · colour metal · roughness, amber, its own shade · neighbours
-  const beads = mesh(bead(fine), () => { bb = buffer(fb, gl.ARRAY_BUFFER, gl.DYNAMIC_DRAW); attr(2, 2, FB * 4, 0, 1); attr(3, 4, FB * 4, 8, 1); attr(4, 3, FB * 4, 24, 1); attr(5, 4, FB * 4, 36, 1); });
-  const posts = mesh(bar(POST)), rowsAt = f => () => { buffer(new Float32Array(f())); attr(2, 2, 0, 0, 1); };
-  const rods = mesh(turned([[L - 0.05, 0.058], [-L + 0.05, 0.058]], 16), rowsAt(() => Array.from({ length: N }, (_, r) => [0, rowY(r)]).flat()));
-  const rings = mesh(turned([[-0.045, 0.06], [-0.045, 0.125], [-0.03, 0.14], [0.03, 0.14], [0.045, 0.125], [0.045, 0.06]], 24), rowsAt(() => Array.from({ length: 2 * N }, (_, i) => [(i % 2 ? -1 : 1) * (L + 0.035), rowY(i >> 1)]).flat()));
-  const FQ = 10, SMAX = 2 * NB + N + 4, fs = new Float32Array(SMAX * FQ), spots = gl.createVertexArray(); gl.bindVertexArray(spots); buffer(new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1])); attr(0, 2); const sb = buffer(fs, gl.ARRAY_BUFFER, gl.DYNAMIC_DRAW); attr(1, 4, FQ * 4, 0, 1); attr(2, 4, FQ * 4, 16, 1); attr(3, 2, FQ * 4, 32, 1); gl.bindVertexArray(null);
+  const FB = 13, fb = new Float32Array(NB * FB), FQ = 10, SMAX = 2 * NB + N + 4, fs = new Float32Array(SMAX * FQ), rowsAt = f => () => { buffer(new Float32Array(f())); attr(2, 2, 0, 0, 1); }; // fb, of a bead: x y · colour metal · roughness, amber, its own shade · neighbours
+  function build() { // everything that lives in the picture card: at the start and when the card is given back
+    solid = program(VS, FS); flat = program(VP, FP);
+    beads = mesh(bead(fine), () => { bb = buffer(fb, gl.ARRAY_BUFFER, gl.DYNAMIC_DRAW); attr(2, 2, FB * 4, 0, 1); attr(3, 4, FB * 4, 8, 1); attr(4, 3, FB * 4, 24, 1); attr(5, 4, FB * 4, 36, 1); });
+    posts = mesh(bar(POST));
+    rods = mesh(turned([[L - 0.05, 0.058], [-L + 0.05, 0.058]], 16), rowsAt(() => Array.from({ length: N }, (_, r) => [0, rowY(r)]).flat()));
+    rings = mesh(turned([[-0.045, 0.06], [-0.045, 0.125], [-0.03, 0.14], [0.03, 0.14], [0.045, 0.125], [0.045, 0.06]], 24), rowsAt(() => Array.from({ length: 2 * N }, (_, i) => [(i % 2 ? -1 : 1) * (L + 0.035), rowY(i >> 1)]).flat()));
+    spots = gl.createVertexArray(); gl.bindVertexArray(spots); buffer(new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1])); attr(0, 2); sb = buffer(fs, gl.ARRAY_BUFFER, gl.DYNAMIC_DRAW); attr(1, 4, FQ * 4, 0, 1); attr(2, 4, FQ * 4, 16, 1); attr(3, 2, FQ * 4, 32, 1); gl.bindVertexArray(null);
+  }
+  build();
 
   // ---- where everything is
   const SEED = Float32Array.from({ length: NB }, (_, i) => { const a = Math.sin(i * 127.1 + 3.7) * 43758.5; return (a - Math.floor(a)) * 2 - 1; }); let owe = 0, oweTo = 0; // owe: 1 — the seller's beads are red, a loss
@@ -112,7 +117,8 @@ export function abacus(canvas, { dark = false, still = false, fine = true, soft 
   const goal = i => home(i % N) + (taken[i] ? ROOM : 0), side = i => clamp((x[i] - home(i % N)) / ROOM);
   // the pose: turned by the page, by the pointer that passes and by the hand that turns
   const pose = { yaw: -0.42, pitch: 0.32, zoom: 1, ox: 0, oy: 0 }, to = { ...pose }, pv = { yaw: 0, pitch: 0, zoom: 0, ox: 0, oy: 0 }, look = { x: 0, y: 0, tx: 0, ty: 0 }, hand = { yaw: 0, pitch: 0, on: false, t: 0 };
-  let w = 1, h = 1, dpr = 1, R = [], D = 40, sx = 1, sy = 1, raf = 0, last = 0, held = null, count = '', num = { y: NB, u: 0, p: 0, e: 0 }, dead = false, away = false, slow = 0, most = 9;
+  let w = 1, h = 1, dpr = 1, R = [], D = 40, sx = 1, sy = 1, raf = 0, last = 0, held = null, count = '', num = { y: NB, u: 0, p: 0, e: 0 }, dead = false, away = false;
+  let best = 1, most = 9, slow = 0, pace = 16, trial = null, steady = false, rest = 0; // the sharpness: the screen's own, the one allowed on the move; how the frames go
 
   function turn() { // the rotation: columns of a 3×3 matrix, and the distance that shows SPAN units on the shorter side
     const a = pose.yaw + look.x + hand.yaw, b = pose.pitch + look.y + hand.pitch, ca = Math.cos(a), sa = Math.sin(a), cb = Math.cos(b), s_ = Math.sin(b);
@@ -173,7 +179,7 @@ export function abacus(canvas, { dark = false, still = false, fine = true, soft 
     return k;
   }
   function draw() {
-    if (dead) return; turn(); const n = fill(), P = new Float32Array([sx, 0, 0, 0, 0, sy, 0, 0, -pose.ox * 2 * Math.min(w, h) / w, pose.oy * 2 * Math.min(w, h) / h, -D / 15, -1, 0, 0, -((D + 15) * (D - 15)) / 15, 0]);
+    if (dead || lost) return; turn(); const n = fill(), P = new Float32Array([sx, 0, 0, 0, 0, sy, 0, 0, -pose.ox * 2 * Math.min(w, h) / w, pose.oy * 2 * Math.min(w, h) / h, -D / 15, -1, 0, 0, -((D + 15) * (D - 15)) / 15, 0]);
     gl.viewport(0, 0, canvas.width, canvas.height); gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
     gl.useProgram(flat.p); gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA); gl.disable(gl.DEPTH_TEST); gl.uniformMatrix4fv(flat.u.uP, false, P); gl.uniformMatrix3fv(flat.u.uR, false, R); gl.uniform3f(flat.u.uT, 0, 0, -D); gl.uniform1f(flat.u.uZ, FLOOR); gl.bindVertexArray(spots); gl.bindBuffer(gl.ARRAY_BUFFER, sb); gl.bufferSubData(gl.ARRAY_BUFFER, 0, fs.subarray(0, n * FQ)); gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, n);
     gl.useProgram(solid.p); gl.disable(gl.BLEND); gl.enable(gl.DEPTH_TEST); gl.enable(gl.CULL_FACE); const u = solid.u; gl.uniformMatrix4fv(u.uP, false, P); gl.uniformMatrix3fv(u.uR, false, R); gl.uniform3f(u.uT, 0, 0, -D); gl.uniform3fv(u.uPage, T.page); gl.uniform3fv(u.uRoom, T.room); gl.uniform1f(u.uKey, T.key);
@@ -183,15 +189,22 @@ export function abacus(canvas, { dark = false, still = false, fine = true, soft 
     plain(posts, 'post', POST); for (const s of [L - POST[0], -L + POST[0]]) { gl.vertexAttrib2f(2, s, 0); gl.drawElements(gl.TRIANGLES, posts.n, gl.UNSIGNED_SHORT, 0); }
     gl.bindVertexArray(null); onDraw(api);
   }
+  const sharp = k => { dpr = k; const a = Math.round(w * k), b = Math.round(h * k); if (canvas.width !== a || canvas.height !== b) { canvas.width = a; canvas.height = b; } };
   function frame(t) {
-    raf = 0; const raw = last ? t - last : 16, dt = Math.min(0.05, raw / 1000); last = t; let busy = false;
-    // a slow phone gets fewer pixels; if even that is slow, the page goes on with the flat abacus. Longer than 250 ms is not a slow
-    // machine: the browser holds back a window that nobody sees
-    slow = raw > (dpr > 1 ? 30 : 90) && raw < 250 ? slow + 1 : Math.max(0, slow - 2);
-    if (slow > 24) { slow = 0; if (dpr > 1) { most = dpr = Math.max(1, dpr * 0.75); canvas.width = Math.round(w * dpr); canvas.height = Math.round(h * dpr); } else if (!soft) { leave(); return; } }
-    const n = Math.max(1, Math.round(dt * 240)); for (let i = 0; i < n; i++) if (step(dt / n)) busy = true; if (ease(dt)) busy = true; draw(); if (busy || held || hand.on) wake(); else last = 0;
+    raf = 0; const raw = last ? t - last : 16, dt = Math.min(0.05, raw / 1000), seen = last && raw < 250; last = t; let busy = false; // longer than 250 ms is not a slow machine: the browser holds back a window that nobody sees
+    // A slow phone moves the abacus with fewer pixels and draws it sharp when it stops. If fewer pixels change nothing, the phone
+    // saves its battery and gives thirty frames a second to everything: the sharpness comes back. If even the fewest are too many,
+    // the page goes on with the flat abacus
+    if (seen) { pace += (raw - pace) * 0.15; slow = raw > (dpr > 1 && !steady ? 30 : 90) ? slow + 1 : Math.max(0, slow - 2); }
+    if (trial && ++trial.n > 20) verdict();
+    if (slow > 24) { slow = 0; if (dpr > 1 && !steady) { trial = { n: 0, pace, most }; most = Math.max(1, dpr * 0.6); } else if (!soft) { leave(); return; } }
+    if (dpr !== Math.min(best, most)) sharp(Math.min(best, most));
+    const n = Math.max(1, Math.round(dt * 240)); for (let i = 0; i < n; i++) if (step(dt / n)) busy = true; if (ease(dt)) busy = true; draw();
+    if (busy || held || hand.on) { wake(); return; }
+    last = 0; if (trial) verdict(); if (dpr < best) rest = setTimeout(() => { if (!raf) { sharp(best); draw(); } }, 160);
   }
-  const leave = () => { api.stop(); canvas.dispatchEvent(new CustomEvent('gone')); }, wake = () => { if (!raf && !dead && !away) raf = requestAnimationFrame(frame); };
+  const verdict = () => { if (pace > trial.pace * 0.85) { most = trial.most; if (trial.n > 10) steady = true; } trial = null; };
+  const leave = () => { api.stop(); canvas.dispatchEvent(new CustomEvent('gone')); }, wake = () => { if (!raf && !dead && !away && !lost) { clearTimeout(rest); raf = requestAnimationFrame(frame); } };
 
   const api = {
     canvas, wake, draw, at, ray, get num() { return num; }, get asleep() { return !raf; }, x, rowY,
@@ -215,16 +228,23 @@ export function abacus(canvas, { dark = false, still = false, fine = true, soft 
     },
     pose(p, now = still) { Object.assign(to, p); if (now) { Object.assign(pose, to); for (const k in pv) pv[k] = 0; draw(); } else wake(); },
     look(a, b) { look.tx = a * 0.13; look.ty = b * 0.08; wake(); },
-    size(cw, ch, ratio) { w = cw; h = ch; dpr = Math.min(ratio, most, Math.sqrt(3.6e6 / Math.max(1, cw * ch))); const a = Math.round(cw * dpr), b = Math.round(ch * dpr); if (canvas.width !== a || canvas.height !== b) { canvas.width = a; canvas.height = b; } draw(); },
+    size(cw, ch, ratio) { w = cw; h = ch; best = Math.min(ratio, Math.sqrt(3.6e6 / Math.max(1, cw * ch))); sharp(raf ? Math.min(best, most) : best); draw(); },
     // the place of a word at this height, to the right of the right post, whichever side of the post is seen
     beside(y0, gap) { const e = W / 2 + 2 * POST[0], a = at(e, y0, POST[2]), b = at(e, y0, -POST[2]); return [Math.max(a[0], b[0]) + gap, (a[1] + b[1]) / 2]; },
     // ---- the hand
-    pick(px, py) { turn(); const [a, b] = ray(px, py); let best = null, d = 1; for (let i = 0; i < NB; i++) { const q = Math.hypot((a - x[i]) / (HX + 0.06), (b - rowY(i / N | 0)) / (R0 + 0.05)); if (q < d) { d = q; best = i; } } return best === null ? null : { i: best, dx: x[best] - a }; },
+    pick(px, py, reach = 1) { turn(); const [a, b] = ray(px, py); let found = null, d = reach; for (let i = 0; i < NB; i++) { const q = Math.hypot((a - x[i]) / (HX + 0.06), (b - rowY(i / N | 0)) / (R0 + 0.05)); if (q < d) { d = q; found = i; } } return found === null ? null : { i: found, dx: x[found] - a }; },
     grab(g) { const r = g.i / N | 0; held = { i: g.i, dx: g.dx, x: x[g.i] }; free[r] = 1; for (let i = r * N; i < r * N + N; i++) if (side(i) < 0.3) { kind[i] = 2; tone.set(KIND[2], i * 5); toneTo.set(KIND[2], i * 5); } wake(); }, drag(px, py) { if (held) { held.x = ray(px, py)[0] + held.dx; wake(); } }, drop() { held = null; wake(); },
+    // a tap: the bead goes to the other side and takes along those that stand in its way, as a finger throws them
+    push(i) { const r = i / N | 0, mine = side(i) < 0.5; free[r] = 0; for (let j = r * N; j < r * N + N; j++) { const s = side(j) < 0.5 ? 0 : 1; taken[j] = s; wait[j] = 0; if (mine ? j >= i && !s : j <= i && s) { taken[j] = mine ? 1 : 0; wait[j] = Math.abs(j - i) * 0.012; if (mine) { kind[j] = 2; tone.set(KIND[2], j * 5); toneTo.set(KIND[2], j * 5); } } } wake(); },
     spin(dx, dy) { hand.on = true; hand.yaw = clamp(hand.yaw + dx, -0.85, 0.85); hand.pitch = clamp(hand.pitch + dy, -0.6, 0.45); wake(); }, unspin() { hand.on = false; hand.t = 0; wake(); },
     hide(v) { if (away === v) return; away = v; if (v) { cancelAnimationFrame(raf); raf = last = 0; } else wake(); },
-    stop() { dead = true; cancelAnimationFrame(raf); raf = 0; },
+    stop() { dead = true; cancelAnimationFrame(raf); clearTimeout(rest); raf = 0; },
   };
-  canvas.addEventListener('webglcontextlost', e => { e.preventDefault(); leave(); });
+  // An iPhone takes the picture card from a page that is not seen — another app is open — and gives it back when the page returns.
+  // A page that is seen waits for it two seconds, then goes on with the flat abacus
+  const patience = () => { clearTimeout(timer); if (lost && !dead && !document.hidden) timer = setTimeout(() => { if (lost && !dead && !document.hidden) leave(); }, 2000); };
+  canvas.addEventListener('webglcontextlost', e => { e.preventDefault(); lost = true; cancelAnimationFrame(raf); clearTimeout(rest); raf = last = 0; patience(); });
+  canvas.addEventListener('webglcontextrestored', () => { if (dead) return; clearTimeout(timer); try { lost = false; build(); draw(); wake(); } catch { leave(); } });
+  document.addEventListener('visibilitychange', patience);
   return api;
 }

@@ -1,10 +1,10 @@
 // «Сборная накладная» on the page «Остатки»: goods picked in «Когда заказывать» are put together into one supply list per
 // shop. Uzum's official API cannot create an FBO supply, so the list is carried to Uzum's cabinet by hand (Excel or text).
 // Kept in this browser only: { shopId: { skuId: units } }, and the lists already created in Uzum.
-import { S, render, dtable, col, C_NAME, needBtn, errText, xlsxLib } from './app.js?v=69';
-import { findCreated } from './slots.js?v=69';
-import * as C from './calc.js?v=69';
-import { esc, fs, plural, dateDM, ico, toast, ask } from './ui.js?v=69';
+import { S, render, dtable, col, C_NAME, needBtn, errText, xlsxLib } from './app.js?v=70';
+import { findCreated } from './slots.js?v=70';
+import * as C from './calc.js?v=70';
+import { esc, fs, plural, dateDM, ico, toast, ask } from './ui.js?v=70';
 
 const KEY = 'hisob.draft', DONE = 'hisob.draftdone', MAX = 100, FRESH = 14 * C.DAY; // Uzum takes at most 100 SKUs in one supply
 const read = (k, dflt) => { try { return JSON.parse(localStorage.getItem(k) || 'null') ?? dflt; } catch { return dflt; } };
@@ -80,8 +80,8 @@ document.addEventListener('click', async e => {
   const b = e.target.closest('[data-draft-act]'); if (!b) return;
   const a = b.dataset.draftAct, { id, shop } = b.dataset, sku = i => S.skuMap.get(String(i));
   if (a === 'add') addToDraft([{ sku: sku(id), qty: Number(b.dataset.qty) }]);
-  else if (a === 'picked' || a === 'due') { const { stockRows } = await import('./money.js?v=69'); addToDraft(stockRows().orders.filter(o => (a === 'due' ? o.due : picked.has(String(o.sku.skuId)))).map(o => ({ sku: o.sku, qty: o.qty }))); show(); }
-  else if (a === 'low') { const { orderOf } = await import('./money.js?v=69'); addToDraft(String(b.dataset.ids).split(',').map(sku).filter(Boolean).map(s => ({ sku: s, qty: (orderOf(s) || {}).qty })).filter(x => x.qty)); location.hash = '#stock'; setTimeout(show, 60); }
+  else if (a === 'picked' || a === 'due') { const { stockRows } = await import('./money.js?v=70'); addToDraft(stockRows().orders.filter(o => (a === 'due' ? o.due : picked.has(String(o.sku.skuId)))).map(o => ({ sku: o.sku, qty: o.qty }))); show(); }
+  else if (a === 'low') { const { orderOf } = await import('./money.js?v=70'); addToDraft(String(b.dataset.ids).split(',').map(sku).filter(Boolean).map(s => ({ sku: s, qty: (orderOf(s) || {}).qty })).filter(x => x.qty)); location.hash = '#stock'; setTimeout(show, 60); }
   else if (a === 'unpick') { picked.clear(); render(); }
   else if (a === 'show') show();
   else if (a === 'remove') { change(shop, d => { delete d[id]; }); render(); }

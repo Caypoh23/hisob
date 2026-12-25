@@ -1,9 +1,9 @@
 // The first screens of the site: the 3D abacus follows the reading — it turns and moves its beads as the page scrolls — and
 // then counts the reader's own product. Where there is no WebGL2 the flat abacus of the page does the same.
-import { abacus } from './abacus.js?v=69';
-import { quote, money } from './calc.js?v=69';
-import { fs, fp } from './ui.js?v=69';
-import { still } from './motion.js?v=69';
+import { abacus } from './abacus.js?v=70';
+import { quote, money } from './calc.js?v=70';
+import { fs, fp } from './ui.js?v=70';
+import { still } from './motion.js?v=70';
 
 const clamp = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x)), lerp = (a, b, k) => a + (b - a) * k;
 // what others have taken at each part of the story — Uzum, the purchase, ads and storage — and the side it is seen from
@@ -41,12 +41,15 @@ export function stage(t) {
   const toFlat = () => { A = null; root.dataset.flat = '1'; place(); }; if (!A) root.dataset.flat = '1'; else canvas.addEventListener('gone', toFlat);
 
   const measure = () => { for (const k in tags) half[k] = tags[k].offsetHeight / 2; };
+  // how much place the widest word needs: phones are often set to large letters
+  const ruler = document.createElement('li'); ruler.className = 'off'; ruler.append(document.createElement('span')); tags.e.parentElement.append(ruler);
+  const widest = () => Math.max(...(long ? [t.tE, t.tX] : [t.tEs, t.tXs]).map(x => { ruler.firstChild.textContent = x; return ruler.offsetWidth; }));
   // ---- the words beside the beads: how many and whose
   function label() {
     const sums = s > OWN - 0.5, n = sums ? { u: mine.costs[0], p: mine.costs[1], e: mine.costs[2], y: mine.q.unit } : live, y = sums || live.e ? t.tY : live.y === 100 ? t.tR : t.tL;
     const box = A ? null : plain.getBoundingClientRect(), own_ = A ? null : scene.getBoundingClientRect(), put = row => (A ? A.beside(A.rowY(row - 0.5), wide ? 16 : 9) : [box.right - own_.left + 14, box.top - own_.top + box.height * (0.035 + 0.093 * row)]);
     const list = [['u', live.u / 20], ['p', (live.u + live.p / 2) / 10], ['e', (live.u + live.p + live.e / 2) / 10], ['y', 10 - live.y / 20]].map(([k, row]) => ({ k, on: k === 'y' ? (sums ? true : live.y > 0) : live[k] > 0, at: put(clamp(row, 0.4, 9.6)) })), on = list.filter(x => x.on);
-    const room = i => half[on[i].k] + half[on[i - 1].k] + 2; // words never lie on one another
+    const room = i => half[on[i].k] + half[on[i - 1].k] + 6; // words never lie on one another
     for (let i = 1; i < on.length; i++) on[i].at[1] = Math.max(on[i].at[1], on[i - 1].at[1] + room(i)); for (let i = on.length - 1, m = put(9.9)[1]; i >= 0; m = on[i].at[1] - (i ? room(i) : 0), i--) on[i].at[1] = Math.min(on[i].at[1], m);
     for (const { k, on: v, at } of list) { const el = tags[k], text = sums ? (k === 'y' && n.y > 0 ? '+' : '') + fs(n[k]) : String(n[k]); el.classList.toggle('off', !v); el.style.transform = `translate(${at[0].toFixed(1)}px, ${at[1].toFixed(1)}px) translateY(-50%)`; if (v && el.firstChild.textContent !== text) el.firstChild.textContent = text; }
     hint.classList.toggle('off', touched || !ready || s > 0.4); tags.y.classList.toggle('apr', sums && mine.loss); const words = y + sums + long; if (words !== shown) { shown = words; tags.y.lastChild.textContent = y; tags.e.lastChild.textContent = sums ? (long ? t.tX : t.tXs) : long ? t.tE : t.tEs; scene.classList.toggle('sums', sums); measure(); label(); }
@@ -55,8 +58,9 @@ export function stage(t) {
   // ---- the place of the abacus: beside the text on a wide screen, over it on a phone
   function fit() {
     const b = scene.getBoundingClientRect(); if (!b.width || !b.height) return; wide = getComputedStyle(scene).getPropertyValue('--wide').trim() === '1'; mark();
-    long = b.width > 560; measure(); const text = heads[0].parentElement.getBoundingClientRect(), word = long ? 142 : 94, x = wide ? Math.max(24, text.right - b.left + 36) : 18, top = wide ? 100 : 18, low = wide ? 76 : 34;
-    if (A) { A.size(b.width, b.height, devicePixelRatio || 1); const box = { x, y: top, w: b.width - x - word - (wide ? 20 : 8), h: b.height - top - low }, cap = Math.min(...SIDES.map(k => A.fit(box, ...k).zoom)); keys = SIDES.map(k => A.fit(box, ...k, cap)); look(!intro); } else label();
+    const lying = wide && b.height < 521; long = b.width > 560 && !lying; measure(); // lying: a phone on its side
+    const text = heads[0].parentElement.getBoundingClientRect(), word = Math.ceil(widest()) + (wide ? 16 : 9), x = wide ? Math.max(24, text.right - b.left + (lying ? 18 : 36)) : 18, top = !wide ? 18 : lying ? head.offsetHeight + 12 : 100, low = !wide ? 34 : lying ? 28 : 76;
+    if (A) { A.size(b.width, b.height, devicePixelRatio || 1); const box = { x, y: top, w: b.width - x - word - (wide && !lying ? 20 : 8), h: b.height - top - low }, cap = Math.min(...SIDES.map(k => A.fit(box, ...k).zoom)); keys = SIDES.map(k => A.fit(box, ...k, cap)); look(!intro); } else label();
   }
   const look = now => { if (!A || !keys.length) return; const k = quiet ? Math.round(s) : s, i = Math.min(OWN - 1, Math.floor(k)), f = k - i, a = quiet ? keys[0] : keys[i], b = quiet ? keys[0] : keys[i + 1]; A.pose(Object.fromEntries(Object.keys(a).map(n => [n, lerp(a[n], b[n], f * f * (3 - 2 * f))])), now || quiet); };
 
@@ -74,7 +78,7 @@ export function stage(t) {
     const i = Math.min(OWN - 1, Math.floor(s)), f = s - i, a = STORY[i], b = i + 1 === OWN ? [mine.u, mine.p, mine.e] : STORY[i + 1], k = quiet ? Math.round(f) : f, [u, p, e] = between(a, b, k);
     const next = { u, p, e, loss: i + 1 === OWN && k > 0.5 && mine.loss }; if (A) A.set(next, { pace }); else flat.set(next);
   }
-  function follow() { scene.classList.toggle('stuck', !wide && scene.getBoundingClientRect().top <= head.offsetHeight + 1); const k = read(); if (k === s) return; if (intro && k > 0.02) { clearTimeout(intro); intro = 0; } s = k; if (!intro) place(); look(); }
+  function follow() { scene.classList.toggle('stuck', !wide && getComputedStyle(scene).position === 'sticky' && scene.getBoundingClientRect().top <= head.offsetHeight + 1); const k = read(); if (k === s) return; if (intro && k > 0.02) { clearTimeout(intro); intro = 0; } s = k; if (!intro) place(); look(); }
   let tick = 0; const scrolled = () => { if (!tick) tick = requestAnimationFrame(() => { tick = 0; follow(); }); };
 
   // ---- the reader's product: each field is a slider and a number, they follow each other
@@ -92,17 +96,33 @@ export function stage(t) {
   });
   form.addEventListener('submit', e => e.preventDefault()); count();
 
-  // ---- the hand: a bead slides along its rod and pushes the others; anywhere else the abacus turns
+  // ---- the keyboard of a phone takes half of the screen: while a sum is typed the abacus leaves the top, so that the field is seen
+  if (matchMedia('(any-pointer: coarse)').matches) {
+    const vv = window.visualViewport, field = () => { const f = document.activeElement; return f && form.contains(f) && f.type === 'text'; }, covers = () => !vv || document.documentElement.clientHeight - vv.height * vv.scale > 100, type = v => { root.classList.toggle('typing', v); follow(); }; let wait = 0;
+    form.addEventListener('focusin', () => { clearTimeout(wait); if (!field()) return; type(true); wait = setTimeout(() => type(field() && covers()), 900); }); // a keyboard of its own, on a tablet, takes nothing
+    form.addEventListener('focusout', () => { clearTimeout(wait); wait = setTimeout(() => type(field()), 60); }); if (vv) vv.addEventListener('resize', () => { if (field()) { clearTimeout(wait); wait = setTimeout(() => type(field() && covers()), 120); } });
+  }
+
+  // ---- the hand: a bead slides along its rod and pushes the others, a tap throws it to the other side; anywhere else the abacus turns
   if (A) {
-    let g = null, x = 0, y = 0, on = '', id = 0; const spot = e => { const b = canvas.getBoundingClientRect(); return [e.clientX - b.left, e.clientY - b.top]; }, used = () => { touched = true; };
-    canvas.addEventListener('pointerdown', e => { if (e.button || on) return; [x, y] = spot(e); id = e.pointerId; g = A.pick(x, y); on = g ? 'bead?' : 'turn'; if (e.pointerType === 'mouse') { e.preventDefault(); if (g) { A.grab(g); on = 'bead'; } } try { canvas.setPointerCapture(id); } catch { /* the pointer has gone */ } canvas.classList.add('held'); });
+    let g = null, x = 0, y = 0, on = '', id = 0, moved = false, hit = null; const spot = e => { const b = canvas.getBoundingClientRect(); return [e.clientX - b.left, e.clientY - b.top]; }, used = () => { touched = true; };
+    // a finger first shows what it wants: up or down — the page scrolls, sideways — it takes a bead or turns the abacus («bead?», «turn?»)
+    canvas.addEventListener('pointerdown', e => {
+      if (e.button || on) return; const mouse = e.pointerType === 'mouse'; [x, y] = spot(e); id = e.pointerId; moved = false; hit = null; g = A.pick(x, y, mouse ? 1 : 1.7); on = (g ? 'bead' : 'turn') + (mouse ? '' : '?');
+      if (mouse) { e.preventDefault(); if (g) A.grab(g); } try { canvas.setPointerCapture(id); } catch { /* the pointer has gone */ } canvas.classList.add('held');
+    });
     canvas.addEventListener('pointermove', e => {
       if (!on || e.pointerId !== id) return; const [a, b] = spot(e), dx = a - x, dy = b - y;
-      if (on === 'bead?') { if (Math.abs(dx) < 4) return; A.grab(g); on = 'bead'; }
-      if (on === 'bead') { A.drag(a, b); used(); return; }
-      const m = Math.min(canvas.clientWidth, canvas.clientHeight); A.spin(dx / m * 2.1, dy / m * 1.5); x = a; y = b; if (Math.abs(dx) + Math.abs(dy) > 2) used();
+      if (on.endsWith('?')) { if (Math.abs(dx) < 5 || Math.abs(dx) < Math.abs(dy)) return; on = on.slice(0, 4); if (on === 'bead') A.grab(g); else { x = a; y = b; return; } }
+      if (Math.abs(dx) + Math.abs(dy) > 3) { moved = true; used(); } if (on === 'bead') { A.drag(a, b); return; }
+      const m = Math.min(canvas.clientWidth, canvas.clientHeight); A.spin(dx / m * 2.1, dy / m * 1.5); x = a; y = b;
     });
-    const off = () => { if (on === 'bead') A.drop(); if (on === 'turn') A.unspin(); on = ''; g = null; canvas.classList.remove('held'); }; for (const n of ['pointerup', 'pointercancel', 'lostpointercapture']) canvas.addEventListener(n, off);
+    const off = e => {
+      if (!on || e.pointerId !== id) return; if (on === 'bead') A.drop(); if (on === 'turn') A.unspin(); if (e.type === 'pointerup' && !moved) hit = g; on = ''; g = null; canvas.classList.remove('held');
+    };
+    for (const n of ['pointerup', 'pointercancel', 'lostpointercapture']) canvas.addEventListener(n, off);
+    canvas.addEventListener('click', () => { if (hit) { A.push(hit.i); used(); } hit = null; }); // a click, not a lifted finger: a finger that stops the running page is not a tap
+    canvas.addEventListener('touchmove', e => { if ((on === 'bead' || on === 'turn') && e.cancelable) e.preventDefault(); }, { passive: false }); // Safari would begin to scroll in the middle of it
     if (!quiet && matchMedia('(hover: hover)').matches) addEventListener('pointermove', e => { if (!on && scene.getBoundingClientRect().bottom > 0) A.look(e.clientX / innerWidth * 2 - 1, e.clientY / innerHeight * 2 - 1); }, { passive: true });
     new IntersectionObserver(es => A && A.hide(!es.at(-1).isIntersecting)).observe(scene);
   }

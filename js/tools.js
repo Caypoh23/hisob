@@ -1,11 +1,11 @@
 // Инструменты помощника. Модель просит данные — браузер считает их по загруженным данным Uzum теми же функциями,
 // что и страницы кабинета. Поэтому цифры в ответе совпадают с кабинетом, а таблицы в чате строит код, не модель.
-import { S, ensureFrom, rangeLabel } from './app.js?v=69';
-import { ownCosts, adMonth, stockRows, lowStock, orderOf, supply } from './money.js?v=69';
-import * as C from './calc.js?v=69';
-import * as RV from './reviews.js?v=69';
-import * as ADS from './ads.js?v=69';
-import { fs } from './ui.js?v=69';
+import { S, ensureFrom, rangeLabel } from './app.js?v=70';
+import { ownCosts, adMonth, stockRows, lowStock, orderOf, supply } from './money.js?v=70';
+import * as C from './calc.js?v=70';
+import * as RV from './reviews.js?v=70';
+import * as ADS from './ads.js?v=70';
+import { fs } from './ui.js?v=70';
 
 const DAY = C.DAY;
 // «Остатки» in numbers: money in goods, slow goods, the nearest orders to the supplier.
@@ -205,7 +205,7 @@ const merge = (rows, key) => { const m = {}; rows.forEach(r => Object.entries(r[
 // «цвет и покрытие» (fading, peeling, tarnish), which the generic «качество» hides.
 const COLOR_RE = /цвет\S*\s+(?:сош|слез|облез|потуск|измен|поменял|стал)|потускн|облез|облуп|стёр|стер(?:лось|ся|лась|лись)|покрыти|позолот|потемн|темнеет|почернел|окисл|позеленел|зелен(?:еет|ый след)|rangi\s*(?:ket|o['ʻ`’]?ch|o['ʻ`’]?zgar)|qoraydi|qoraygan|ранги|қорай/i;
 const THEME_NAME = Object.fromEntries([...RV.THEMES.map(t => [t.key, t.name]), ['color', 'Цвет и покрытие']]);
-const CAUSE_THEME = [['size', /размер|не подош|маломер|большемер|(?<![а-яё])мал[аоы]?(?![а-яё])|(?<![а-яё])велик[аоий]?(?![а-яё])|o['ʻ`’]?lcham|razmer/i], ['color', /цвет|покрыт|облез|потемн|окисл/i], ['defect', /брак|дефект|повреж|nuqson/i], ['mismatch', /не соответ|описани|не тот|не как на фото/i], ['quality', /качеств|сломал|порвал|sifat/i]];
+const CAUSE_THEME = [['size', /размер|не подош|маломер|большемер|(?:^|[^а-яё])(?:мал[аоы]?|велик[аоий]?)(?![а-яё])|o['ʻ`’]?lcham|razmer/i], ['color', /цвет|покрыт|облез|потемн|окисл/i], ['defect', /брак|дефект|повреж|nuqson/i], ['mismatch', /не соответ|описани|не тот|не как на фото/i], ['quality', /качеств|сломал|порвал|sifat/i]];
 export const causeTheme = c => (CAUSE_THEME.find(([, re]) => re.test(c || '')) || [RV.themeOfCause(c)])[0] || null;
 const rvWords = r => [r.cons, r.text, r.pros].filter(Boolean).join(' \n ');
 const themesOfReview = r => { const k = RV.themesOf(r); if (COLOR_RE.test(rvWords(r))) k.push('color'); return k; };
@@ -213,7 +213,7 @@ const THEME_RE = Object.fromEntries([...RV.THEMES.map(t => [t.key, t.re]), ['col
 // A short quote: the sentence with the theme's word, no links, contacts or long numbers, at most ~12 words.
 function quote(r, re) {
   const t = [r.cons, r.text].filter(Boolean).join('. ').replace(/\s+/g, ' ').trim(); if (!t) return null;
-  const parts = t.split(/(?<=[.!?…])\s+/);
+  const parts = t.replace(/([.!?…])\s+/g, '$1\n').split('\n'); // «(?<=…)» would stop the whole cabinet in Safari before 16.4
   let q = (re && parts.find(x => re.test(x))) || parts[0];
   q = q.replace(/https?:\/\/\S+|www\.\S+|\S+@\S+\.\S+|@\w+/gi, '').replace(/\+?\d[\d\s()-]{6,}\d/g, '…').replace(/\s+/g, ' ').trim();
   const w = q.split(' '); if (w.length > 12) q = w.slice(0, 12).join(' ') + '…';

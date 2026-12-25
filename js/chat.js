@@ -1,18 +1,18 @@
 // «Помощник» в виде Telegram: список чатов (темы), переписка, меню бота, плавающее окно поверх кабинета.
 // Ответы даёт Claude Haiku через посредника Hisob. Цифры модель берёт инструментами из данных Uzum (tools.js),
 // таблицы рисует кабинет, грубые слова отсекаются до модели, а цену и заказы меняет только продавец кнопкой.
-import { S, doPrice, confirmOrders, errText, needsCost } from './app.js?v=69';
-import * as C from './calc.js?v=69';
-import { api, auth } from './api.js?v=69';
-import { esc, fs, fp, timeHM, dateLong, ico, orb, mark, toast, ask, plural, thumb } from './ui.js?v=69';
-import { leave, originFrom } from './motion.js?v=69';
-import { TOOLS, STATUS, runTool, fit, searchProducts, parsePeriod, returnsAnalysis } from './tools.js?v=69';
-import { checkNumbers } from './numcheck.js?v=69';
-import * as ADS from './ads.js?v=69';
-import { widgetHtml, widgetTable, widgetTitle, prepare } from './widgets.js?v=69';
-import { hasMat, maskMat, MAT_REPLY } from './moderation.js?v=69';
-import * as RV from './reviews.js?v=69';
-import { lowStock } from './money.js?v=69';
+import { S, doPrice, confirmOrders, errText, needsCost } from './app.js?v=70';
+import * as C from './calc.js?v=70';
+import { api, auth } from './api.js?v=70';
+import { esc, fs, fp, timeHM, dateLong, ico, orb, mark, toast, ask, plural, thumb } from './ui.js?v=70';
+import { leave, originFrom } from './motion.js?v=70';
+import { TOOLS, STATUS, runTool, fit, searchProducts, parsePeriod, returnsAnalysis } from './tools.js?v=70';
+import { checkNumbers } from './numcheck.js?v=70';
+import * as ADS from './ads.js?v=70';
+import { widgetHtml, widgetTable, widgetTitle, prepare } from './widgets.js?v=70';
+import { hasMat, maskMat, MAT_REPLY } from './moderation.js?v=70';
+import * as RV from './reviews.js?v=70';
+import { lowStock } from './money.js?v=70';
 
 // ---------------- хранение ----------------
 const KEY = 'hisob.chats', OLD = 'hisob.chat', FLOAT = 'hisob.float', LISTW = 'hisob.listw';
@@ -57,7 +57,7 @@ function newChat() {
 function titleFrom(text) { const t = text.replace(/\s+/g, ' ').trim(); if (t.length <= 42) return t; const cut = t.slice(0, 42); return cut.slice(0, cut.lastIndexOf(' ') > 24 ? cut.lastIndexOf(' ') : 42) + '…'; }
 
 let busy = null; // { id, status }
-const mobile = () => matchMedia('(max-width: 640px)').matches;
+const mobile = () => matchMedia('(max-width: 640px)').matches, low = () => mobile() || matchMedia('(max-height: 480px)').matches, finger = () => matchMedia('(pointer: coarse)').matches; // low: a phone on its side, too low for the chat in a window; finger: a field that takes the focus by itself would open the keyboard
 
 // ---------------- вид ----------------
 // a chat's letter: it stands for the chat when the list is narrow
@@ -644,7 +644,7 @@ function closeFloat() { const g = fgeo(), w = document.querySelector('.tg-float'
 // Вызывается после каждой отрисовки кабинета: окно живёт вне страницы и переживает её перерисовку.
 export function syncFloat(force = false) {
   const page = (location.hash.slice(1) || 'home').split('/')[0];
-  const can = !!auth.token && !!S.shops.length && page !== 'ai' && !mobile();
+  const can = !!auth.token && !!S.shops.length && page !== 'ai' && !low();
   document.querySelectorAll('[data-tg="float"]').forEach(b => b.classList.toggle('on', can && g0open()));
   const g = fgeo(), open = can && g.open;
   let fl = document.querySelector('.tg-float');
@@ -667,7 +667,7 @@ function grow(ta) { ta.style.height = 'auto'; ta.style.height = Math.min(ta.scro
 export function bindChat() {
   document.querySelectorAll('.tg .tg-body').forEach(b => { b.scrollTop = b.scrollHeight; });
   const ta = document.querySelector('.tg [data-tg-text]');
-  if (ta && !mobile() && document.activeElement === document.body) ta.focus({ preventScroll: true });
+  if (ta && !mobile() && !finger() && document.activeElement === document.body) ta.focus({ preventScroll: true });
   const q = sessionStorage.getItem('hisob.q');
   if (q && S.periods) { // вопрос с кнопки «Спросить» на странице — отдельной темой
     sessionStorage.removeItem('hisob.q');
@@ -698,12 +698,12 @@ function startNew(where = location.hash.startsWith('#ai') ? 'page' : 'float') {
   const inp = document.querySelector('[data-tg-search]'); if (inp) inp.value = '';
   refresh(); focusField('.tg-conv[data-mode=page]');
 }
-function focusField(root) { const t = document.querySelector(`${root} [data-tg-text]`); if (t && !mobile()) t.focus(); }
+function focusField(root) { const t = document.querySelector(`${root} [data-tg-text]`); if (t && !mobile() && !finger()) t.focus(); }
 const convOf = el => { const v = el.closest('.tg-conv'); return v ? chat(v.dataset.conv) : null; };
 document.addEventListener('click', e => {
   if (!e.target.closest('.tg-ctx')) closeMenu();
   const q = e.target.closest('[data-q]:not([data-tg])');
-  if (q && !mobile() && S.periods && !location.hash.startsWith('#ai')) {
+  if (q && !low() && S.periods && !location.hash.startsWith('#ai')) {
     e.preventDefault(); e.stopImmediatePropagation();
     let c = cur(); if (c.msgs.length) c = newChat();
     openFloat(); send(c.id, q.dataset.q); return;
@@ -713,7 +713,7 @@ document.addEventListener('click', e => {
   const b = e.target.closest('[data-tg]'); if (!b) return;
   const act = b.dataset.tg, c = convOf(b);
   if (act === 'new') { e.preventDefault(); startNew(b.closest('.tg-float') ? 'float' : 'page'); }
-  else if (act === 'float') { if (mobile() || !S.shops.length) return; e.preventDefault(); if (fgeo().open && document.querySelector('.tg-float')) closeFloat(); else openFloat(); }
+  else if (act === 'float') { if (low() || !S.shops.length) return; e.preventDefault(); if (fgeo().open && document.querySelector('.tg-float')) closeFloat(); else openFloat(); }
   else if (act === 'close') closeFloat();
   else if (act === 'expand') { const g = fgeo(); fsave({ ...g, open: false }); }
   else if (act === 'chatmenu') { const r = b.getBoundingClientRect(); const ch = chat(b.dataset.chat); if (ch) chatMenu(ch, r.right, r.bottom + 6, 'right'); }

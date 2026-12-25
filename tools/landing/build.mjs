@@ -13,6 +13,8 @@ const { VIEWS } = await import('../../js/example.js'), { ROWS } = await import('
 const { FIRST, posOf } = await import('../../js/stage.js');
 const { ico, wordmark, mark, fs } = await import('../../js/ui.js');
 const V = (readFileSync(join(ROOT, 'app.html'), 'utf8').match(/styles\.css\?v=(\d+)/) || [])[1];
+// the modules of the page, in the order the browser meets them: named in the head, they come at once, not one after another
+const modules = (f, seen = []) => { if (seen.includes(f)) return seen; seen.push(f); for (const m of readFileSync(join(ROOT, 'js', f), 'utf8').matchAll(/^import .*? from '\.\/([\w-]+\.js)/gm)) modules(m[1], seen); return seen; };
 const css = readFileSync(join(HERE, 'site.css'), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '').replace(/\n\s*/g, '\n').trim();
 const SITE = 'https://caypoh23.github.io/hisob/';
 
@@ -28,7 +30,7 @@ function page(i) {
   const s = { ...START, now: Date.now() };
   // the story: a part of it is a heading and a text; the last one counts the reader's product. A slider's bead is of the same stuff as the beads it moves
   const act = (n, h, say, more = '', id = '', cls = '') => `<section class="act${cls}" data-act="${n}"${id ? ` id="${id}"` : ''}><div class="col1"><h2>${h}</h2><p>${say}</p>${more}</div></section>`;
-  const pull = ([k, label, m, unit]) => `<div class="pull" data-m="${m}"><label for="v-${k}">${label}</label><span class="val"><input id="v-${k}" name="v-${k}" ${k === 'commission' ? 'inputmode="decimal" maxlength="5"' : 'inputmode="numeric" data-money maxlength="13"'} autocomplete="off" value="${k === 'commission' ? FIRST[k] : fs(FIRST[k])}"><i>${unit}</i></span><input type="range" name="r-${k}" min="0" max="1000" value="${posOf(k, FIRST[k])}" style="--f:${posOf(k, FIRST[k]) / 1000}" aria-label="${label}"></div>`;
+  const pull = ([k, label, m, unit]) => `<div class="pull" data-m="${m}"><label for="v-${k}">${label}</label><span class="val"><input id="v-${k}" name="v-${k}" ${k === 'commission' ? 'inputmode="decimal" maxlength="5"' : 'inputmode="numeric" data-money maxlength="13"'} autocomplete="off" value="${k === 'commission' ? FIRST[k] : fs(FIRST[k])}"><i>${unit}</i></span><span class="groove"><input type="range" name="r-${k}" min="0" max="1000" value="${posOf(k, FIRST[k])}" style="--f:${posOf(k, FIRST[k]) / 1000}" aria-label="${label}"></span></div>`;
   const pulls = [['price', p.oPrice, 'y', t.sum], ['purchase', p.oBuy, 'p', t.sum], ['commission', p.oFee, 'u', '%'], ['logistics', p.oShip, 'u', t.sum], ['other', p.oAds, 'e', t.sum]];
   return `<!DOCTYPE html>
 <html lang="${lang}" data-theme="light">
@@ -66,13 +68,14 @@ function page(i) {
 })();
 </script>
 <link rel="stylesheet" href="${up}styles.css?v=${V}">
+${modules('site.js').map(f => `<link rel="modulepreload" href="${up}js/${f}?v=${V}">`).join('\n')}
 <style>
 ${css}
 </style>
 </head>
 <body>
 <a class="skip" href="#content">${p.cta}</a>
-<header class="top"><div class="sheet"><a class="home" href="./" aria-label="Hisob">${wordmark(23)}</a><nav aria-label="${p.menu}"><a href="#what">${p.navWhat}</a><a href="#how">${p.navHow}</a><a href="#pricing">${p.navPrice}</a><a href="#faq">${p.navFaq}</a></nav><a class="lang" href="${other}" hreflang="${i ? 'ru' : 'uz'}" lang="${i ? 'ru' : 'uz'}">${p.other}</a>${cta(p.connect, 'pri')}</div></header>
+<header class="top"><div class="sheet"><a class="home" href="./" aria-label="Hisob">${wordmark(23)}</a><nav aria-label="${p.menu}"><a href="#what">${p.navWhat}</a><a href="#how">${p.navHow}</a><a href="#pricing">${p.navPrice}</a><a href="#faq">${p.navFaq}</a></nav><a class="lang" href="${other}" hreflang="${i ? 'ru' : 'uz'}" lang="${i ? 'ru' : 'uz'}" aria-label="${p.other}"><span>${p.other}</span><b>${i ? 'RU' : 'UZ'}</b></a>${cta(p.connect, 'pri')}</div></header>
 <main id="content">
 <section class="stage" id="stage">
 <div class="sheet first" data-act="0"><div class="col1"><h1>${p.h1}</h1><p class="lead">${p.lead}</p>

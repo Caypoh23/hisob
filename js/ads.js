@@ -7,11 +7,11 @@
 // Что с этим делать (список дел, кого рекламировать, журнал ставок, Буст в топ) — в adplan.js.
 // Второе: подбор ключевых фраз и минус-слов для рекламы в поиске (ответ модели через api.ai) — чистые списки,
 // готовые для вставки в кабинет Uzum.
-import { S } from './app.js?v=69';
-import { adTarget, rulesKey } from './adrules.js?v=69';
-import * as C from './calc.js?v=69';
-import { api } from './api.js?v=69';
-import { esc, fs, plural, ico, toast } from './ui.js?v=69';
+import { S } from './app.js?v=70';
+import { adTarget, rulesKey } from './adrules.js?v=70';
+import * as C from './calc.js?v=70';
+import { api } from './api.js?v=70';
+import { esc, fs, plural, ico, toast } from './ui.js?v=70';
 
 const pname = s => s.title + (s.variant ? ' · ' + s.variant : '');
 const r0 = v => (v === null || v === undefined || !Number.isFinite(v) ? null : Math.round(v));
@@ -331,7 +331,7 @@ export function keywordsCard() {
   return `<details class="diag adfold" id="ads-kw" data-keep="adkw"${S.open.adkw ? ' open' : ''}><summary><b>Ключевые фразы и минус-слова</b><span class="muted">для «Буст в топ»</span></summary><div class="col" style="gap:14px;padding-top:14px">
 <span class="t2" style="font-size:14px">Выберите товар или напишите фразу. Если в рекламном кабинете Uzum есть отчёт по поисковым запросам кампании — вставьте его: помощник скажет, какие запросы оставить, а какие убрать в минус-слова.</span>
 <div class="row wrap" style="gap:10px"><select data-ads-in="pid" aria-label="Товар" style="flex:1 1 280px;min-width:0;padding:0 12px"><option value="">Без товара — только фраза</option>${list.map(s => `<option value="${esc(s.productId)}" ${String(s.productId) === sel ? 'selected' : ''}>${esc(s.title.length > 70 ? s.title.slice(0, 68) + '…' : s.title)}</option>`).join('')}</select>
-<input class="input" data-ads-in="phrase" value="${esc(KW.phrase)}" maxlength="200" placeholder="или фраза: «цепочка мужская»" aria-label="Фраза" style="flex:1 1 240px;width:auto"></div>
+<input class="input" data-ads-in="phrase" value="${esc(KW.phrase)}" maxlength="200" placeholder="или фраза: «цепочка мужская»" aria-label="Фраза" style="flex:1 1 240px;width:auto;min-width:0"></div>
 <textarea class="input" data-ads-in="report" rows="4" maxlength="60000" placeholder="Отчёт по запросам (необязательно): один запрос в строке, можно с колонками «показы, клики, заказы»" aria-label="Отчёт по поисковым запросам">${esc(KW.report)}</textarea>
 <div class="row wrap" style="gap:10px"><button class="btn pri" data-ads="kw" ${KW.busy ? 'disabled' : ''}>${ico('search', 18)}Подобрать</button>${KW.out || KW.raw ? '<button class="btn ghost" data-ads="kw">Другой вариант</button>' : ''}</div>
 <div data-ads-kw-out>${kwOutHtml()}</div>

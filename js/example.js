@@ -1,7 +1,7 @@
 // The shop of the site: goods, days and numbers that nobody has, drawn with the cabinet's own styles. The example window
 // (js/site.js) and the rows that can be tried (js/demos.js) count from the same numbers; tools/landing/build.mjs draws the
 // first picture with these functions and the browser redraws it.
-import { ico, delta, fs, fp } from './ui.js?v=69';
+import { ico, delta, fs, fp } from './ui.js?v=70';
 
 // thirty days of the example: profit, revenue, orders
 const DAYS = [[862930, 2654000, 23], [913760, 3150000, 26], [523990, 2648000, 20], [1395230, 3959000, 25], [736960, 2946000, 30], [1088150, 3585000, 26], [596100, 2295000, 23], [651970, 2542000, 26], [928980, 3691000, 27], [1180940, 3423000, 20], [865195, 3219900, 35], [1509695, 4637900, 47], [799615, 2818300, 32], [642715, 2969900, 40], [743565, 3164500, 34], [751520, 2814600, 30], [528180, 3186600, 42], [1030925, 3946700, 35], [569470, 2875000, 35], [1237885, 4099500, 44], [509935, 3145500, 36], [766710, 2928400, 33], [784150, 3399800, 37], [888390, 3384400, 40], [-743900, 2210200, 24], [590470, 2227000, 35], [767425, 2272700, 27], [1238040, 3884600, 37], [697425, 2688900, 30], [640555, 2771100, 30]];
@@ -75,7 +75,7 @@ export const VIEWS = {
   },
   supply: t => `<section class="card"><div class="chead"><h3 class="h2">${t.bill}</h3><span class="pill bad">−3 ${t.pcs}</span></div><div class="elines">${[[t.sent, `130 ${t.pcs}`], [t.took, `127 ${t.pcs}`], [t.miss, `<span class="apr">3 ${t.pcs}</span>`], [t.missSum, `123 000 ${t.sum}`], [t.argue, t.argueV]].map(([a, b]) => `<div class="eline"><span>${a}</span><b class="num">${b}</b></div>`).join('')}</div></section>`,
   finance(t, s) {
-    const a = total(range(s.range, s.now)), k = a[1] / 93538500, exp = Math.round(5561360 * k), buy = Math.round(37347000 * k), kept = a[1] - a[0] - exp - buy, parts = [[t.fKept, kept, 62, 'Uzum'], [t.fBuy, buy, 38, t.kBuy], [t.fExp, exp, 20, t.kExp]], grey = g => `color-mix(in srgb, var(--t1) ${g}%, var(--s1))`;
+    const a = total(range(s.range, s.now)), k = a[1] / 93538500, exp = Math.round(5561360 * k), buy = Math.round(37347000 * k), kept = a[1] - a[0] - exp - buy, parts = [[t.fKept, kept, 62, 'Uzum'], [t.fBuy, buy, 38, t.kBuy], [t.fExp, exp, 20, t.kExp]], grey = g => `var(--ink-${g})`;
     const line = (l, v, tot, share) => `<div class="eline${tot ? ' tot' : ''}"><span>${l}${share ? `<span class="muted" style="display:block;font-size:13px">${fp(share)} ${t.ofRevenue}</span>` : ''}</span><b class="num">${v}</b></div>`;
     return `<section class="card"><div class="money"><div class="col" style="gap:14px"><h3 class="h2">${t.net}</h3><span class="row" style="gap:10px;align-items:baseline"><b class="num bignum" data-n="net">${fs(a[0])}</b><span class="muted">${t.sum}</span></span>
 <div class="share">${parts.map(([, v, g]) => `<i style="flex:${v} 1 0;--c:${grey(g)}"></i>`).join('')}<i style="flex:${a[0]} 1 0;--c:var(--accent)"></i></div><div class="sharekeys">${[...parts.map(([, v, g, n]) => [n, v, grey(g)]), [t.kYou, a[0], 'var(--accent)']].map(([n, v, c]) => `<span><i style="--c:${c}"></i><span class="t2">${n}</span><b class="num">${fp(v / a[1] * 100)}</b></span>`).join('')}</div>${chart(range(s.range, s.now), 'net', t, s.now)}</div>

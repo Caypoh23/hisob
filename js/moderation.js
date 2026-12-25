@@ -17,7 +17,8 @@ export const MAT_ROOTS = [
   'bl[iy]a+[dt]', 'blya(?![a-z])', '[sc][uy]k[ai](?![a-z])', 'p[ie]d[oa]r', 'mudak', 'g[ao]nd[oa]n', 'dalbayob', 'dolboeb', 'jalab', "qo'?toq", 'sik(?:ay|aman|ib|tir|dim)',
 ];
 const LETTERS = "а-яёa-zʻʼ'ўқғҳ";
-const RE = new RegExp(`(?<![${LETTERS}])(?:${MAT_ROOTS.join('|')})[${LETTERS}]*`, 'giu');
+// Граница слова — первая группа, а не «(?<!…)»: Safari до 16.4 такой записи не понимает, и с ней кабинет не открывался вовсе.
+const RE = new RegExp(`(^|[^${LETTERS}])(?:${MAT_ROOTS.join('|')})[${LETTERS}]*`, 'giu');
 // Латинские буквы, похожие на русские, в смешанных словах («xyй», «cyкa») читаются как русские.
 const LOOK = { a: 'а', e: 'е', o: 'о', p: 'р', c: 'с', x: 'х', y: 'у', k: 'к', m: 'м', t: 'т', '@': 'а', 0: 'о', 3: 'з' };
 const mixed = s => s.toLowerCase().replace(/[a-z@03]*[а-яё][a-zа-яё@03]*/g, w => w.replace(/[a-z@03]/g, ch => LOOK[ch] || ch));
@@ -26,7 +27,7 @@ function spans(text) {
   const out = [];
   for (const t of [String(text || '').toLowerCase(), mixed(String(text || ''))]) {
     RE.lastIndex = 0; let m;
-    while ((m = RE.exec(t))) { out.push([m.index, m.index + m[0].length]); if (!m[0].length) RE.lastIndex++; }
+    while ((m = RE.exec(t))) { out.push([m.index + m[1].length, m.index + m[0].length]); if (!m[0].length) RE.lastIndex++; }
   }
   return out;
 }

@@ -1,8 +1,8 @@
 // The rows of the site that can be tried: a price, an ad bid, a delivery, one's own price among the neighbours', questions to
 // the assistant. A row is a table and a slider under it: every move counts the table anew, the slider stays under the hand.
-import { fs, fp, ico, mark } from './ui.js?v=69';
-import { VIEWS, SHOP, NEIGHBOURS, ORDERS, unitOf, evenOf, capOf, now0, range, total, lossText } from './example.js?v=69';
-import { still, SPRING } from './motion.js?v=69';
+import { fs, fp, ico, mark } from './ui.js?v=70';
+import { VIEWS, SHOP, NEIGHBOURS, ORDERS, unitOf, evenOf, capOf, now0, range, total, lossText } from './example.js?v=70';
+import { still, SPRING } from './motion.js?v=70';
 
 const put = (s, o) => s.replace(/\{(\w+)\}/g, (_, k) => o[k]), at = (v, a, b) => Math.min(1, Math.max(0, (v - a) / (b - a))), TO = 285000; // the price the assistant advises for the headphones
 const step = p => (p < 1e5 ? 500 : 1000);
@@ -36,7 +36,7 @@ const TRY = {
   },
 };
 const shown = p => (p.unit === '%' ? `${p.value}%` : `${fs(p.value)} ${p.unit}`);
-const pull = p => `<div class="pull" data-m="${p.loss ? 'r' : 'y'}" data-pull="${p.k}"><span class="who"><b>${p.name}</b>${p.what ? ` <span>${p.what.toLowerCase()}</span>` : ''}</span><b class="num" data-o>${shown(p)}</b><input type="range" min="${p.min}" max="${p.max}" step="${p.step}" value="${p.value}" style="--f:${at(p.value, p.min, p.max).toFixed(4)}" aria-label="${p.name}${p.what ? ', ' + p.what.toLowerCase() : ''}" aria-valuetext="${shown(p)}">${p.notches ? `<span class="notches" aria-hidden="true">${p.notches.filter(([x]) => x > p.min && x < p.max).map(([x, l]) => { const f = at(x, p.min, p.max); return `<i style="--f:${f.toFixed(4)}" class="${f < 0.12 ? 'l' : f > 0.88 ? 'r' : ''}"><span>${l}</span></i>`; }).join('')}</span>` : ''}</div>`;
+const pull = p => `<div class="pull" data-m="${p.loss ? 'r' : 'y'}" data-pull="${p.k}"><span class="who"><b>${p.name}</b>${p.what ? ` <span>${p.what.toLowerCase()}</span>` : ''}</span><b class="num" data-o>${shown(p)}</b><span class="groove"><input type="range" min="${p.min}" max="${p.max}" step="${p.step}" value="${p.value}" style="--f:${at(p.value, p.min, p.max).toFixed(4)}" aria-label="${p.name}${p.what ? ', ' + p.what.toLowerCase() : ''}" aria-valuetext="${shown(p)}"></span>${p.notches ? `<span class="notches" aria-hidden="true">${p.notches.filter(([x]) => x > p.min && x < p.max).map(([x, l]) => { const f = at(x, p.min, p.max); return `<i style="--f:${f.toFixed(4)}" class="${f < 0.12 ? 'l' : f > 0.88 ? 'r' : ''}"><span>${l}</span></i>`; }).join('')}</span>` : ''}</div>`;
 const told = ([n, text, plain]) => `<b class="num${n < 0 ? ' apr' : ''}">${n > 0 && !plain ? '+' : ''}${fs(n)}</b> ${text}`; // the answer: the number, then what it means
 const words = (k, t, v) => { const b = TRY[k].back(t, v); return `<span>${told(TRY[k].say(t, v))}</span>${b ? `<button type="button" class="btn ghost sm" data-back>${b}</button>` : ''}`; };
 const inner = html => html.replace(/^<section class="card">/, '').replace(/<\/section>$/, '');

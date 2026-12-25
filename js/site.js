@@ -1,10 +1,11 @@
 // The site: the example window — a small shop drawn with the cabinet's own styles (js/example.js) and moved by js/motion.js as in
 // the cabinet. The 3D abacus of the first screens is js/stage.js, the rows that can be tried — js/demos.js.
-import { ico, mark, orb, esc } from './ui.js?v=69';
-import { VIEWS, PAGES, DATED, range, date } from './example.js?v=69';
-import { stage, kindAt } from './stage.js?v=69';
-import { demos } from './demos.js?v=69';
-import * as M from './motion.js?v=69';
+import { ico, mark, orb, esc } from './ui.js?v=70';
+import { VIEWS, PAGES, DATED, range, date } from './example.js?v=70';
+import { stage, kindAt } from './stage.js?v=70';
+import { demos } from './demos.js?v=70';
+import { pulls } from './pull.js?v=70';
+import * as M from './motion.js?v=70';
 
 // The window: the cabinet's menu, header and page.
 export function windowHtml(t, s) {
@@ -25,6 +26,8 @@ export const signs = { mark, orb, ico };
 // ---------------- in the browser ----------------
 function start() {
   const d = document.documentElement, t = JSON.parse(document.getElementById('texts').textContent), win = document.getElementById('win'), s = { ...START, now: Date.now() };
+  // the header fits the screen also when a phone is set to large letters
+  const row = document.querySelector('.top .sheet'), snug = () => { row.classList.remove('snug'); const last = row.lastElementChild; if (last.getBoundingClientRect().right > row.getBoundingClientRect().right - parseFloat(getComputedStyle(row).paddingRight) + 1) row.classList.add('snug'); }; snug(); addEventListener('resize', snug);
   const onScroll = () => d.classList.toggle('stuck', scrollY > 8); addEventListener('scroll', onScroll, { passive: true }); onScroll();
   const draw = () => {
     const fe = document.activeElement, k = fe && win.contains(fe) && fe.dataset.w ? `[data-w="${fe.dataset.w}"][data-v="${fe.dataset.v}"]` : '';
@@ -47,6 +50,6 @@ function start() {
     const wr = wrap.getBoundingClientRect(), cr = c.getBoundingClientRect(), half = tip.offsetWidth / 2;
     tip.style.left = Math.min(Math.max(cr.left + cr.width / 2 - wr.left, half), wr.width - half) + 'px'; wrap.querySelectorAll('.c.on').forEach(x => x.classList.remove('on')); c.classList.add('on');
   });
-  stage(t); demos(t);
+  stage(t); demos(t); pulls(); document.addEventListener('touchstart', () => { }, { passive: true }); // without a listener an iPhone does not show that a button is pressed
 }
 if (typeof window !== 'undefined' && typeof document !== 'undefined' && document.getElementById && document.getElementById('win')) start();

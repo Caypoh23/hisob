@@ -1,16 +1,16 @@
-import { api, auth, ApiError, LOCAL, cancelPending, setProgress, limits } from './api.js?v=69';
-import * as C from './calc.js?v=69';
-import { esc, fs, fp, plural, timeHM, dateDM, dateLong, ico, orb, wordmark, appIcon, thumb, delta, table, fitTables, sortTable, toast, ask, fmtMoney, moneyFields } from './ui.js?v=69';
-import { renderChat, bindChat, clearChat, syncFloat, refreshChat } from './chat.js?v=69';
-import { cache, keyFor } from './cache.js?v=69';
-import * as RV from './reviews.js?v=69';
-import { tgCard, tgAction, tgLoad, tgSyncPurchase, tgLinked } from './tg.js?v=69';
-import { adsSection } from './adplan.js?v=69';
-import { pageSupply, supplyTodo, loadSupply, resetSupply } from './supply.js?v=69';
-import { ownCostsCard, ownCostsLine, pageStock, moneyTodo, supply, orderOf, AHEAD } from './money.js?v=69';
-import { pageMarket, marketTodo, marketMine } from './market.js?v=69';
-import { KEYS, isMac, openPalette } from './palette.js?v=69';
-import * as M from './motion.js?v=69';
+import { api, auth, ApiError, LOCAL, cancelPending, setProgress, limits } from './api.js?v=70';
+import * as C from './calc.js?v=70';
+import { esc, fs, fp, plural, timeHM, dateDM, dateLong, ico, orb, wordmark, appIcon, thumb, delta, table, fitTables, sortTable, toast, ask, fmtMoney, moneyFields } from './ui.js?v=70';
+import { renderChat, bindChat, clearChat, syncFloat, refreshChat } from './chat.js?v=70';
+import { cache, keyFor } from './cache.js?v=70';
+import * as RV from './reviews.js?v=70';
+import { tgCard, tgAction, tgLoad, tgSyncPurchase, tgLinked } from './tg.js?v=70';
+import { adsSection } from './adplan.js?v=70';
+import { pageSupply, supplyTodo, loadSupply, resetSupply } from './supply.js?v=70';
+import { ownCostsCard, ownCostsLine, pageStock, moneyTodo, supply, orderOf, AHEAD } from './money.js?v=70';
+import { pageMarket, marketTodo, marketMine } from './market.js?v=70';
+import { KEYS, isMac, openPalette } from './palette.js?v=70';
+import * as M from './motion.js?v=70';
 
 const DAY = C.DAY;
 export const S = {
@@ -970,7 +970,7 @@ function mlines(cur = '', per = '') {
     const inner = `<span class="col grow" style="gap:1px;min-width:0"><b style="font-weight:${tot ? 600 : ind ? 400 : 500}${ind ? ';color:var(--t2)' : ''}">${label}</b>${sub ? `<span class="muted" style="font-size:13px">${sub}</span>` : ''}</span><b class="num ${cls}" style="font-weight:${tot ? 600 : ind ? 400 : 500}${ind ? ';color:var(--t2)' : ''}${tot ? ';font-size:16px' : ''}">${val}</b>`;
     const st = `display:flex;align-items:center;gap:12px;padding:${ind ? '4px 8px 4px 22px' : '8px'};text-decoration:none;color:inherit`;
     const line = !k || k === cur ? `<div class="fline" style="${st}">${inner}<span style="width:14px;flex:none"></span></div>` : `<a class="plink fline" href="#drill/${k}${per}" style="${st}">${inner}${ico('chev', 16, 'var(--t3)')}</a>`;
-    return first || ind ? line : `<div style="border-top:${tot ? '1px solid color-mix(in srgb, var(--t1) 40%, transparent)' : 'var(--hair) solid var(--line2)'}">${line}</div>`;
+    return first || ind ? line : `<div style="border-top:${tot ? '1px solid var(--rule)' : 'var(--hair) solid var(--line2)'}">${line}</div>`;
   };
 }
 // Выручка → − Удержал Uzum (комиссия, логистика, возвраты) → = Выплата → − Закупка → − Расходы Uzum → = Чистая прибыль
@@ -992,7 +992,7 @@ function profitHero(m, { prev = false, per = '', link = true } = {}) {
   const { a } = m, rev = a.revenue, p = prev ? S.sumPrev : null;
   const d = p && p.net ? delta((a.net - p.net) / Math.abs(p.net) * 100) : '';
   const num = `<span class="row" style="gap:10px;align-items:baseline"><b class="num bignum ${a.net < 0 ? 'apr' : ''}" data-n="net">${fs(a.net)}</b><span class="muted">сум</span></span>`;
-  const segs = [['Удержал Uzum', m.kept, 'color-mix(in srgb, var(--t1) 62%, var(--s1))'], ['Закупка', a.purchase, 'color-mix(in srgb, var(--t1) 38%, var(--s1))'], ['Расходы Uzum', a.expenses, 'color-mix(in srgb, var(--t1) 20%, var(--s1))'], ['Вам', a.net, 'var(--accent)']];
+  const segs = [['Удержал Uzum', m.kept, 'var(--ink-62)'], ['Закупка', a.purchase, 'var(--ink-38)'], ['Расходы Uzum', a.expenses, 'var(--ink-20)'], ['Вам', a.net, 'var(--accent)']];
   const bar = rev > 0 && segs.every(s => s[1] >= 0) ? `<div class="col" style="gap:8px"><span class="muted" style="font-size:13px">Куда ушла выручка</span>
 <div role="img" aria-label="${esc(segs.map(s => `${s[0]} ${fp(s[1] / rev * 100)}`).join(', '))}" class="share">${segs.filter(s => s[1] > 0).map(s => `<i style="flex:${s[1]} 1 0;--c:${s[2]}"></i>`).join('')}</div>
 <div class="sharekeys">${segs.filter(s => s[1] > 0).map(s => `<span><i style="--c:${s[2]}"></i><span class="t2">${s[0]}</span><b class="num">${fp(s[1] / rev * 100)}</b></span>`).join('')}</div></div>` : '';

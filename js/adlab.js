@@ -2,9 +2,9 @@
 //  tail()   — money for shows already made that Uzum will still take this month
 //  lift()   — orders with ads against orders without them: what the ads really add
 //  hours()  — when buyers order, by hour and by day of the week
-import { S } from './app.js?v=69';
-import { adsReport, skusOf } from './ads.js?v=69';
-import * as C from './calc.js?v=69';
+import { S } from './app.js?v=70';
+import { adsReport, skusOf } from './ads.js?v=70';
+import * as C from './calc.js?v=70';
 
 const DAY = C.DAY, HOUR = 36e5, TZ = 5 * HOUR; // Tashkent has no daylight saving time
 const nowT = () => S.now || Date.now(), day0 = t => C.startOfDay(t);

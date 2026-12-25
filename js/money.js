@@ -1,12 +1,12 @@
 // The seller's own money: costs Uzum does not know about, stock («Остатки»: money in goods, slow goods, when to order)
 // and the monthly limit for ads. Counting is in calc.js; settings live in this browser only and never go to Uzum.
-import { S, render, dtable, col, C_NAME, head, updated, errBanner, expType, shopOf, needBtn, tabs, allDone, kpiTile, unitS, priceMarks } from './app.js?v=69';
-import { pickName, qtyCell, dueBtn, selBar, draftCards } from './draft.js?v=69';
-import { ownStockCard, ownTodo, ownCount } from './ownstock.js?v=69';
-import { adTodo } from './adplan.js?v=69';
-import { tail } from './adlab.js?v=69';
-import * as C from './calc.js?v=69';
-import { esc, fs, fp, plural, dateDM, dateLong, ico, toast, ask, moneyFields } from './ui.js?v=69';
+import { S, render, dtable, col, C_NAME, head, updated, errBanner, expType, shopOf, needBtn, tabs, allDone, kpiTile, unitS, priceMarks } from './app.js?v=70';
+import { pickName, qtyCell, dueBtn, selBar, draftCards } from './draft.js?v=70';
+import { ownStockCard, ownTodo, ownCount } from './ownstock.js?v=70';
+import { adTodo } from './adplan.js?v=70';
+import { tail } from './adlab.js?v=70';
+import * as C from './calc.js?v=70';
+import { esc, fs, fp, plural, dateDM, dateLong, ico, toast, ask, moneyFields } from './ui.js?v=70';
 
 const TERMS = [1, 3, 7, 14, 21, 30, 60, 90]; // days to choose from in «Когда заказывать»
 const DAY = C.DAY;
@@ -43,7 +43,7 @@ export function ownCostsCard(m) {
   const add = `<button class="btn ${list.length ? 'ghost' : 'pri'} sm" data-money-act="cost">${ico('plus', 16)}Добавить расход</button>`;
   const note = hidden ? `<span class="foot">Ещё ${fs(hidden)} ${plural(hidden, 'расход', 'расхода', 'расходов')} — общие или другого магазина. Они видны, когда выбраны «Все магазины».</span>` : '';
   if (!list.length) return `<section class="card"><div class="chead"><h2>Ваши расходы</h2></div><div class="col">${[['Аренда', 'склад или офис'], ['Зарплата', 'сотрудники и помощники'], ['Налог', 'процент от выручки или сумма'], ['', 'Другое: упаковка, доставка, связь']].map(([n, t]) => `<button class="fline addcost" data-money-act="cost" data-name="${n}"><span class="col grow" style="gap:1px"><b>${n || 'Свой расход'}</b><span class="muted" style="font-size:13px">${t}</span></span>${ico('plus', 18)}</button>`).join('')}</div><span class="foot" style="margin-top:auto">Этого Uzum не знает. Добавьте свои расходы — и здесь будет видно, сколько остаётся вам после них.</span>${note}</section>`;
-  const line = (label, v, { sub = '', tot = false, cls = '', btn = '' } = {}) => `<div class="row" style="gap:12px;padding:8px 0;border-top:${tot ? '1px solid color-mix(in srgb, var(--t1) 40%, transparent)' : 'var(--hair) solid var(--line2)'}"><span class="col grow" style="gap:1px"><b style="font-weight:${tot ? 600 : 500}">${label}</b>${sub ? `<span class="muted" style="font-size:13px">${sub}</span>` : ''}</span><b class="num ${cls}" style="flex:none${tot ? ';font-weight:600;font-size:16px' : ''}">${v}</b>${btn}</div>`;
+  const line = (label, v, { sub = '', tot = false, cls = '', btn = '' } = {}) => `<div class="row" style="gap:12px;padding:8px 0;border-top:${tot ? '1px solid var(--rule)' : 'var(--hair) solid var(--line2)'}"><span class="col grow" style="gap:1px"><b style="font-weight:${tot ? 600 : 500}">${label}</b>${sub ? `<span class="muted" style="font-size:13px">${sub}</span>` : ''}</span><b class="num ${cls}" style="flex:none${tot ? ';font-weight:600;font-size:16px' : ''}">${v}</b>${btn}</div>`;
   const edit = c => `<button class="btn ghost sm" style="flex:none" data-money-act="cost" data-id="${esc(c.id)}" title="Изменить или удалить" aria-label="Изменить расход «${esc(c.name)}»">${ico('pencil', 16)}</button>`;
   const rows = list.slice().sort((a, b) => b.sum - a.sum).map(({ c, sum: v }) => line('− ' + esc(c.name), fs(-v), { sub: esc(costSub(c)), btn: edit(c) })).join('');
   const r = !m.a.noPurchaseUnits ? C.roi(left, m.a.purchase) : null;
